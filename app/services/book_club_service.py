@@ -256,6 +256,8 @@ async def series_status(
     editorial = await editorial_settings(session)
     editorial_blocks_series = bool(editorial.get('enabled'))
     topic_broken = topic['state'] == 'needs_reconciliation'
+    from app.services.literature_48_laws_service import publish_enabled as laws48_publish_enabled
+    launch_flag_off = not laws48_publish_enabled(settings)
     if published:
         label, reason, action = 'Опубликован', f'Доставка в чат: {receipt.status}', 'none'
     elif uncertain:
@@ -263,6 +265,15 @@ async def series_status(
             'Нужна проверка',
             f'Исход отправки неизвестен ({receipt.status}). Повтор остановлен до сверки.',
             'none',
+        )
+    elif launch_flag_off:
+        label, reason, action = (
+            'Подготовка (флаг OFF)',
+            (
+                'literature_48_laws_publish_enabled=false — публичная отправка '
+                'заблокирована. Админский предпросмотр доступен без публикации.'
+            ),
+            'approve' if not approved else 'revoke',
         )
     elif approved and topic_broken:
         label, reason, action = (
@@ -299,6 +310,7 @@ async def series_status(
         and not uncertain
         and not editorial_blocks_series
         and not topic_broken
+        and not launch_flag_off
     )
     return {
         'label': label,
@@ -314,6 +326,7 @@ async def series_status(
         'topic_state': topic['state'],
         'topic_thread_id': topic['thread_id'],
         'subscribed_count': subscribed_count,
+        'publish_flag_enabled': not launch_flag_off,
         'title': get_issue(number).title,
         'preview': render_issue(number),
         'receipt_status': getattr(receipt, 'status', None),
@@ -386,6 +399,12 @@ async def reflection_summary(session, user):
 
 async def daily_job(bot: Bot, settings: Settings, session_factory) -> None:
     if await run_editorial_queue(bot, settings, session_factory):
+        return
+    # #321 launch switch: keep scheduler registered but never public-send while
+    # literature_48_laws_publish_enabled is False (default). Exact-day approval
+    # remains mandatory when the flag is later enabled.
+    from app.services.literature_48_laws_service import publish_enabled as laws48_publish_enabled
+    if not laws48_publish_enabled(settings):
         return
     local_day = datetime.now(ZoneInfo('Asia/Yerevan')).date()
     if not settings.general_chat_id:
