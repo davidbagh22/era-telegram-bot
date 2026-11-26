@@ -304,6 +304,9 @@ async def series_status(
             'Плановая отправка блокируется, пока редактор не одобрит точный текст и дату.',
             'approve',
         )
+    # Mirrors every early return in daily_job: launch flag, editorial override,
+    # exact-day approval, prior uncertain/conflict receipt, topic reconciliation,
+    # and a prior send.
     would_public_send = bool(
         approved
         and not published
