@@ -18,3 +18,4 @@
 - Still blocked for full VERIFIED: E14 device/role evidence, E13 #364 legal human, #616 expert platform, GCal credentials. Do not invent legal or device acceptance.
 - Campaign/media DM flags remain off unless separately enabled.
 - Bot + Mini App task list tidy: expired tasks excluded from open lists & claims with deadline-aware `overdue` status; template media tasks resolve and store real event/project titles & dates; grouped paginated lists in Bot (`cabinet:tasks` / `tasks:list:*`) and Mini App (`TasksTab`).
+- Post-event certificates (owner request): after an event ends (≤3 days), owner + responsible get a bot notice and choose recipients in `/event_certificates`; nothing is issued or sent until confirmed. Flag `POST_EVENT_CERTIFICATE_REVIEW_ENABLED` (default on). Older past events: one-time backfill in a follow-up PR. **CODE COMPLETE**, real owner acceptance open.
