@@ -89,19 +89,24 @@ test.describe("iOS WebKit & Chromium home orbit motion", () => {
     expect(pausedLater.shell?.transform).toBe(pausedSample.shell?.transform);
     expect(pausedLater.ring?.transform).toBe(pausedSample.ring?.transform);
 
-    // Syncs with Profile -> Оформление.
+    // Syncs with Profile -> Оформление (collapsed by default).
     await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("button", { name: "Я", exact: true }).click();
-    const profileMotionBtn = page.locator("button[data-motion-state]");
-    await expect(profileMotionBtn).toContainText("Живой фон · На паузе");
-    await expect(profileMotionBtn).toHaveAttribute("data-motion-state", "paused");
+    await page.getByRole("button", { name: "Изменить" }).click();
+    const profileMotionSwitch = page.getByRole("switch", { name: "Живой фон" });
+    await expect(profileMotionSwitch).toHaveAttribute("aria-checked", "false");
+    await expect(profileMotionSwitch).toHaveAttribute("data-motion-state", "paused");
+    await expect(profileMotionSwitch).toContainText("Пауза");
 
     // Persists across reload.
     await page.reload();
-    await expect(page.locator("button[data-motion-state]")).toContainText("Живой фон · На паузе");
+    await page.getByRole("button", { name: "Изменить" }).click();
+    await expect(page.getByRole("switch", { name: "Живой фон" })).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByRole("switch", { name: "Живой фон" })).toContainText("Пауза");
 
     // Re-enabling from Profile resumes Home orbit.
-    await page.locator("button[data-motion-state]").click();
-    await expect(page.locator("button[data-motion-state]")).toContainText("Живой фон · Включён");
+    await page.getByRole("switch", { name: "Живой фон" }).click();
+    await expect(page.getByRole("switch", { name: "Живой фон" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("switch", { name: "Живой фон" })).toContainText("Вкл");
     await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("button", { name: "Орбита", exact: true }).click();
     await expect(page.locator("header button[data-motion-state]")).toHaveAttribute("data-motion-state", "playing");
     await expect(page.locator("header button[data-motion-state]")).toContainText("Играет");
@@ -144,12 +149,14 @@ test.describe("iOS WebKit & Chromium home orbit motion", () => {
     await toggle.click();
     await expect(page.locator(".era-toast")).toContainText("Уменьшение движения");
 
-    // Profile also reflects system override instead of showing "Включён".
+    // Profile also reflects system override instead of showing "Вкл".
     await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("button", { name: "Я", exact: true }).click();
-    const profileMotionBtn = page.locator("button[data-motion-state]");
-    await expect(profileMotionBtn).toHaveAttribute("data-motion-state", "reduced-motion");
-    await expect(profileMotionBtn).toContainText("Живой фон · Остановлен системой");
-    await expect(profileMotionBtn).toBeDisabled();
+    await page.getByRole("button", { name: "Изменить" }).click();
+    const profileMotionSwitch = page.getByRole("switch", { name: "Живой фон" });
+    await expect(profileMotionSwitch).toHaveAttribute("data-motion-state", "reduced-motion");
+    await expect(profileMotionSwitch).toHaveAttribute("aria-checked", "false");
+    await expect(profileMotionSwitch).toContainText("Статика");
+    await expect(profileMotionSwitch).toBeDisabled();
     await expect(page.getByTestId("appearance-reduced-motion-note")).toContainText("Уменьшение движения");
   });
 
