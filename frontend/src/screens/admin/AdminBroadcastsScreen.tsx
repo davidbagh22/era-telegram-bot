@@ -1,9 +1,5 @@
-import { useEffect, useState } from "react";
-import {
-  fetchBroadcastDraft,
-  fetchBroadcastHistory,
-  saveBroadcastDraft,
-} from "../../api/adminEnriched";
+import { useState } from "react";
+import { fetchBroadcastHistory } from "../../api/adminEnriched";
 import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
 import { useAsync } from "../../hooks/useAsync";
@@ -22,37 +18,13 @@ export function AdminBroadcastsScreen({
   const [section, setSection] = useState<"compose" | "history">("compose");
   const [refreshHistory, setRefreshHistory] = useState(0);
   const history = useAsync(() => fetchBroadcastHistory(), [refreshHistory]);
-  const draftState = useAsync(() => fetchBroadcastDraft(), []);
-  const [draftNote, setDraftNote] = useState("");
-  const [scheduledAt, setScheduledAt] = useState("");
-  const [draftSavedLabel, setDraftSavedLabel] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (draftState.status === "ready" && draftState.data.draft) {
-      setDraftNote(draftState.data.draft.text || "");
-      setScheduledAt(draftState.data.draft.scheduled_at || "");
-    }
-  }, [draftState.status]);
-
-  const handleSaveDraft = async () => {
-    await saveBroadcastDraft({
-      mode: "personal",
-      audience: "all",
-      filter_value: "",
-      chat_key: "general",
-      text: draftNote,
-      event_id: initialEventId,
-      scheduled_at: scheduledAt || null,
-    });
-    setDraftSavedLabel("Черновик сохранён");
-  };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem", minWidth: 0 }}>
       <div>
         <h1 style={{ margin: 0, fontSize: "var(--era-text-2xl)" }}>Рассылки</h1>
         <p style={{ margin: "0.3rem 0 0", color: "var(--era-text-muted)", fontSize: "0.85rem" }}>
-          Написать рассылку, сохранить черновик, проверить аудиторию и историю отправок.
+          Написать рассылку (черновик сохраняется автоматически), проверить аудиторию и историю отправок.
         </p>
       </div>
 
@@ -92,39 +64,7 @@ export function AdminBroadcastsScreen({
             </Card>
           )}
 
-          <Card>
-            <details>
-              <summary style={{ fontWeight: 700, cursor: "pointer" }}>
-                Черновик и планирование{draftSavedLabel ? ` · ${draftSavedLabel}` : ""}
-              </summary>
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", marginTop: "0.6rem" }}>
-                <textarea
-                  rows={3}
-                  value={draftNote}
-                  onChange={(e) => {
-                    setDraftNote(e.target.value);
-                    setDraftSavedLabel(null);
-                  }}
-                  placeholder="Текст черновика сохраняется при выходе…"
-                  style={{ width: "100%", boxSizing: "border-box" }}
-                />
-                <label>
-                  Запланировать время (Ереван, опционально)
-                  <input
-                    type="datetime-local"
-                    value={scheduledAt}
-                    onChange={(e) => setScheduledAt(e.target.value)}
-                    style={{ width: "100%", boxSizing: "border-box" }}
-                  />
-                </label>
-                <button type="button" onClick={() => void handleSaveDraft()}>
-                  Сохранить черновик
-                </button>
-              </div>
-            </details>
-          </Card>
-
-          <BroadcastPanel />
+          <BroadcastPanel persistDraft />
         </>
       )}
 

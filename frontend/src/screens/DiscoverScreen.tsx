@@ -4,6 +4,7 @@ import { EmptyState } from "../components/EmptyState";
 import { useAsync } from "../hooks/useAsync";
 import { fetchGamesCatalog } from "../api/client";
 import type { MiniAppUserSummary } from "../types/auth";
+import { EditorBlocks } from "../components/EditorBlocks";
 
 export type DiscoverCategory = "offers" | "leisure" | "points";
 const go = (path: string) => { window.location.hash = "#/" + path; };
@@ -16,6 +17,7 @@ export function DiscoverScreen({ user, category = "offers" }: { user: MiniAppUse
     </Card>
   );
   return <div className="era-page era-discover-page">
+      <EditorBlocks screen="discover" />
     <header><MonoLabel>Твоя ЭРА</MonoLabel><h1>Открытия</h1><p className="era-discover-copy">Новые возможности. Время для себя.</p></header>
     <div className="era-discover-tabs" role="group" aria-label="Разделы открытий">
       {([["offers", "Возможности"], ["leisure", "Досуг"], ["points", "За баллы"]] as const).map(([key, label]) =>

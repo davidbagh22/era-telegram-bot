@@ -194,7 +194,7 @@ def add_system_jobs(
     scheduler.add_job(close_completed_working_topics, "interval", minutes=5, args=(bot, settings, session_factory), id="leaders-working-topics-close", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
     scheduler.add_job(sync_leaders_hq_pin, "interval", minutes=15, args=(bot, settings, session_factory), id="leaders-hq-pin-sync", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
     scheduler.add_job(send_leaders_monday_summary, "cron", day_of_week="mon", hour=9, minute=0, timezone="Asia/Yerevan", args=(bot, settings, session_factory), id="leaders-monday-summary", replace_existing=True, max_instances=1, coalesce=True)
-    scheduler.add_job(send_daily_admin_action_digest, "cron", hour=settings.management_report_hour, minute=settings.management_report_minute, timezone="Asia/Yerevan", args=(bot, settings, session_factory), id="admin-daily-action-digest", replace_existing=True, max_instances=1, coalesce=True)
+    scheduler.add_job(send_daily_admin_action_digest, "cron", hour=getattr(settings, "management_report_hour", 9), minute=getattr(settings, "management_report_minute", 0), timezone="Asia/Yerevan", args=(bot, settings, session_factory), id="admin-daily-action-digest", replace_existing=True, max_instances=1, coalesce=True)
 
     scheduler.add_job(setup_general_topics, "interval", minutes=5, args=(bot, settings, session_factory), id="general-forum-setup", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
     scheduler.add_job(setup_media_topics, "interval", minutes=5, args=(bot, settings, session_factory), id="media-forum-setup", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)

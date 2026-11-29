@@ -22,6 +22,7 @@ from app.database.models import (
     TaskSubmission,
     User,
 )
+from app.database.system_models import NotificationDelivery
 from app.utils.constants import ApplicationStatus, EventStatus, RegistrationStatus, Role, TaskStatus
 
 
@@ -74,7 +75,12 @@ class EnrichedAnalyticsAndEditorTests(unittest.IsolatedAsyncioTestCase):
             session.add(TaskDelivery(task_id=task.id, chat_key="leaders", chat_id=-100777, status="sent"))
             session.add(TaskParticipant(task_id=task.id, user_id=leader.id, status="joined"))
             session.add(TaskSubmission(task_id=task.id, user_id=leader.id, text="Готово", status="approved"))
-            session.add(Broadcast(title="Тест", text="Привет", audience_type="all", author_id=admin.id, status="sent", audience_filter_json={"recipients": [1002]}))
+            session.add(Broadcast(title="Тест", text="Привет", audience_type="all", author_id=admin.id, status="sent", audience_filter_json={"recipient_ids": [2, 3]}))
+            await session.flush()
+            session.add_all([
+                NotificationDelivery(delivery_key="admin-campaign:1:user:2", chat_id=1002, notification_type="admin_broadcast", status="sent", payload_hash="a"),
+                NotificationDelivery(delivery_key="admin-campaign:1:user:3", chat_id=1003, notification_type="admin_broadcast", status="failed", payload_hash="b"),
+            ])
             await session.commit()
             self.admin, self.member = admin, member
 
@@ -178,3 +184,20 @@ class EnrichedAnalyticsAndEditorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(hist.status_code, 200)
         self.assertEqual(len(hist.json()), 1)
         self.assertEqual(hist.json()[0]["title"], "Тест")
+        self.assertEqual(
+            (hist.json()[0]["audience_count"], hist.json()[0]["sent"], hist.json()[0]["errors"]), (2, 1, 1)
+        )
+
+    def test_published_config_flags_customized_blocks_for_participants(self) -> None:
+        client = self._client(self.admin)
+        member = self._client(self.member)
+        base = member.get("/api/v1/miniapp-config").json()["screens"]
+        self.assertFalse(any(b["customized"] for s in base for b in s["blocks"]))
+        client.put(
+            "/api/v1/admin/miniapp-editor/draft",
+            json={"screen_key": "tasks", "blocks": [{"id": "tasks_intro", "title": "Новое", "visible": True, "order": 1}]},
+        )
+        client.post("/api/v1/admin/miniapp-editor/publish")
+        tasks = next(s for s in member.get("/api/v1/miniapp-config").json()["screens"] if s["key"] == "tasks")
+        self.assertTrue(tasks["blocks"][0]["customized"])
+        self.assertEqual(tasks["blocks"][0]["title"], "Новое")

@@ -84,31 +84,28 @@ class LeadersTaskReminderDeliveryTests(IsolatedAsyncioTestCase):
             self.assertTrue(await self.send(session))
             self.assertNotIn("message_thread_id", self.bot.send_message.await_args.kwargs)
 
-    async def test_scheduler_preserves_stage_on_failure_and_resumes_without_duplicate(self):
+    async def test_legacy_worker_leaves_leaders_card_tasks_to_the_leaders_reminder_worker(self):
         async with self.factory() as session:
             await self.configure(session, {"mode": "forum", "thread_id": 7})
-            owner = User(telegram_id=999, first_name="Creator", is_blocked=True)
-            session.add(owner)
+            owner = User(telegram_id=999, first_name="Creator")
+            assignee = User(telegram_id=1000, first_name="Leader")
+            session.add_all([owner, assignee])
             await session.flush()
             now = datetime.now(timezone.utc)
-            task = Task(title="Due task", description="test", creator_id=owner.id,
+            task = Task(title="Due task", description="test", creator_id=owner.id, assignee_id=assignee.id,
                         status="in_progress", deadline=now + timedelta(hours=2),
                         remind_at=now - timedelta(minutes=1))
             session.add(task)
             await session.flush()
-            delivery = TaskDelivery(task_id=task.id, chat_key="leaders", chat_id=-1001,
-                                    message_thread_id=7, status="sent", telegram_message_id=41,
-                                    remind_at=now - timedelta(minutes=1))
-            session.add(delivery)
+            session.add(TaskDelivery(task_id=task.id, chat_key="leaders", chat_id=-1001,
+                                     message_thread_id=7, status="sent", telegram_message_id=41,
+                                     remind_at=now - timedelta(minutes=1)))
             await session.commit()
-            task_id, delivery_id = task.id, delivery.id
-        self.bot.send_message.side_effect = TelegramNetworkError(method=SendMessage(chat_id=-1001, text="test"), message="timeout")
+            task_id = task.id
         await send_task_reminders(self.bot, self.settings, self.factory)
-        await send_task_reminders(self.bot, self.settings, self.factory)
-        self.bot.send_message.assert_awaited_once()
+        self.bot.send_message.assert_not_awaited()
         async with self.factory() as session:
             self.assertEqual((await session.get(Task, task_id)).reminder_count, 0)
-            self.assertEqual((await session.get(TaskDelivery, delivery_id)).reminder_count, 0)
 
     async def test_revoked_media_membership_blocks_private_reminder_to_old_assignee(self):
         async with self.factory() as session:

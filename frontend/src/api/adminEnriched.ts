@@ -248,3 +248,15 @@ export const saveBroadcastDraft = (draft: Omit<BroadcastDraft, "updated_at">) =>
   });
 
 export const fetchBroadcastHistory = () => request<BroadcastHistoryItem[]>("/api/v1/admin/broadcast/history");
+
+export interface PublishedBlock extends EditableBlock {
+  customized: boolean;
+}
+
+export interface PublishedScreen {
+  key: string;
+  blocks: PublishedBlock[];
+}
+
+export const fetchPublishedMiniAppConfig = () =>
+  request<{ screens: PublishedScreen[] }>("/api/v1/miniapp-config");

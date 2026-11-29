@@ -32,7 +32,7 @@ from app.database.models import (
     TaskSubmission,
     User,
 )
-from app.database.system_models import NotificationDelivery
+from app.services.broadcast_metrics import campaign_audience, campaign_delivery_counts
 from app.services.leaders_workspace import TERMINAL, meta as task_meta
 from app.utils.constants import ApplicationStatus, EventStatus, RegistrationStatus, TaskStatus
 
@@ -142,7 +142,7 @@ async def _community_metrics(
     approval_logs = (
         await session.execute(
             select(AuditLog.entity_id, func.min(AuditLog.created_at))
-            .where(AuditLog.entity_type == "user", AuditLog.action == "application.approved")
+            .where(AuditLog.entity_type == "user", AuditLog.action == "user.approved")
             .group_by(AuditLog.entity_id)
         )
     ).all()
@@ -487,27 +487,8 @@ async def _broadcasts_metrics(
     total_errors = 0
     items = []
     for c in campaigns:
-        f = c.audience_filter_json or {}
-        recipients = f.get("recipients") or []
-        audience_n = len(recipients) if isinstance(recipients, list) else int(f.get("recipient_count") or 0)
-        sent_n = int(
-            await session.scalar(
-                select(func.count(NotificationDelivery.id)).where(
-                    NotificationDelivery.delivery_key.like(f"%broadcast:{c.id}:%"),
-                    NotificationDelivery.status == "sent",
-                )
-            )
-            or 0
-        )
-        err_n = int(
-            await session.scalar(
-                select(func.count(NotificationDelivery.id)).where(
-                    NotificationDelivery.delivery_key.like(f"%broadcast:{c.id}:%"),
-                    NotificationDelivery.status.in_(["failed", "blocked", "unreachable", "uncertain"]),
-                )
-            )
-            or 0
-        )
+        audience_n = campaign_audience(c)
+        sent_n, err_n = await campaign_delivery_counts(session, c.id)
         acks = int(
             await session.scalar(
                 select(func.count(BroadcastAcknowledgement.id)).where(BroadcastAcknowledgement.broadcast_id == c.id)

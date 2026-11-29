@@ -1,6 +1,7 @@
 import { EditorialHero } from "../components/EditorialHero";
 import { ProjectsIcon } from "../components/icons";
 import { ProjectsSection } from "./projects/ProjectsSection";
+import { EditorBlocks } from "../components/EditorBlocks";
 
 interface ProjectsScreenProps {
   initialProjectId?: number | null;
@@ -9,6 +10,7 @@ interface ProjectsScreenProps {
 export function ProjectsScreen({ initialProjectId = null }: ProjectsScreenProps) {
   return (
     <div className="era-page" style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
+      <EditorBlocks screen="projects" />
       <EditorialHero
         eyebrow="Проекты ЭРА"
         title="Проекты"

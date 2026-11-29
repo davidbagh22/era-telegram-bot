@@ -33,6 +33,7 @@ import type {
   CareerPortfolioItem,
   CareerPurpose,
 } from "../types/career";
+import { EditorBlocks } from "../components/EditorBlocks";
 
 const ITEM_TYPES: Array<{ value: string; label: string }> = [
   { value: "education", label: "Образование" },
@@ -427,6 +428,7 @@ export function CareerPortfolioScreen({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="era-page era-stagger" style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem", minWidth: 0 }}>
+      <EditorBlocks screen="portfolio" />
       <button type="button" onClick={onBack} style={{ alignSelf: "flex-start" }}>← Профиль</button>
 
       {certificateError && <button type="button" onClick={loadCertificates}>Не удалось загрузить сертификаты. Повторить</button>}

@@ -42,10 +42,10 @@ class AdminWorkspaceContractTests(unittest.TestCase):
         self.assertIn("activity_results: onOpenActivityResults", overview)
         self.assertIn("onOpenEventWaitlist", overview)
         self.assertNotIn("лист ожидания`} description=\"Проверить места на событиях\" leading=\"!\" onClick={onOpenEvents}", overview)
-        self.assertIn('projects: { section: "moderation" }', screen)
-        self.assertIn('events: { section: "moderation" }', screen)
-        self.assertIn('events: { section: "activities", activitiesMode: "review" }', screen)
-        self.assertIn('events: { section: "operations" }', screen)
+        self.assertIn('openTool("projects", { projects: { section: "moderation" } })', screen)
+        self.assertIn('openEvents({ section: "moderation" })', screen)
+        self.assertIn('openEvents({ section: "activities", activitiesMode: "review" })', screen)
+        self.assertIn('openEvents({ section: "operations" })', screen)
         self.assertIn("initialSection", events)
         self.assertIn("initialActivitiesMode", events)
         self.assertIn("initialSection", projects)
@@ -71,9 +71,9 @@ class AdminWorkspaceContractTests(unittest.TestCase):
 
     def test_admin_navigation_keeps_only_operational_destinations(self) -> None:
         nav = (FRONTEND / "components" / "AdminBottomNav.tsx").read_text(encoding="utf-8")
-        for label in ["Обзор", "Люди", "Работа", "Связь"]:
+        for label in ["Главная", "Рассылки", "События", "Задачи", "Аналитика"]:
             self.assertIn(f'label: "{label}"', nav)
-        for label in ["Контроль", "Аналитика", "Обслуживание"]:
+        for label in ["Контроль", "Обслуживание"]:
             self.assertNotIn(f'label: "{label}"', nav)
 
     def test_leader_overview_uses_task_status_labels(self) -> None:

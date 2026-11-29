@@ -12,14 +12,14 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_session, get_settings
 from app.api.v1.admin_executive_export import require_admin
 from app.config import Settings
 from app.database.models import AppSetting, AuditLog, Broadcast, User
-from app.database.system_models import NotificationDelivery
+from app.services.broadcast_metrics import campaign_audience, campaign_delivery_counts
 from app.services.audit_service import audit
 from app.services.authorization_service import is_full_admin
 
@@ -167,6 +167,16 @@ async def read_published_miniapp_config(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     screens = await _load_setting_screens(session, PUBLISHED_KEY)
+    defaults = {
+        (screen["key"], block["id"]): block
+        for screen in default_screens()
+        for block in screen["blocks"]
+    }
+    for screen in screens:
+        for block in screen.get("blocks", []):
+            block["customized"] = defaults.get((screen.get("key"), block.get("id"))) != {
+                k: v for k, v in block.items() if k != "customized"
+            }
     return {"screens": screens}
 
 
@@ -323,27 +333,8 @@ async def read_broadcast_history(
     ).all()
     out = []
     for item in rows:
-        f = item.audience_filter_json or {}
-        recipients = f.get("recipients") or []
-        audience_n = len(recipients) if isinstance(recipients, list) else int(f.get("recipient_count") or 0)
-        sent = int(
-            await session.scalar(
-                select(func.count(NotificationDelivery.id)).where(
-                    NotificationDelivery.delivery_key.like(f"%broadcast:{item.id}:%"),
-                    NotificationDelivery.status == "sent",
-                )
-            )
-            or 0
-        )
-        errors = int(
-            await session.scalar(
-                select(func.count(NotificationDelivery.id)).where(
-                    NotificationDelivery.delivery_key.like(f"%broadcast:{item.id}:%"),
-                    NotificationDelivery.status.in_(["failed", "blocked", "unreachable", "uncertain"]),
-                )
-            )
-            or 0
-        )
+        audience_n = campaign_audience(item)
+        sent, errors = await campaign_delivery_counts(session, item.id)
         out.append({
             "id": item.id,
             "title": item.title,

@@ -1,6 +1,7 @@
 import { EditorialHero } from "../components/EditorialHero";
 import { EventIcon } from "../components/icons";
 import { EventsTab } from "./activity/EventsTab";
+import { EditorBlocks } from "../components/EditorBlocks";
 
 interface EventsScreenProps {
   canEdit?: boolean;
@@ -20,6 +21,7 @@ export function EventsScreen({ initialItemId = null, initialScope, canEdit }: Ev
         gap: "1rem",
       }}
     >
+      <EditorBlocks screen="events" />
       {!isDetail && (
         <>
           <EditorialHero
