@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { CommsIcon, EventIcon, HomeIcon, OverviewIcon, TaskIcon } from "./icons";
 
@@ -16,9 +17,28 @@ interface AdminBottomNavProps {
   onChange: (group: AdminGroup) => void;
 }
 
+export const ADMIN_NAV_HEIGHT_VAR = "--era-admin-nav-height";
+
 export function AdminBottomNav({ active, onChange }: AdminBottomNavProps) {
+  const navRef = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const root = document.documentElement;
+    if (!nav) return undefined;
+    const publish = () => root.style.setProperty(ADMIN_NAV_HEIGHT_VAR, `${Math.ceil(nav.getBoundingClientRect().height)}px`);
+    publish();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
+    observer?.observe(nav);
+    return () => {
+      observer?.disconnect();
+      root.style.removeProperty(ADMIN_NAV_HEIGHT_VAR);
+    };
+  }, []);
+
   return createPortal(
     <nav
+      ref={navRef}
       aria-label="Разделы управления ЭРА"
       className="era-bottom-nav"
       data-era-hide-on-keyboard
