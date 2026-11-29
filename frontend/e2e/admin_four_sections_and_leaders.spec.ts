@@ -9,16 +9,17 @@ async function enterAdmin(page: import("@playwright/test").Page) {
   await expect(page.getByRole("navigation", { name: "Разделы управления ЭРА" })).toBeVisible();
 }
 
-test("admin has 5 permanent bottom tabs, Режим участника, All Tools search, Mini App Editor, Leaders Tasks, and 4-block Analytics", async ({ page }) => {
+test("admin has 4 topic tabs, Режим участника, All Tools search, Mini App Editor, Leaders Tasks, and 4-block Analytics", async ({ page }) => {
   await enterAdmin(page);
 
   const nav = page.getByRole("navigation", { name: "Разделы управления ЭРА" });
-  for (const label of ["Главная", "Рассылки", "События", "Задачи", "Аналитика"]) {
+  for (const label of ["Аналитика", "События", "Рассылки", "Люди"]) {
     await expect(nav.getByRole("button", { name: label, exact: true })).toBeVisible();
   }
+  await expect(nav.getByRole("button")).toHaveCount(4);
   await expect(page.getByRole("button", { name: "Режим участника", exact: true })).toBeVisible();
 
-  // Check 320px and 430px have zero horizontal overflow on 5-tab bar
+  // Check 320px and 430px have zero horizontal overflow on the 4-tab bar
   for (const width of [320, 430]) {
     await page.setViewportSize({ width, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -30,16 +31,16 @@ test("admin has 5 permanent bottom tabs, Режим участника, All Tool
   await page.getByLabel("Поиск инструментов").fill("Должности");
   await expect(page.getByRole("button", { name: /Должности/ })).toBeVisible();
 
-  // Back to Home -> Mini App Editor
-  await nav.getByRole("button", { name: "Главная", exact: true }).click();
+  // Back to Аналитика -> Mini App Editor
+  await nav.getByRole("button", { name: "Аналитика", exact: true }).click();
   await page.getByRole("button", { name: /Редактировать Мини-апп/ }).click();
   await expect(page.getByRole("heading", { name: "Редактировать Мини-апп" })).toBeVisible();
   await page.getByRole("button", { name: /Орбита \(главный экран\)/ }).click();
   await expect(page.getByText("Предпросмотр глазами участника")).toBeVisible();
 
-  // Tasks -> Leaders tab
-  await nav.getByRole("button", { name: "Задачи", exact: true }).click();
-  await page.getByRole("button", { name: /Дать задачу · Лидерам/ }).click();
+  // Люди -> Leaders tasks
+  await nav.getByRole("button", { name: "Люди", exact: true }).click();
+  await page.getByRole("button", { name: /^Задания лидерам/ }).click();
   await expect(page.getByRole("heading", { name: "Задания лидерам" })).toBeVisible();
   await page.getByRole("button", { name: /Дать задачу лидерам/ }).click();
   await expect(page.getByText("Новое задание лидерам")).toBeVisible();
@@ -51,20 +52,23 @@ test("admin has 5 permanent bottom tabs, Режим участника, All Tool
   await expect(page.getByRole("heading", { name: "Рассылки" })).toBeVisible();
   await expect(page.getByRole("button", { name: "История и запланированные" })).toBeVisible();
 
-  // Analytics tab (4 blocks + preserved existing analytics)
+  // Analytics tab remembers the open Mini App editor; a second tap returns to the start page
   await nav.getByRole("button", { name: "Аналитика", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Аналитика" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Редактировать Мини-апп" })).toBeVisible();
+  await nav.getByRole("button", { name: "Аналитика", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Аналитика" })).toBeVisible();
   await expect(page.getByRole("button", { name: "7 дней", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "30 дней", exact: true })).toBeVisible();
   await expect(page.getByText("Сообщество", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Задания и лидеры", { exact: true }).first()).toBeVisible();
+  await page.locator("summary", { hasText: "Подробная аналитика и отчёты" }).click();
   await expect(page.getByRole("heading", { name: "ЭРА одним взглядом" })).toBeVisible();
 });
 
 test("admin bottom nav, task form, and analytics stay contained and balanced across 320-430px viewports", async ({ page }) => {
   await enterAdmin(page);
   const nav = page.getByRole("navigation", { name: "Разделы управления ЭРА" });
-  const tabs = ["Главная", "Рассылки", "События", "Задачи", "Аналитика"] as const;
+  const tabs = ["Аналитика", "События", "Рассылки", "Люди"] as const;
 
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
@@ -93,9 +97,8 @@ test("admin bottom nav, task form, and analytics stay contained and balanced acr
 
   // Task creation form: explicit labels, inline chat destination chips, datetime-local contained inside card
   await page.setViewportSize({ width: 390, height: 844 });
-  await nav.getByRole("button", { name: "Задачи", exact: true }).click();
-  await page.getByRole("button", { name: /Создать задание/ }).click();
-  await page.getByRole("button", { name: "Новая открытая задача" }).click();
+  await nav.getByRole("button", { name: "Люди", exact: true }).click();
+  await page.getByRole("button", { name: "＋ Дать задачу" }).click();
 
   await expect(page.getByLabel("Название")).toBeVisible();
   await expect(page.getByLabel("Описание")).toBeVisible();
@@ -119,6 +122,7 @@ test("admin bottom nav, task form, and analytics stay contained and balanced acr
 
   // Analytics layout: symmetric 2x2 export grid, single consolidated explanation, collapsed diagnostics
   await nav.getByRole("button", { name: "Аналитика", exact: true }).click();
+  await page.locator("summary", { hasText: "Подробная аналитика и отчёты" }).click();
   await expect(page.getByRole("heading", { name: "ЭРА одним взглядом" })).toBeVisible();
   const exportButtons = page.locator(".era-analytics-export-actions button");
   await expect(exportButtons).toHaveCount(4);

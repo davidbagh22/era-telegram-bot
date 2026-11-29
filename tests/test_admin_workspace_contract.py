@@ -25,7 +25,7 @@ class AdminWorkspaceContractTests(unittest.TestCase):
         self.assertNotIn("AdminMaintenanceScreen", screen)
         self.assertNotIn("CONTROL_SECTIONS", screen)
         self.assertFalse((FRONTEND / "screens" / "admin" / "AdminOverviewScreen.tsx").exists())
-        self.assertIn("<AdminDashboardScreen />", hub)
+        self.assertIn("{detailsOpen && <AdminDashboardScreen />}", hub)
         self.assertNotIn("<SystemPanel />", home)
         self.assertIn('title="Аналитика"', home)
         self.assertIn("<AdminAttentionCard", home)

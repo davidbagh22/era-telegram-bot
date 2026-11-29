@@ -5,8 +5,8 @@ async function eventCreator(page: Page) {
   await page.goto("/app/?devTelegramId=900003");
   await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("button", { name: "Я", exact: true }).click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
-  await page.getByRole("button", { name: /^Мероприятия.*Создать/ }).click();
-  await page.getByRole("button", { name: /Создать мероприятие.*Черновик/ }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
+  await page.getByRole("button", { name: "＋ Создать мероприятие" }).first().click();
 }
 
 test("quick event with photo restores its draft and publishes through preview", async ({ page }) => {

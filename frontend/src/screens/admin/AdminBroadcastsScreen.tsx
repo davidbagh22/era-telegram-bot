@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { fetchBroadcastHistory } from "../../api/adminEnriched";
 import { ActionCell } from "../../components/ActionCell";
-import { AdminBackButton, AdminGroup, AdminSectionHeader, AdminSubHeader } from "../../components/AdminSection";
+import { AdminBackButton, AdminGroup, AdminSectionHeader } from "../../components/AdminSection";
 import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
 import { useAsync } from "../../hooks/useAsync";
@@ -68,7 +68,7 @@ export function AdminBroadcastsScreen({
       <AdminBackButton label="К рассылкам" onClick={() => setView("menu")} />
       {view === "compose" && (
         <>
-          <AdminSubHeader title="Написать рассылку" description="Черновик сохраняется автоматически. Перед отправкой проверьте аудиторию." />
+          <AdminSectionHeader title="Написать рассылку" description="Черновик сохраняется автоматически. Перед отправкой проверьте аудиторию." />
           {initialEventId && (
             <Card>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
@@ -88,7 +88,7 @@ export function AdminBroadcastsScreen({
 
       {view === "history" && (
         <>
-          <AdminSubHeader title="История и запланированные" description="Последние 30 рассылок: аудитория, доставка и ошибки." />
+          <AdminSectionHeader title="История и запланированные" description="Последние 30 рассылок: аудитория, доставка и ошибки." />
           <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
             {history.status === "loading" && <EmptyState text="Загружаем историю рассылок…" />}
             {history.status === "error" && <EmptyState text="Не удалось загрузить историю рассылок." />}

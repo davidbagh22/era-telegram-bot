@@ -8,7 +8,7 @@ import {
   launchMission,
 } from "../../api/client";
 import { ActionCell } from "../../components/ActionCell";
-import { AdminBackButton, AdminSubHeader } from "../../components/AdminSection";
+import { AdminBackButton, AdminSectionHeader } from "../../components/AdminSection";
 import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
 import { useAsync } from "../../hooks/useAsync";
@@ -71,7 +71,7 @@ export function AdminTasksScreen({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
       {onExit ? <AdminBackButton label={exitLabel} onClick={onExit} /> : <AdminBackButton label="К задачам" onClick={() => setSection(null)} />}
-      <AdminSubHeader title={TASK_SECTION_LABELS[section]} />
+      <AdminSectionHeader title={TASK_SECTION_LABELS[section]} />
       {section === "leaders" && <AdminLeadersTasksPanel initialOpenCreate={initialOpenCreate} />}
       {section === "create" && <OpenTasksTab initialOpenCreate={initialOpenCreate} canRemove />}
       {section === "review" && <TaskSubmissionReview />}

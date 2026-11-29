@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { fetchAdminDashboard } from "../api/client";
 import { AdminBottomNav, type AdminGroup } from "../components/AdminBottomNav";
-import { AdminBackButton, AdminSubHeader } from "../components/AdminSection";
+import { AdminBackButton, AdminSectionHeader } from "../components/AdminSection";
 import { useAsync } from "../hooks/useAsync";
 import type { AdminMetricKey } from "../types/adminMetrics";
 import { AdminAllToolsScreen, ALL_ADMIN_TOOLS, type AdminSectionName, type AdminToolKey } from "./admin/AdminAllToolsScreen";
@@ -260,7 +260,7 @@ export function AdminScreen() {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: "1rem", minWidth: 0 }}>
         <AdminBackButton label={backLabel} onClick={back} />
-        <AdminSubHeader title={meta?.label ?? "Инструмент"} />
+        <AdminSectionHeader title={meta?.label ?? "Инструмент"} />
         {tool === "participants" && <AdminUsersScreen />}
         {tool === "applications" && <AdminApplicationsScreen initialApplicationId={launchRoute.applicationId} />}
         {tool === "verification" && <AdminVerificationScreen />}

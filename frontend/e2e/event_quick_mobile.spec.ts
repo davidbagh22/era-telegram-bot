@@ -7,8 +7,8 @@ test("quick event date and time fit a 320px Telegram viewport", async ({ page })
   await page.getByRole("navigation", { name: "Основная навигация" })
     .getByRole("button", { name: "Я", exact: true }).click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
-  await page.getByRole("button", { name: /^Мероприятия.*Создать/ }).click();
-  await page.getByRole("button", { name: /Создать мероприятие.*Черновик/ }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
+  await page.getByRole("button", { name: "＋ Создать мероприятие" }).first().click();
   await page.getByRole("button", { name: /Быстро: текст и фото/ }).click();
 
   const dialog = page.getByRole("dialog", { name: "Быстрое создание" });

@@ -54,7 +54,7 @@ def test_admin_health_endpoints_and_ui_are_exposed() -> None:
     assert "Опросный пульс" in dashboard
     assert "ERA_full_report.xlsx" in dashboard
     assert "Все показатели" in dashboard
-    assert "<AdminDashboardScreen />" in hub
+    assert "{detailsOpen && <AdminDashboardScreen />}" in hub
     assert "<SystemPanel />" not in hub
     assert "Подробная аналитика и отчёты (PDF / Excel)" in hub
 

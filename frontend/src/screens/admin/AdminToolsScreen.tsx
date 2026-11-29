@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ActionCell } from "../../components/ActionCell";
-import { AdminBackButton, AdminSubHeader } from "../../components/AdminSection";
+import { AdminBackButton, AdminSectionHeader } from "../../components/AdminSection";
 import { Card } from "../../components/Card";
 import { AutoContentPanel } from "./tools/AutoContentPanel";
 import { ChannelApprovalPanel } from "./tools/ChannelApprovalPanel";
@@ -70,7 +70,7 @@ export function AdminToolsScreen({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", minWidth: 0 }}>
       {onExit ? <AdminBackButton label={exitLabel} onClick={onExit} /> : <AdminBackButton label="Центр связи" onClick={() => setSection(null)} />}
-      <AdminSubHeader title={current?.label ?? ""} description={current?.description} />
+      <AdminSectionHeader title={current?.label ?? ""} description={current?.description} />
       {section === "goals" && <GoalsPanel />}
       {section === "contacts" && <ContactsPanel />}
       {section === "structure" && <StructurePanel />}

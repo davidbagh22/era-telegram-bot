@@ -75,6 +75,7 @@ export function AdminAnalyticsHubScreen({ onAction }: { onAction: (action: Analy
   const [openBlock, setOpenBlock] = useState<EnrichedBlockKey | null>(null);
   const [drillItems, setDrillItems] = useState<AnalyticsBlockItemsResponse | null>(null);
   const [drillLoading, setDrillLoading] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const canLoad = period !== "custom" || (Boolean(startDate) && Boolean(endDate));
   const state = useAsync(
@@ -265,12 +266,12 @@ export function AdminAnalyticsHubScreen({ onAction }: { onAction: (action: Analy
         </div>
       )}
 
-      <details className="era-admin-block">
+      <details className="era-admin-block" onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
         <summary style={{ fontWeight: 800, cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>
           Подробная аналитика и отчёты (PDF / Excel)
         </summary>
         <div style={{ marginTop: "0.75rem", minWidth: 0 }}>
-          <AdminDashboardScreen />
+          {detailsOpen && <AdminDashboardScreen />}
         </div>
       </details>
     </div>

@@ -151,9 +151,9 @@ for (const width of WIDTHS) {
     test(`admin workspace fits ${width}px at ${Math.round(scale * 100)}% text`, async ({ page }) => {
       await page.setViewportSize({ width, height: 780 });
       await page.goto(`/app/?devTelegramId=${ADMIN}#/admin`);
-      await expect(page.getByRole("heading", { name: "Что происходит в ЭРА" })).toBeVisible();
+      await expect(page.getByRole("heading", { level: 1, name: "Аналитика" })).toBeVisible();
       if (scale !== 1) await setFontScale(page, scale);
-      await check(page, `admin overview ${width}/${scale}`);
+      await check(page, `admin analytics ${width}/${scale}`);
 
       const sections = page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button");
       const count = await sections.count();

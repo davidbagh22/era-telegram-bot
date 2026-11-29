@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ActionCell } from "../../components/ActionCell";
-import { AdminBackButton, AdminGroup, AdminSectionHeader, AdminSubHeader } from "../../components/AdminSection";
+import { AdminBackButton, AdminGroup, AdminSectionHeader } from "../../components/AdminSection";
 import { AdminRecentRegistrations } from "./AdminRecentRegistrations";
 import { ActivitySubmissionsPanel } from "./events/ActivitySubmissionsPanel";
 import { AdminEventCreatePanel } from "./events/AdminEventCreatePanel";
@@ -88,7 +88,7 @@ export function AdminEventsScreen({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
       <AdminBackButton label="К событиям" onClick={backToMenu} />
-      <AdminSubHeader title={SECTIONS.find((item) => item.value === section)?.label ?? ""} description={SECTIONS.find((item) => item.value === section)?.description} />
+      <AdminSectionHeader title={SECTIONS.find((item) => item.value === section)?.label ?? ""} description={SECTIONS.find((item) => item.value === section)?.description} />
 
       {section === "create" && <AdminEventCreatePanel />}
       {section === "moderation" && <EventModerationPanel />}
