@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { CommsIcon, EventIcon, HomeIcon, OverviewIcon, TaskIcon } from "./icons";
 
 export type AdminGroup = "home" | "broadcasts" | "events" | "tasks" | "analytics";
@@ -16,7 +17,7 @@ interface AdminBottomNavProps {
 }
 
 export function AdminBottomNav({ active, onChange }: AdminBottomNavProps) {
-  return (
+  return createPortal(
     <nav
       aria-label="Разделы управления ЭРА"
       className="era-bottom-nav"
@@ -94,6 +95,7 @@ export function AdminBottomNav({ active, onChange }: AdminBottomNavProps) {
           </button>
         );
       })}
-    </nav>
+    </nav>,
+    document.body,
   );
 }
