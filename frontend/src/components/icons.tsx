@@ -178,9 +178,6 @@ export function CommsIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-// No longer wired to AdminBottomNav (the Аналитика group folded into
-// Обзор — see AdminOverviewScreen.tsx). Kept exported rather than
-// deleted in case a future screen wants an analytics glyph.
 export function AnalyticsIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...baseProps(props)}>

@@ -24,6 +24,8 @@ interface TelegramWebApp {
   onEvent: (eventType: string, callback: () => void) => void;
   offEvent?: (eventType: string, callback: () => void) => void;
   isActive?: boolean;
+  isExpanded?: boolean;
+  viewportStableHeight?: number;
   safeAreaInset?: { top: number; bottom: number; left: number; right: number };
   contentSafeAreaInset?: { top: number; bottom: number; left: number; right: number };
   setHeaderColor?: (color: string) => void;
@@ -79,6 +81,24 @@ function syncTelegramSafeArea(): void {
     const value = Math.max(0, app?.safeAreaInset?.[side] ?? 0, app?.contentSafeAreaInset?.[side] ?? 0);
     document.documentElement.style.setProperty("--era-tg-" + side, Number.isFinite(value) ? value + "px" : "0px");
   }
+  document.documentElement.style.setProperty("--era-tg-hidden-bottom", `${telegramHiddenBottom(app)}px`);
+}
+
+/**
+ * Telegram may show only the top part of a collapsed Mini App while the
+ * WebView keeps its full height, leaving the page bottom below the screen.
+ * Only a collapsed app reports that gap; expanded and fullscreen apps get 0.
+ */
+export function telegramHiddenBottom(
+  app: Pick<TelegramWebApp, "isExpanded" | "viewportStableHeight"> | null,
+  windowHeight: number = window.innerHeight,
+): number {
+  if (!app || app.isExpanded !== false) return 0;
+  const stable = app.viewportStableHeight;
+  if (typeof stable !== "number" || !Number.isFinite(stable) || stable <= 0) return 0;
+  const hidden = Math.round(windowHeight - stable);
+  if (hidden < 8) return 0;
+  return Math.min(hidden, Math.round(windowHeight * 0.5));
 }
 
 export function getColorScheme(): "light" | "dark" {

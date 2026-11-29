@@ -11,6 +11,7 @@ import { installKeyboardAwareness } from "./telegram/keyboard";
 import "./theme/tokens.css";
 import "./theme/motion.css";
 import "./theme/layout-safety.css";
+import "./theme/admin-sections.css";
 
 // AURA×ORBIT dark chrome — apply before first paint.
 applyTelegramTheme();

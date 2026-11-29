@@ -8,6 +8,7 @@ import {
   launchMission,
 } from "../../api/client";
 import { ActionCell } from "../../components/ActionCell";
+import { AdminBackButton, AdminSubHeader } from "../../components/AdminSection";
 import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
 import { useAsync } from "../../hooks/useAsync";
@@ -23,12 +24,23 @@ const DECISIONS: { action: TaskReviewAction; label: string; primary?: boolean }[
 
 export type TasksSection = "leaders" | "review" | "create" | "missions";
 
+export const TASK_SECTION_LABELS: Record<TasksSection, string> = {
+  leaders: "Задания лидерам",
+  create: "Задания участникам",
+  review: "Проверить результаты",
+  missions: "Задачи сообщества",
+};
+
 export function AdminTasksScreen({
   initialSection = null,
   initialOpenCreate = false,
+  onExit,
+  exitLabel = "Назад",
 }: {
   initialSection?: TasksSection | null;
   initialOpenCreate?: boolean;
+  onExit?: () => void;
+  exitLabel?: string;
 } = {}) {
   const [section, setSection] = useState<TasksSection | null>(initialSection);
 
@@ -58,10 +70,8 @@ export function AdminTasksScreen({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-      <button type="button" onClick={() => setSection(null)} style={{ alignSelf: "flex-start" }}>← К задачам</button>
-      <h2 style={{ margin: 0, fontSize: "var(--era-text-2xl)" }}>
-        {section === "leaders" ? "Задания лидерам" : section === "create" ? "Создать задание" : section === "review" ? "Проверить результаты" : "Задачи сообщества"}
-      </h2>
+      {onExit ? <AdminBackButton label={exitLabel} onClick={onExit} /> : <AdminBackButton label="К задачам" onClick={() => setSection(null)} />}
+      <AdminSubHeader title={TASK_SECTION_LABELS[section]} />
       {section === "leaders" && <AdminLeadersTasksPanel initialOpenCreate={initialOpenCreate} />}
       {section === "create" && <OpenTasksTab initialOpenCreate={initialOpenCreate} canRemove />}
       {section === "review" && <TaskSubmissionReview />}

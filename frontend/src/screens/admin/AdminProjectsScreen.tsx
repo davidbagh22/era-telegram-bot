@@ -14,7 +14,7 @@ const SECTIONS: { value: ProjectsSectionKey; label: string; description: string;
 ];
 
 interface AdminProjectsScreenProps {
-  /** Deep-link from «Решить сегодня» into moderation, not the menu. */
+  /** Deep-link from «Нужно внимание» into moderation, not the menu. */
   initialSection?: ProjectsSectionKey | null;
 }
 

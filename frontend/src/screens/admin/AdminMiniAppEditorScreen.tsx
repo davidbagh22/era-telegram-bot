@@ -82,8 +82,8 @@ export function AdminMiniAppEditorScreen({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem", minWidth: 0 }}>
-      <button type="button" onClick={selectedScreen ? () => setSelectedKey(null) : onBack} style={{ alignSelf: "flex-start" }}>
-        {selectedScreen ? "← К экранам" : "← Главная"}
+      <button type="button" className="era-admin-back" onClick={selectedScreen ? () => setSelectedKey(null) : onBack}>
+        {selectedScreen ? "← К экранам" : "← К аналитике"}
       </button>
       <div>
         <h1 style={{ margin: 0, fontSize: "var(--era-text-2xl)" }}>

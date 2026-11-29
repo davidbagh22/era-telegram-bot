@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   fetchAnalyticsBlockItems,
   fetchAnalyticsBlocks,
@@ -7,28 +7,68 @@ import {
   type EnrichedPeriodKind,
   type RatioMetric,
 } from "../../api/adminEnriched";
-import { Card } from "../../components/Card";
+import { AdminSubHeader } from "../../components/AdminSection";
 import { EmptyState } from "../../components/EmptyState";
 import { useAsync } from "../../hooks/useAsync";
+import { formatCalendarDate, statusLabel } from "./adminFormat";
 import { AdminDashboardScreen, formatRussianDateRange } from "./AdminDashboardScreen";
+
+export type AnalyticsHubAction = "people" | "applications" | "events" | "projects" | "tasks" | "offers";
 
 function formatDelta(current: number, prev: number): string {
   const diff = current - prev;
   if (diff === 0) return "без изменений";
-  return diff > 0 ? `+${diff} к прошлому` : `${diff} к прошлому`;
+  return diff > 0 ? `+${diff} к прошлому периоду` : `${diff} к прошлому периоду`;
 }
 
-function formatRatio(r: RatioMetric): string {
-  if (r.status === "no_data" || r.denominator === 0) return "Нет данных (0/0)";
-  if (r.status === "incomplete_period") return `${r.numerator}/${r.denominator} · неполный период`;
-  return `${r.percent}% (${r.numerator}/${r.denominator})`;
+function ratioValue(r: RatioMetric): string {
+  if (r.status === "no_data" || r.denominator === 0) return "—";
+  if (r.status === "incomplete_period" || r.percent === null) return `${r.numerator} из ${r.denominator}`;
+  return `${r.percent}%`;
 }
 
-export function AdminAnalyticsHubScreen({
-  onAction,
+function ratioNote(r: RatioMetric): string {
+  if (r.status === "no_data" || r.denominator === 0) return "Нет данных";
+  if (r.status === "incomplete_period") return "Период ещё идёт";
+  return `${r.numerator} из ${r.denominator}`;
+}
+
+function Stat({ value, label, note }: { value: ReactNode; label: string; note?: string }) {
+  return (
+    <div className="era-admin-stat">
+      <span className="era-admin-stat-value">{value}</span>
+      <span className="era-admin-stat-label">{label}</span>
+      {note && <span className="era-admin-stat-note">{note}</span>}
+    </div>
+  );
+}
+
+function Block({
+  title,
+  open,
+  onToggle,
+  stats,
+  children,
 }: {
-  onAction: (action: "people" | "applications" | "events" | "projects" | "tasks" | "offers") => void;
+  title: string;
+  open: boolean;
+  onToggle: () => void;
+  stats: ReactNode;
+  children: ReactNode;
 }) {
+  return (
+    <section className="era-admin-block" aria-label={title}>
+      <button type="button" className="era-admin-block-toggle" aria-expanded={open} onClick={onToggle}>
+        <span>{title}</span>
+        <span aria-hidden="true">{open ? "▲" : "▼"}</span>
+      </button>
+      <div className="era-admin-stat-grid">{stats}</div>
+      {open && <div className="era-admin-block-detail">{children}</div>}
+    </section>
+  );
+}
+
+export function AdminAnalyticsHubScreen({ onAction }: { onAction: (action: AnalyticsHubAction) => void }) {
   const [period, setPeriod] = useState<EnrichedPeriodKind>("7d");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -72,37 +112,25 @@ export function AdminAnalyticsHubScreen({
         startDate || undefined,
         endDate || undefined,
       );
-      setDrillItems({
-        ...next,
-        items: [...drillItems.items, ...next.items],
-      });
+      setDrillItems({ ...next, items: [...drillItems.items, ...next.items] });
     } finally {
       setDrillLoading(false);
     }
   };
 
+  const data = state.status === "ready" ? state.data : null;
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1rem", minWidth: 0 }}>
-      <div>
-        <h1 style={{ margin: 0, fontSize: "var(--era-text-2xl)" }}>Аналитика</h1>
-        <p style={{ margin: "0.3rem 0 0", color: "var(--era-text-muted)", fontSize: "0.85rem" }}>
-          Границы периодов — по Еревану. Нажмите на блок, чтобы увидеть детали и исходные записи.
-        </p>
-      </div>
+      <AdminSubHeader title="За период" description="Нажмите на блок, чтобы увидеть детали и исходные записи." />
 
-      <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }} role="group" aria-label="Период аналитики">
+      <div className="era-admin-segment" role="group" aria-label="Период аналитики">
         {([["7d", "7 дней"], ["30d", "30 дней"], ["custom", "Свой период"]] as const).map(([value, label]) => (
           <button
             key={value}
             type="button"
             className={period === value ? "era-btn-primary" : undefined}
             aria-pressed={period === value}
-            style={{
-              borderRadius: "var(--era-radius-pill)",
-              minHeight: "40px",
-              padding: "0.45rem 0.9rem",
-              fontSize: "0.82rem",
-            }}
             onClick={() => {
               setPeriod(value);
               setOpenBlock(null);
@@ -116,13 +144,13 @@ export function AdminAnalyticsHubScreen({
 
       {period === "custom" && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem" }}>
-          <label style={{ minWidth: 0 }}>
+          <label style={{ display: "grid", gap: "0.25rem", minWidth: 0, fontSize: "0.85rem", fontWeight: 700 }}>
             С
-            <input type="date" style={{ width: "100%", maxWidth: "100%", minWidth: 0, boxSizing: "border-box" }} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
           </label>
-          <label style={{ minWidth: 0 }}>
+          <label style={{ display: "grid", gap: "0.25rem", minWidth: 0, fontSize: "0.85rem", fontWeight: 700 }}>
             По
-            <input type="date" style={{ width: "100%", maxWidth: "100%", minWidth: 0, boxSizing: "border-box" }} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+            <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
           </label>
         </div>
       )}
@@ -130,138 +158,119 @@ export function AdminAnalyticsHubScreen({
       {state.status === "loading" && <EmptyState text="Считаем показатели за период…" />}
       {state.status === "error" && <EmptyState text="Не удалось загрузить аналитику за период." />}
 
-      {state.status === "ready" && state.data && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-          <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--era-text-muted)" }}>
-            Период: {formatRussianDateRange(state.data.period.start_date, state.data.period.end_date)} (Ереван)
-            {state.data.period.incomplete_period ? " · неполный текущий день" : ""}
+      {data && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+          <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--era-text-muted)" }}>
+            {formatRussianDateRange(data.period.start_date, data.period.end_date)}
+            {data.period.incomplete_period ? " · текущий день ещё идёт" : ""}
           </p>
 
-          {/* 1. Сообщество */}
-          <Card>
-            <button type="button" onClick={() => void toggleBlock("community")} style={{ width: "100%", textAlign: "left", background: "transparent", border: 0, padding: 0, color: "inherit", cursor: "pointer" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <strong>Сообщество</strong>
-                <span>{openBlock === "community" ? "▲" : "▼"}</span>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem", marginTop: "0.5rem", fontSize: "0.85rem" }}>
-                <div>Вступления: <strong>{state.data.community.confirmed_joins}</strong> ({formatDelta(state.data.community.confirmed_joins, state.data.community.confirmed_joins_prev)})</div>
-                <div>Активные: <strong>{state.data.community.active_users}</strong> ({formatDelta(state.data.community.active_users, state.data.community.active_users_prev)})</div>
-                <div>Запуски бота: <strong>{state.data.community.bot_starts}</strong></div>
-                <div>Впервые / повторно: <strong>{state.data.community.first_time_active} / {state.data.community.repeat_active}</strong></div>
-              </div>
-            </button>
-            {openBlock === "community" && (
-              <div style={{ marginTop: "0.75rem", paddingTop: "0.75rem", borderTop: "1px solid var(--era-border)", fontSize: "0.84rem" }}>
-                <p style={{ margin: "0 0 0.4rem", color: "var(--era-text-muted)" }}>{state.data.community.definition}</p>
-                <p style={{ margin: "0 0 0.5rem" }}>Новички с первой задачей за 14 дн.: <strong>{formatRatio(state.data.community.newcomers_first_task_14d)}</strong></p>
-                {drillLoading && <p style={{ margin: 0 }}>Загружаем список…</p>}
-                {drillItems?.block === "community" && drillItems.items.map((item) => (
-                  <p key={item.id} style={{ margin: "0.2rem 0" }}>• {item.title} ({item.status})</p>
-                ))}
-                {drillItems?.block === "community" && drillItems.has_more && (
-                  <button type="button" onClick={() => void loadMore()} style={{ marginTop: "0.4rem" }}>Загрузить ещё</button>
-                )}
-              </div>
+          <Block
+            title="Сообщество"
+            open={openBlock === "community"}
+            onToggle={() => void toggleBlock("community")}
+            stats={
+              <>
+                <Stat value={data.community.confirmed_joins} label="Вступления" note={formatDelta(data.community.confirmed_joins, data.community.confirmed_joins_prev)} />
+                <Stat value={data.community.active_users} label="Активные" note={formatDelta(data.community.active_users, data.community.active_users_prev)} />
+                <Stat value={data.community.bot_starts} label="Запуски бота" />
+                <Stat value={`${data.community.first_time_active} / ${data.community.repeat_active}`} label="Впервые / повторно" />
+              </>
+            }
+          >
+            <p style={{ color: "var(--era-text-muted)" }}>{data.community.definition}</p>
+            <p>Новички с первой задачей за 14 дней: <strong>{ratioValue(data.community.newcomers_first_task_14d)}</strong> · {ratioNote(data.community.newcomers_first_task_14d)}</p>
+            {drillLoading && <p>Загружаем список…</p>}
+            {drillItems?.block === "community" && drillItems.items.map((item) => (
+              <p key={item.id}>• {item.title} · {statusLabel(item.status)}</p>
+            ))}
+            {drillItems?.block === "community" && drillItems.has_more && (
+              <button type="button" onClick={() => void loadMore()}>Загрузить ещё</button>
             )}
-          </Card>
+          </Block>
 
-          {/* 2. Мероприятия */}
-          <Card>
-            <button type="button" onClick={() => void toggleBlock("events")} style={{ width: "100%", textAlign: "left", background: "transparent", border: 0, padding: 0, color: "inherit", cursor: "pointer" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <strong>Мероприятия</strong>
-                <span>{openBlock === "events" ? "▲" : "▼"}</span>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem", marginTop: "0.5rem", fontSize: "0.85rem" }}>
-                <div>Регистрации: <strong>{state.data.events.registrations}</strong> ({formatDelta(state.data.events.registrations, state.data.events.registrations_prev)})</div>
-                <div>Отмены: <strong>{state.data.events.cancellations}</strong></div>
-                <div>Посещения: <strong>{state.data.events.confirmed_attendances}</strong></div>
-                <div>Явка: <strong>{formatRatio(state.data.events.attendance_rate)}</strong></div>
-              </div>
-            </button>
-            {openBlock === "events" && (
-              <div style={{ marginTop: "0.75rem", paddingTop: "0.75rem", borderTop: "1px solid var(--era-border)", fontSize: "0.84rem" }}>
-                {state.data.events.events.length === 0 ? (
-                  <p style={{ margin: 0, color: "var(--era-text-muted)" }}>Мероприятий в этом периоде нет.</p>
-                ) : (
-                  state.data.events.events.map((ev) => (
-                    <p key={ev.event_id} style={{ margin: "0.25rem 0" }}>
-                      • {ev.event_date} · <strong>{ev.title}</strong> — записей {ev.registered}, явка {formatRatio(ev.attendance_rate)}
-                    </p>
-                  ))
-                )}
-                <button type="button" onClick={() => onAction("events")} style={{ marginTop: "0.5rem" }}>Открыть события и Excel →</button>
-              </div>
-            )}
-          </Card>
-
-          {/* 3. Задания и лидеры */}
-          <Card>
-            <button type="button" onClick={() => void toggleBlock("tasks_leaders")} style={{ width: "100%", textAlign: "left", background: "transparent", border: 0, padding: 0, color: "inherit", cursor: "pointer" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <strong>Задания и лидеры</strong>
-                <span>{openBlock === "tasks_leaders" ? "▲" : "▼"}</span>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem", marginTop: "0.5rem", fontSize: "0.85rem" }}>
-                <div>Выдано / взяли: <strong>{state.data.tasks_leaders.issued} / {state.data.tasks_leaders.claimed}</strong></div>
-                <div>Сдали / приняли: <strong>{state.data.tasks_leaders.submitted} / {state.data.tasks_leaders.accepted}</strong></div>
-                <div>Вовремя: <strong>{formatRatio(state.data.tasks_leaders.on_time_rate)}</strong></div>
-                <div>Активных лидеров: <strong>{state.data.tasks_leaders.leaders_active_count}</strong></div>
-              </div>
-            </button>
-            {openBlock === "tasks_leaders" && (
-              <div style={{ marginTop: "0.75rem", paddingTop: "0.75rem", borderTop: "1px solid var(--era-border)", fontSize: "0.84rem" }}>
-                <p style={{ margin: "0 0 0.35rem" }}>
-                  Ещё не сдали: <strong>{state.data.tasks_leaders.not_submitted}</strong> · Ждут проверки: <strong>{state.data.tasks_leaders.awaiting_review}</strong> · Нужен ответственный: <strong>{state.data.tasks_leaders.missing_responsible}</strong>
+          <Block
+            title="Мероприятия"
+            open={openBlock === "events"}
+            onToggle={() => void toggleBlock("events")}
+            stats={
+              <>
+                <Stat value={data.events.registrations} label="Регистрации" note={formatDelta(data.events.registrations, data.events.registrations_prev)} />
+                <Stat value={data.events.cancellations} label="Отмены" />
+                <Stat value={data.events.confirmed_attendances} label="Посещения" />
+                <Stat value={ratioValue(data.events.attendance_rate)} label="Явка" note={ratioNote(data.events.attendance_rate)} />
+              </>
+            }
+          >
+            {data.events.events.length === 0 ? (
+              <p style={{ color: "var(--era-text-muted)" }}>Мероприятий в этом периоде нет.</p>
+            ) : (
+              data.events.events.map((ev) => (
+                <p key={ev.event_id}>
+                  • {formatCalendarDate(ev.event_date)} · <strong>{ev.title}</strong> — записей {ev.registered}, явка {ratioValue(ev.attendance_rate)}
                 </p>
-                <p style={{ margin: "0 0 0.4rem" }}>
-                  Среднее ожидание проверки: <strong>{state.data.tasks_leaders.avg_review_wait_hours !== null ? `${state.data.tasks_leaders.avg_review_wait_hours} ч` : "Нет данных"}</strong>
-                </p>
-                {state.data.tasks_leaders.by_direction.map((d) => (
-                  <p key={String(d.direction_id)} style={{ margin: "0.15rem 0" }}>• {d.name}: {d.count}</p>
-                ))}
-                <button type="button" onClick={() => onAction("tasks")} style={{ marginTop: "0.5rem" }}>Открыть задачи →</button>
-              </div>
+              ))
             )}
-          </Card>
+            <button type="button" onClick={() => onAction("events")}>Открыть события →</button>
+          </Block>
 
-          {/* 4. Рассылки */}
-          <Card>
-            <button type="button" onClick={() => void toggleBlock("broadcasts")} style={{ width: "100%", textAlign: "left", background: "transparent", border: 0, padding: 0, color: "inherit", cursor: "pointer" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <strong>Рассылки</strong>
-                <span>{openBlock === "broadcasts" ? "▲" : "▼"}</span>
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem", marginTop: "0.5rem", fontSize: "0.85rem" }}>
-                <div>Кампаний: <strong>{state.data.broadcasts.campaigns_count}</strong> ({formatDelta(state.data.broadcasts.campaigns_count, state.data.broadcasts.campaigns_count_prev)})</div>
-                <div>Аудитория: <strong>{state.data.broadcasts.total_audience}</strong></div>
-                <div>Доставлено: <strong>{state.data.broadcasts.total_sent}</strong></div>
-                <div>Ошибки: <strong>{state.data.broadcasts.total_errors}</strong></div>
-              </div>
-            </button>
-            {openBlock === "broadcasts" && (
-              <div style={{ marginTop: "0.75rem", paddingTop: "0.75rem", borderTop: "1px solid var(--era-border)", fontSize: "0.84rem" }}>
-                {state.data.broadcasts.campaigns.length === 0 ? (
-                  <p style={{ margin: 0, color: "var(--era-text-muted)" }}>Рассылок за выбранный период нет.</p>
-                ) : (
-                  state.data.broadcasts.campaigns.map((c) => (
-                    <p key={c.id} style={{ margin: "0.2rem 0" }}>
-                      • #{c.id} {c.title}: аудитория {c.audience}, отправлено {c.sent}, ошибок {c.errors}, подтверждений {c.acks}
-                    </p>
-                  ))
-                )}
-              </div>
+          <Block
+            title="Задания и лидеры"
+            open={openBlock === "tasks_leaders"}
+            onToggle={() => void toggleBlock("tasks_leaders")}
+            stats={
+              <>
+                <Stat value={`${data.tasks_leaders.issued} / ${data.tasks_leaders.claimed}`} label="Выдано / взяли" />
+                <Stat value={`${data.tasks_leaders.submitted} / ${data.tasks_leaders.accepted}`} label="Сдали / приняли" />
+                <Stat value={ratioValue(data.tasks_leaders.on_time_rate)} label="Вовремя" note={ratioNote(data.tasks_leaders.on_time_rate)} />
+                <Stat value={data.tasks_leaders.leaders_active_count} label="Активных лидеров" />
+              </>
+            }
+          >
+            <p>
+              Ещё не сдали: <strong>{data.tasks_leaders.not_submitted}</strong> · Ждут проверки: <strong>{data.tasks_leaders.awaiting_review}</strong> · Нужен ответственный: <strong>{data.tasks_leaders.missing_responsible}</strong>
+            </p>
+            <p>
+              Среднее ожидание проверки: <strong>{data.tasks_leaders.avg_review_wait_hours !== null ? `${data.tasks_leaders.avg_review_wait_hours} ч` : "нет данных"}</strong>
+            </p>
+            {data.tasks_leaders.by_direction.map((d) => (
+              <p key={String(d.direction_id)}>• {d.name}: {d.count}</p>
+            ))}
+            <button type="button" onClick={() => onAction("tasks")}>Открыть задачи →</button>
+          </Block>
+
+          <Block
+            title="Рассылки"
+            open={openBlock === "broadcasts"}
+            onToggle={() => void toggleBlock("broadcasts")}
+            stats={
+              <>
+                <Stat value={data.broadcasts.campaigns_count} label="Кампаний" note={formatDelta(data.broadcasts.campaigns_count, data.broadcasts.campaigns_count_prev)} />
+                <Stat value={data.broadcasts.total_audience} label="Аудитория" />
+                <Stat value={data.broadcasts.total_sent} label="Доставлено" />
+                <Stat value={data.broadcasts.total_errors} label="Ошибки" />
+              </>
+            }
+          >
+            {data.broadcasts.campaigns.length === 0 ? (
+              <p style={{ color: "var(--era-text-muted)" }}>Рассылок за выбранный период нет.</p>
+            ) : (
+              data.broadcasts.campaigns.map((c) => (
+                <p key={c.id}>
+                  • {c.title}: аудитория {c.audience}, отправлено {c.sent}, ошибок {c.errors}, подтверждений {c.acks}
+                </p>
+              ))
             )}
-          </Card>
+          </Block>
         </div>
       )}
 
-      {/* Preserve ALL existing analytics (v2, organization health, efficiency, PDF/Excel exports) untouched */}
-      <details open>
-        <summary style={{ fontWeight: 700, cursor: "pointer" }}>Подробная аналитика ЭРА и отчёты (PDF / Excel)</summary>
-        <div style={{ marginTop: "0.75rem" }}>
-          <AdminDashboardScreen onAction={onAction} />
+      <details className="era-admin-block">
+        <summary style={{ fontWeight: 800, cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>
+          Подробная аналитика и отчёты (PDF / Excel)
+        </summary>
+        <div style={{ marginTop: "0.75rem", minWidth: 0 }}>
+          <AdminDashboardScreen />
         </div>
       </details>
     </div>

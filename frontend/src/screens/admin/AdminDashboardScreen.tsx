@@ -22,6 +22,7 @@ import { StatusBadge } from "../../components/StatusBadge";
 import { useToast } from "../../components/Toast";
 import { useAsync } from "../../hooks/useAsync";
 import type { AnalyticsSummary } from "../../types/admin";
+import { statusLabel } from "./adminFormat";
 import "./adminAnalytics.css";
 
 const SECTION_META: Record<
@@ -60,23 +61,6 @@ const SECTION_META: Record<
   },
 };
 
-const STATUS_LABELS: Record<string, string> = {
-  approved: "Одобрено",
-  pending: "Ожидает",
-  needs_info: "Нужны данные",
-  rejected: "Отклонено",
-  draft: "Черновик",
-  published: "Опубликовано",
-  registration_open: "Регистрация открыта",
-  registration_closed: "Регистрация закрыта",
-  active: "Активно",
-  initial_review: "Первичная проверка",
-  venue_review: "Согласование площадки",
-  needs_revision: "Нужна доработка",
-  in_progress: "В работе",
-  completed: "Завершено",
-  done: "Готово",
-};
 
 const RU_MONTHS_GENITIVE = [
   "января",
@@ -197,7 +181,7 @@ function DetailView({ section, onBack }: { section: AnalyticsDetailSection; onBa
                         </span>
                       )}
                     </div>
-                    {item.status && <StatusBadge label={STATUS_LABELS[item.status] ?? "Статус обновлён"} tone="neutral" />}
+                    {item.status && <StatusBadge label={statusLabel(item.status)} tone="neutral" />}
                   </div>
                 </Card>
               ))}
@@ -354,7 +338,7 @@ function SourceCard({ source, compare }: { source: TelegramAnalyticsSource; comp
   );
 }
 
-export function AdminDashboardScreen({ onAction }: { onAction?: (action: AnalyticsAction) => void }) {
+export function AdminDashboardScreen() {
   const [tab, setTab] = useState<AnalyticsTab>("Обзор");
   const [period, setPeriod] = useState("month");
   const [start, setStart] = useState("");
@@ -700,7 +684,7 @@ export function AdminDashboardScreen({ onAction }: { onAction?: (action: Analyti
 
             {health.data.risks.length > 0 && (
               <Card style={{ padding: "0.9rem" }}>
-                <h3>Требует внимания</h3>
+                <h3>Риски сообщества</h3>
                 <ul style={{ margin: "0.25rem 0 0", paddingLeft: "1.1rem" }}>
                   {health.data.risks.map((risk) => (
                     <li key={risk}>{risk}</li>
@@ -711,25 +695,6 @@ export function AdminDashboardScreen({ onAction }: { onAction?: (action: Analyti
           </div>
         )}
 
-        {tab === "Обзор" && onAction && (
-          <section style={{ marginTop: "0.85rem" }}>
-            <h3>Быстрые действия</h3>
-            <div className="analytics-actions">
-              {(
-                [
-                  ["tasks", "Открыть задания"],
-                  ["events", "Открыть мероприятия"],
-                  ["projects", "Открыть проекты"],
-                  ["applications", "Рассмотреть заявки"],
-                ] as const
-              ).map(([action, label]) => (
-                <button key={action} type="button" onClick={() => onAction(action)}>
-                  {label} →
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
 
         {tab === "Обзор" && efficiency.status === "ready" && efficiency.data.recommendations.length > 0 && (
           <details className="analytics-metric-group" style={{ marginTop: "0.85rem" }}>
