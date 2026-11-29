@@ -19,19 +19,29 @@ export function AdminBottomNav({ active, onChange }: AdminBottomNavProps) {
   return (
     <nav
       aria-label="Разделы управления ЭРА"
+      className="era-bottom-nav"
       data-era-hide-on-keyboard
       style={{
-        position: "sticky",
-        bottom: "calc(0.6rem + var(--era-safe-bottom))",
-        display: "flex",
-        minWidth: 0,
+        position: "fixed",
+        left: "50%",
+        bottom: "calc(0.55rem + var(--era-safe-bottom))",
+        transform: "translateX(-50%)",
+        width: "calc(100% - 1.25rem)",
+        maxWidth: "32rem",
+        display: "grid",
+        gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
+        alignItems: "stretch",
         gap: "0.125rem",
-        margin: "0 0.5rem 0",
-        padding: "0.35rem",
-        background: "var(--era-surface)",
-        border: "1px solid var(--era-border)",
+        padding: "0.3rem",
+        background: "var(--era-nav-glass, var(--era-surface))",
+        border: "1px solid var(--era-nav-border, var(--era-border))",
         borderRadius: "var(--era-radius-pill)",
-        boxShadow: "var(--era-shadow-lift)",
+        boxShadow: "var(--era-shadow-dock)",
+        backdropFilter: "blur(22px) saturate(130%)",
+        WebkitBackdropFilter: "blur(22px) saturate(130%)",
+        overflow: "hidden",
+        boxSizing: "border-box",
+        zIndex: 32,
       }}
     >
       {GROUPS.map(({ key, label, Icon }) => {
@@ -43,42 +53,36 @@ export function AdminBottomNav({ active, onChange }: AdminBottomNavProps) {
             onClick={() => onChange(key)}
             aria-current={isActive ? "page" : undefined}
             style={{
-              position: "relative",
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
-              gap: "0.125rem",
-              minHeight: "44px",
-              flex: "1 1 0",
+              justifyContent: "center",
+              gap: "0.14rem",
+              width: "100%",
+              maxWidth: "100%",
               minWidth: 0,
-              background: "none",
-              border: "none",
-              color: isActive ? "var(--era-on-primary)" : "var(--era-text-muted)",
-              fontFamily: "var(--era-font-body)",
-              fontSize: "0.625rem",
-              fontWeight: isActive ? 700 : 500,
-              padding: "0.45rem 0.1rem",
+              minHeight: "48px",
+              padding: "0.35rem 0.12rem",
               borderRadius: "var(--era-radius-pill)",
-              transition: "color var(--era-motion-fast)",
-              zIndex: 0,
+              border: "none",
+              background: isActive ? "var(--era-primary)" : "transparent",
+              boxShadow: "none",
+              color: isActive ? "var(--era-on-primary)" : "var(--era-nav-muted, var(--era-text-muted))",
+              fontFamily: "var(--era-font-body)",
+              fontSize: "clamp(0.58rem, 2.55vw, 0.6875rem)",
+              fontWeight: isActive ? 700 : 500,
+              letterSpacing: "-0.01em",
+              lineHeight: 1.1,
+              overflow: "hidden",
+              boxSizing: "border-box",
+              transition:
+                "background var(--era-motion-fast), color var(--era-motion-fast), transform var(--era-motion-tap)",
             }}
           >
-            {isActive && (
-              <span
-                aria-hidden="true"
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  borderRadius: "var(--era-radius-pill)",
-                  background: "var(--era-gradient-signal)",
-                  boxShadow: "var(--era-glow-violet)",
-                  zIndex: -1,
-                }}
-              />
-            )}
-            <Icon width={20} height={20} />
+            <Icon width={19} height={19} style={{ flexShrink: 0 }} />
             <span
               style={{
+                display: "block",
                 maxWidth: "100%",
                 overflow: "hidden",
                 textOverflow: "ellipsis",

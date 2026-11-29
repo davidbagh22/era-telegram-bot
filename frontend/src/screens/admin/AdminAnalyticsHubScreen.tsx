@@ -10,7 +10,7 @@ import {
 import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
 import { useAsync } from "../../hooks/useAsync";
-import { AdminDashboardScreen } from "./AdminDashboardScreen";
+import { AdminDashboardScreen, formatRussianDateRange } from "./AdminDashboardScreen";
 
 function formatDelta(current: number, prev: number): string {
   const diff = current - prev;
@@ -97,6 +97,12 @@ export function AdminAnalyticsHubScreen({
             type="button"
             className={period === value ? "era-btn-primary" : undefined}
             aria-pressed={period === value}
+            style={{
+              borderRadius: "var(--era-radius-pill)",
+              minHeight: "40px",
+              padding: "0.45rem 0.9rem",
+              fontSize: "0.82rem",
+            }}
             onClick={() => {
               setPeriod(value);
               setOpenBlock(null);
@@ -109,14 +115,14 @@ export function AdminAnalyticsHubScreen({
       </div>
 
       {period === "custom" && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
-          <label>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem" }}>
+          <label style={{ minWidth: 0 }}>
             С
-            <input type="date" style={{ width: "100%", boxSizing: "border-box" }} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+            <input type="date" style={{ width: "100%", maxWidth: "100%", minWidth: 0, boxSizing: "border-box" }} value={startDate} onChange={(e) => setStartDate(e.target.value)} />
           </label>
-          <label>
+          <label style={{ minWidth: 0 }}>
             По
-            <input type="date" style={{ width: "100%", boxSizing: "border-box" }} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+            <input type="date" style={{ width: "100%", maxWidth: "100%", minWidth: 0, boxSizing: "border-box" }} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
           </label>
         </div>
       )}
@@ -127,7 +133,7 @@ export function AdminAnalyticsHubScreen({
       {state.status === "ready" && state.data && (
         <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
           <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--era-text-muted)" }}>
-            Период: {state.data.period.start_date} — {state.data.period.end_date} ({state.data.period.timezone})
+            Период: {formatRussianDateRange(state.data.period.start_date, state.data.period.end_date)} (Ереван)
             {state.data.period.incomplete_period ? " · неполный текущий день" : ""}
           </p>
 
