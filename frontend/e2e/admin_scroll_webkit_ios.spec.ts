@@ -17,10 +17,24 @@ async function enterAdmin(page: Page) {
   await expect(page.getByRole("navigation", { name: "Разделы управления ЭРА" })).toBeVisible();
 }
 
-async function lastElementClearance(page: Page) {
+// Admin sections load data after the nav is visible, so the page keeps growing;
+// scroll to the end until the document height stops changing, then measure.
+async function scrollToSettledEnd(page: Page) {
+  await page.waitForLoadState("networkidle");
   return page.evaluate(async () => {
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    let previousHeight = -1;
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      window.scrollTo(0, document.documentElement.scrollHeight);
+      await frame();
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      const height = document.documentElement.scrollHeight;
+      if (height === previousHeight) break;
+      previousHeight = height;
+    }
     window.scrollTo(0, document.documentElement.scrollHeight);
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await frame();
+
     const nav = document.querySelector('nav[aria-label="Разделы управления ЭРА"]')!.getBoundingClientRect();
     const content = document.querySelector("[data-admin-content]")!;
     let lowest = 0;
@@ -38,8 +52,7 @@ async function lastElementClearance(page: Page) {
 }
 
 async function expectClear(page: Page, label: string) {
-  await page.waitForTimeout(350);
-  const result = await lastElementClearance(page);
+  const result = await scrollToSettledEnd(page);
   expect(result.scrolledToEnd, `${label}: page did not reach its end`).toBe(true);
   expect(result.lowest, `${label}: last element is hidden under the nav`).toBeLessThanOrEqual(result.navTop - 4);
   expect(result.navBottom, `${label}: nav is below the viewport`).toBeLessThanOrEqual(result.viewport);
