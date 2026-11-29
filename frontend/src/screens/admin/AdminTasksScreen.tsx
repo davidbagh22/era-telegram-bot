@@ -12,6 +12,7 @@ import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
 import { useAsync } from "../../hooks/useAsync";
 import { OpenTasksTab } from "../leader/OpenTasksTab";
+import { AdminLeadersTasksPanel } from "./AdminLeadersTasksPanel";
 import type { TaskReviewAction } from "../../types/admin";
 
 const DECISIONS: { action: TaskReviewAction; label: string; primary?: boolean }[] = [
@@ -20,7 +21,7 @@ const DECISIONS: { action: TaskReviewAction; label: string; primary?: boolean }[
   { action: "reject", label: "Отклонить" },
 ];
 
-export type TasksSection = "review" | "create" | "missions";
+export type TasksSection = "leaders" | "review" | "create" | "missions";
 
 export function AdminTasksScreen({
   initialSection = null,
@@ -35,11 +36,20 @@ export function AdminTasksScreen({
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
         <Card gradient>
-          <p style={{ margin: "0 0 0.25rem", color: "var(--era-text-secondary)", fontSize: "var(--era-text-xs)", fontWeight: 800, textTransform: "uppercase" }}>Задания</p>
-          <h2 style={{ margin: 0, fontSize: "var(--era-text-2xl)" }}>Дать работу или проверить результат</h2>
-          <p style={{ margin: "0.5rem 0 0", color: "var(--era-text-secondary)" }}>Создание и проверка разделены явно, чтобы администратор сразу понимал следующий шаг.</p>
+          <p style={{ margin: "0 0 0.25rem", color: "var(--era-text-secondary)", fontSize: "var(--era-text-xs)", fontWeight: 800, textTransform: "uppercase" }}>Задачи</p>
+          <h2 style={{ margin: 0, fontSize: "var(--era-text-2xl)" }}>Дать задачу или проверить результат</h2>
+          <p style={{ margin: "0.5rem 0 0", color: "var(--era-text-secondary)" }}>Задания лидерам с командным набором, открытые задания участникам и проверка результатов.</p>
+          <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.75rem" }}>
+            <button type="button" className="era-btn-primary" onClick={() => setSection("leaders")}>
+              ＋ Дать задачу · Лидерам
+            </button>
+            <button type="button" onClick={() => setSection("create")}>
+              Участникам
+            </button>
+          </div>
         </Card>
-        <ActionCell title="Создать задание" description="Открыть задачу, назначить аудиторию, срок и баллы" leading="＋" onClick={() => setSection("create")} />
+        <ActionCell title="Лидерам" description="Поручения в чат лидеров: команда «Беру», один ответственный, напоминания и приёмка" leading="★" onClick={() => setSection("leaders")} />
+        <ActionCell title="Создать задание" description="Открыть задачу участникам, назначить аудиторию, срок и баллы" leading="＋" onClick={() => setSection("create")} />
         <ActionCell title="Проверить результаты" description="Принять работу, отправить на доработку или отклонить" leading="✓" onClick={() => setSection("review")} />
         <ActionCell title="Задачи сообщества" description="Запустить 26 авторских заданий как реальные задачи" leading="◎" onClick={() => setSection("missions")} />
       </div>
@@ -48,8 +58,11 @@ export function AdminTasksScreen({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-      <button type="button" onClick={() => setSection(null)} style={{ alignSelf: "flex-start" }}>← К заданиям</button>
-      <h2 style={{ margin: 0, fontSize: "var(--era-text-2xl)" }}>{section === "create" ? "Создать задание" : section === "review" ? "Проверить результаты" : "Задачи сообщества"}</h2>
+      <button type="button" onClick={() => setSection(null)} style={{ alignSelf: "flex-start" }}>← К задачам</button>
+      <h2 style={{ margin: 0, fontSize: "var(--era-text-2xl)" }}>
+        {section === "leaders" ? "Задания лидерам" : section === "create" ? "Создать задание" : section === "review" ? "Проверить результаты" : "Задачи сообщества"}
+      </h2>
+      {section === "leaders" && <AdminLeadersTasksPanel initialOpenCreate={initialOpenCreate} />}
       {section === "create" && <OpenTasksTab initialOpenCreate={initialOpenCreate} canRemove />}
       {section === "review" && <TaskSubmissionReview />}
       {section === "missions" && <MissionTemplatesPanel />}

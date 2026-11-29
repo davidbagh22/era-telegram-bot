@@ -33,14 +33,15 @@ export function AdminLayout({ children, onExitWorkspace }: AdminLayoutProps) {
                 onClick={onExitWorkspace}
                 style={{
                   minHeight: "auto",
-                  padding: "0.3rem 0.7rem",
+                  padding: "0.35rem 0.75rem",
                   fontSize: "0.75rem",
                   border: "1px solid var(--era-border)",
                   background: "var(--era-surface)",
+                  color: "var(--era-text)",
                   borderRadius: "var(--era-radius-pill)",
                 }}
               >
-                ← Личное
+                Режим участника
               </button>
             )}
           </div>

@@ -24,12 +24,14 @@ interface AdminEventsScreenProps {
   /** Deep-link from «Решить сегодня» into a concrete resolver, not the menu. */
   initialSection?: EventsSection | null;
   initialActivitiesMode?: ActivitiesMode | null;
+  onMessageRegistrants?: (eventId: number, title: string) => void;
 }
 
 export function AdminEventsScreen({
   initialEventId = null,
   initialSection = null,
   initialActivitiesMode = null,
+  onMessageRegistrants,
 }: AdminEventsScreenProps) {
   const [section, setSection] = useState<EventsSection | null>(
     initialEventId ? "operations" : initialSection,
@@ -85,6 +87,7 @@ export function AdminEventsScreen({
               onSelect={setSelectedEventId}
               onEditPoster={setPosterEventId}
               onOpenParticipants={(eventId) => { setFocusParticipants(true); setSelectedEventId(eventId); }}
+              onMessageRegistrants={onMessageRegistrants}
               canRemove
             />
             : <EventParticipantsPanel eventId={selectedEventId} focusParticipants={focusParticipants} onBack={() => { setSelectedEventId(null); setFocusParticipants(false); if (initialEventId) window.location.hash = "#/admin"; }} />

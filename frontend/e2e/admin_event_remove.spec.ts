@@ -14,8 +14,7 @@ async function enterAdminEventsOperations(page: import("@playwright/test").Page)
     .click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
   await expect(page.getByText("Пульт руководителя", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Работа", exact: true }).click();
-  await page.getByRole("button", { name: /^Мероприятия.*Создание/ }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
   await page.getByRole("button", { name: /Участники и посещаемость/ }).click();
 }
 

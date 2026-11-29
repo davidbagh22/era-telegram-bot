@@ -11,8 +11,8 @@ async function enterAdminWorkspace(page: import("@playwright/test").Page) {
 
 test("admin creates a partner and an offer for it through the real API", async ({ page }) => {
   await enterAdminWorkspace(page);
-  await page.getByRole("button", { name: "Работа" }).click();
-  await page.getByRole("button", { name: "Возможности" }).click();
+  await page.getByRole("button", { name: /Все инструменты/ }).click();
+  await page.getByRole("button", { name: /Возможности/ }).click();
   await page.getByRole("button", { name: "Партнёры" }).click();
 
   const partnerName = `E2E Partner ${Date.now()}`;
