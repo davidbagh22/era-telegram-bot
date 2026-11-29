@@ -32,7 +32,7 @@ test("career reviewer sees only safe legacy evidence links", async ({ page }) =>
   ] }));
   await page.route("**/api/v1/admin/career/recommendations/pending", (route) => route.fulfill({ json: [] }));
   await enterAdminWorkspace(page);
-  await page.getByRole("button", { name: "Люди" }).click();
+  await page.getByRole("button", { name: /Все инструменты/ }).click();
   await page.getByRole("button", { name: /Портфолио и рекомендации/ }).click();
   await expect(page.getByText("Unsafe legacy evidence")).toBeVisible();
   const links = page.getByRole("link", { name: "Открыть источник ↗" });
@@ -42,7 +42,7 @@ test("career reviewer sees only safe legacy evidence links", async ({ page }) =>
 
 test("admin enters management workspace and approves a pending applicant", async ({ page }) => {
   await enterAdminWorkspace(page);
-  await page.getByRole("button", { name: "Люди" }).click();
+  await page.getByRole("button", { name: /Все инструменты/ }).click();
   await page.getByRole("button", { name: /Заявки.*Новые регистрации и решения по ним/ }).click();
 
   const application = page.locator(".era-card", { hasText: "E2E Pending Applicant" });
@@ -154,13 +154,13 @@ test("command center quick actions jump directly to broadcast, task creation, an
   await page.getByTestId("admin-quick-actions").getByRole("button", { name: /Рассылка/ }).click();
   await expect(page.getByRole("heading", { name: "Рассылки" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Обзор", exact: true }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Главная", exact: true }).click();
   await page.getByTestId("admin-quick-actions").getByRole("button", { name: /Задание/ }).click();
   await expect(page.getByRole("heading", { name: "Создать задание" })).toBeVisible();
   await expect(page.getByPlaceholder("Название")).toBeVisible();
   await expect(page.getByRole("button", { name: "Опубликовать", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "Обзор", exact: true }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Главная", exact: true }).click();
   for (const width of [320, 430]) {
     await page.setViewportSize({ width, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -244,21 +244,21 @@ test("Решить сегодня opens event and project resolvers, not section
   await expect(page.getByRole("heading", { name: "На согласовании" })).toBeVisible();
   await expect(page.getByText("Создать мероприятие", { exact: true })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Обзор", exact: true }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Главная", exact: true }).click();
   await openMoreTools(page);
   await page.getByRole("button", { name: /4 · лист ожидания/ }).click();
   await expect(page.getByRole("heading", { name: "Участники и посещаемость" })).toBeVisible();
   await expect(page.getByText("Создать мероприятие", { exact: true })).toHaveCount(0);
   await expect(page.getByText("На согласовании", { exact: true })).toHaveCount(0);
 
-  await page.getByRole("button", { name: "Обзор", exact: true }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Главная", exact: true }).click();
   await openMoreTools(page);
   await page.getByRole("button", { name: /3 · Результаты активностей/ }).click();
   await expect(page.getByRole("heading", { name: "Активности после события" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Проверить результаты/ })).toHaveCount(0);
   await expect(page.getByText("Активностей на проверке нет.")).toBeVisible();
 
-  await page.getByRole("button", { name: "Обзор", exact: true }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Главная", exact: true }).click();
   await openMoreTools(page);
   await page.getByRole("button", { name: /1 · Проекты на проверке/ }).click();
   await expect(page.getByRole("heading", { name: "Проекты на рассмотрении" })).toBeVisible();
@@ -298,7 +298,7 @@ test("appoint leader keeps selected person after search clears", async ({ page }
     await route.continue();
   });
   await enterAdminWorkspace(page);
-  await page.getByRole("button", { name: "Люди", exact: true }).click();
+  await page.getByRole("button", { name: /Все инструменты/ }).click();
   await page.getByRole("button", { name: /Назначить руководителя/ }).click();
   await page.getByPlaceholder("Имя или @username").fill("Activist");
   await page.getByRole("button", { name: /Activist Candidate/ }).click();
@@ -310,7 +310,7 @@ test("appoint leader keeps selected person after search clears", async ({ page }
 
 test("analytics expands from overview instead of a separate control hub", async ({ page }) => {
   await enterAdminWorkspace(page);
-  await page.getByRole("button", { name: /Аналитика/ }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Аналитика", exact: true }).click();
 
   await expect(page.getByRole("heading", { name: "ЭРА одним взглядом" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Главное" })).toBeVisible();
@@ -329,7 +329,7 @@ test("analytics sends the selected report through the authenticated bot delivery
   await page.route("**/api/v1/admin/analytics/executive-report/send", route => route.fulfill({ json: { sent: true } }));
   await enterAdminWorkspace(page);
   await openMoreTools(page);
-  await page.getByRole("button", { name: /Аналитика/ }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Аналитика", exact: true }).click();
   const requestPromise = page.waitForRequest(request => request.method() === "POST" && request.url().endsWith("/executive-report/send"));
   await page.getByRole("button", { name: "PDF в чат с ботом", exact: true }).click();
   const request = await requestPromise;
@@ -344,7 +344,7 @@ test("analytics sends the selected report through the authenticated bot delivery
 test("analytics exports selected custom period as a complete PDF", async ({ page }) => {
   await enterAdminWorkspace(page);
   await openMoreTools(page);
-  await page.getByRole("button", { name: /Аналитика/ }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Аналитика", exact: true }).click();
   await page.getByLabel("Период отчёта").selectOption("custom");
   const downloadButton = page.getByRole("button", { name: "↓ Скачать отчёт PDF" });
   await expect(downloadButton).toBeDisabled();
@@ -378,9 +378,9 @@ test("analytics exports selected custom period as a complete PDF", async ({ page
 test("analytics quick action opens the actual tasks workspace", async ({ page }) => {
   await enterAdminWorkspace(page);
   await openMoreTools(page);
-  await page.getByRole("button", { name: /Аналитика/ }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Аналитика", exact: true }).click();
   await page.getByRole("button", { name: "Открыть задания →", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Дать работу или проверить результат" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Дать задачу или проверить результат" })).toBeVisible();
 });
 
 test("analytics shows observed zero counters and excludes personal-list shortcuts", async ({ page }) => {
@@ -394,7 +394,7 @@ test("analytics shows observed zero counters and excludes personal-list shortcut
   });
   await enterAdminWorkspace(page);
   await openMoreTools(page);
-  await page.getByRole("button", { name: /Аналитика/ }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Аналитика", exact: true }).click();
   await expect(page.getByLabel("Период отчёта")).toHaveValue("month");
   const source = page.locator('.era-card').filter({ has: page.getByRole('heading', { name: 'Публикации канала', exact: true }) });
   await expect(source.locator('.analytics-number')).toHaveText('0');
@@ -418,8 +418,8 @@ test("overview KPI opens exact underlying rows", async ({ page }) => {
 
 test("leaders workcenter creates a task and confirms a separate leader status", async ({ page }) => {
   await enterAdminWorkspace(page);
-  await page.getByRole("button", { name: "Люди", exact: true }).click();
-  await page.getByRole("button", { name: /Лидеры.*Команда, задачи, рассылки и Пульс/ }).click();
+  await page.getByRole("button", { name: /Все инструменты/ }).click();
+  await page.getByRole("button", { name: /Лидеры и Пульс/ }).click();
   for (const name of ["Команда", "Задачи", "Рассылки", "Пульс"]) {
     await expect(page.getByRole("tab", { name, exact: true })).toBeVisible();
   }
@@ -450,8 +450,7 @@ test("leaders workcenter creates a task and confirms a separate leader status", 
 
 test("admin can remove an open task in Работа → Задания with confirmation and undo", async ({ page }) => {
   await enterAdminWorkspace(page);
-  await page.getByRole("button", { name: "Работа", exact: true }).click();
-  await page.getByRole("button", { name: /Задания.*Создание задач/ }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Задачи", exact: true }).click();
   await page.getByRole("button", { name: /Создать задание/ }).click();
 
   await page.getByRole("button", { name: "Новая открытая задача" }).click();

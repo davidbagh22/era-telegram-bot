@@ -11,8 +11,8 @@ async function enterAdminWorkspace(page: import("@playwright/test").Page) {
 
 test("admin opens a rich participant profile and awards points", async ({ page }) => {
   await enterAdminWorkspace(page);
-  await page.getByRole("button", { name: "Люди" }).click();
-  await page.getByRole("button", { name: "Участники" }).click();
+  await page.getByRole("button", { name: /Все инструменты/ }).click();
+  await page.getByRole("button", { name: /Участники/ }).click();
   await page.getByPlaceholder("Имя, имя пользователя или номер Telegram").fill("E2E Participant");
   await page.getByText("E2E Participant").click();
 

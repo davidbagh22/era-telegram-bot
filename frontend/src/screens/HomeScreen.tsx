@@ -15,6 +15,7 @@ import type { EventItem } from "../types/activity";
 import type { MiniAppUserSummary } from "../types/auth";
 import { formatFeedDateLine, formatProjectFeedDate } from "../utils/feedDate";
 import { displayProjectTitle } from "./projects/displayTitle";
+import { EditorBlocks } from "../components/EditorBlocks";
 
 interface HomeScreenProps {
   user: MiniAppUserSummary;
@@ -186,6 +187,7 @@ export function HomeScreen({
         gap: "1.5rem",
       }}
     >
+      <EditorBlocks screen={viewMode} />
       <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}>
         <div style={{ minWidth: 0 }}>
           <MonoLabel tone="violet">ЭРА</MonoLabel>

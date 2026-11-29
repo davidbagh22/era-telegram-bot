@@ -18,8 +18,8 @@ test("admin creates a lot and the seeded bidder places a real bid on it", async 
 
   try {
     await enterAdminWorkspace(adminPage);
-    await adminPage.getByRole("button", { name: "Работа" }).click();
-    await adminPage.getByRole("button", { name: "Возможности" }).click();
+    await adminPage.getByRole("button", { name: /Все инструменты/ }).click();
+    await adminPage.getByRole("button", { name: /Возможности/ }).click();
     await adminPage.getByRole("button", { name: "Аукционы" }).click();
 
     const lotTitle = `E2E Lot ${Date.now()}`;

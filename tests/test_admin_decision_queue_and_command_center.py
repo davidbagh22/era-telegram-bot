@@ -469,9 +469,9 @@ class AdminCommandCenterContractTests(unittest.TestCase):
         self.assertIn("setShowAnalytics(true)", top)
         self.assertIn("AdminDecisionQueueScreen", overview)
 
-        self.assertIn('tools: { section: "broadcast" }', admin)
-        self.assertIn('tasks: { section: "create", openCreate: true }', admin)
-        self.assertIn('events: { section: "create" }', admin)
+        self.assertIn("onOpenBroadcast={() => openBroadcasts(null)}", admin)
+        self.assertIn('openTasks({ section: "create", openCreate: true })', admin)
+        self.assertIn('openEvents({ section: "create" })', admin)
 
         self.assertIn("Удалить из очереди решений?", queue)
         self.assertIn("Подтвердить удаление", queue)

@@ -1,13 +1,12 @@
 from app.services.leaders_workspace import deadline_label
 import logging
 from datetime import datetime, timedelta
-from html import escape
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
-from sqlalchemy import func, or_, select
+from sqlalchemy import exists, func, or_, select
 
 from app.config import Settings
 from app.services.general_topics_service import send_general_topic
@@ -457,6 +456,8 @@ async def send_task_reminders(bot: Bot, settings: Settings, session_factory) -> 
                     Task.remind_at <= now,
                     Task.deadline > now,
                     Task.reminder_count < 5,
+                    # Leaders-card tasks are owned by run_leaders_task_reminders.
+                    ~exists().where(TaskDelivery.task_id == Task.id, TaskDelivery.chat_key == "leaders"),
                 )
             )
         ).all()
@@ -465,7 +466,8 @@ async def send_task_reminders(bot: Bot, settings: Settings, session_factory) -> 
                 (
                     await session.scalars(
                         select(TaskParticipant.user_id).where(
-                            TaskParticipant.task_id == task.id
+                            TaskParticipant.task_id == task.id,
+                            TaskParticipant.status.notin_(["declined", "left"]),
                         )
                     )
                 ).all()
@@ -527,52 +529,6 @@ async def send_task_reminders(bot: Bot, settings: Settings, session_factory) -> 
                     notification_type="task_reminder",
                 )
                 completed_recipients += int(sent)
-
-            # The Leaders workspace has one authoritative task card per
-            # group/topic. Keep its thread members in the same reminder loop
-            # as private recipients, with durable per-card stage tracking.
-            leader_deliveries = (
-                await session.scalars(
-                    select(TaskDelivery).where(
-                        TaskDelivery.task_id == task.id,
-                        TaskDelivery.chat_key == "leaders",
-                        TaskDelivery.status == "sent",
-                        TaskDelivery.remind_at.is_not(None),
-                        TaskDelivery.remind_at <= now,
-                        TaskDelivery.reminder_count < 5,
-                    )
-                )
-            ).all()
-            for delivery in leader_deliveries:
-                assignee = await session.get(User, task.assignee_id) if task.assignee_id else None
-                label = escape(
-                    f"{assignee.first_name} {assignee.last_name or ''}".strip()
-                    if assignee
-                    else "Исполнитель"
-                )
-                mention = (
-                    f"@{escape(assignee.username)}"
-                    if assignee and assignee.username
-                    else (
-                        f'<a href="tg://user?id={assignee.telegram_id}">{label}</a>'
-                        if assignee
-                        else label
-                    )
-                )
-                stage = delivery.reminder_count + 1
-                expected_recipients += 1
-                if not await _send_leaders_task_reminder(
-                    session, bot, settings, delivery, stage=stage, deadline=task.deadline,
-                    text=(
-                        f"⏳ <b>Напоминание по задаче #{task.id} · {stage}/5</b>\n"
-                        f"{mention}, срок: {deadline_label(task.deadline, '%d.%m.%Y %H:%M')}.\n"
-                        f"Задача: {escape(task.title)}"
-                    ),
-                ):
-                    continue
-                completed_recipients += 1
-                delivery.reminder_count = stage
-                delivery.remind_at = now + timedelta(days=1) if stage < 5 else None
 
             if expected_recipients and completed_recipients < expected_recipients:
                 continue

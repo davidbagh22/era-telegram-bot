@@ -11,8 +11,8 @@ async function enterAdminWorkspace(page: import("@playwright/test").Page) {
 
 test("admin creates an office and assigns the seeded participant to it", async ({ page }) => {
   await enterAdminWorkspace(page);
-  await page.getByRole("button", { name: "Люди" }).click();
-  await page.getByRole("button", { name: "Должности" }).click();
+  await page.getByRole("button", { name: /Все инструменты/ }).click();
+  await page.getByRole("button", { name: /Должности/ }).click();
 
   const officeTitle = `E2E Office ${Date.now()}`;
   await page.getByPlaceholder("Название").fill(officeTitle);

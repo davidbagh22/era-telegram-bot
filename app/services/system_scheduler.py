@@ -28,6 +28,13 @@ from app.services.event_registration_notice_service import recover_event_registr
 from app.services.event_wizard_sync_service import sync_event_wizard_tasks_job
 from app.services.leadership_weekly_service import check_weekly_pulses_job, open_weekly_pulses_job
 from app.services.leaders_workcenter_service import sync_leaders_task_cards
+from app.services.leaders_mobilization_service import (
+    close_completed_working_topics,
+    run_leaders_task_reminders,
+    send_daily_admin_action_digest,
+    send_leaders_monday_summary,
+    sync_leaders_hq_pin,
+)
 from app.services.leaders_topics_service import setup_leaders_topics
 from app.services.general_topics_service import setup_general_topics
 from app.services.media_topics_service import setup_media_topics
@@ -183,6 +190,11 @@ def add_system_jobs(
     scheduler.add_job(open_weekly_pulses_job, "interval", minutes=5, args=(bot, settings, session_factory), id="leadership-weekly-pulse-open", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
     scheduler.add_job(check_weekly_pulses_job, "interval", minutes=5, args=(bot, settings, session_factory), id="leadership-weekly-pulse-due", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
     scheduler.add_job(sync_leaders_task_cards, "interval", minutes=1, args=(bot, settings, session_factory), id="leaders-task-card-sync", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
+    scheduler.add_job(run_leaders_task_reminders, "interval", minutes=5, args=(bot, settings, session_factory), id="leaders-task-reminders", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
+    scheduler.add_job(close_completed_working_topics, "interval", minutes=5, args=(bot, settings, session_factory), id="leaders-working-topics-close", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
+    scheduler.add_job(sync_leaders_hq_pin, "interval", minutes=15, args=(bot, settings, session_factory), id="leaders-hq-pin-sync", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
+    scheduler.add_job(send_leaders_monday_summary, "cron", day_of_week="mon", hour=9, minute=0, timezone="Asia/Yerevan", args=(bot, settings, session_factory), id="leaders-monday-summary", replace_existing=True, max_instances=1, coalesce=True)
+    scheduler.add_job(send_daily_admin_action_digest, "cron", hour=getattr(settings, "management_report_hour", 9), minute=getattr(settings, "management_report_minute", 0), timezone="Asia/Yerevan", args=(bot, settings, session_factory), id="admin-daily-action-digest", replace_existing=True, max_instances=1, coalesce=True)
 
     scheduler.add_job(setup_general_topics, "interval", minutes=5, args=(bot, settings, session_factory), id="general-forum-setup", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
     scheduler.add_job(setup_media_topics, "interval", minutes=5, args=(bot, settings, session_factory), id="media-forum-setup", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)

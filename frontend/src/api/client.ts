@@ -1422,7 +1422,59 @@ export async function downloadPulseArchive(id:number,format:"docx"|"pdf"):Promis
 export type PulseQuestion = {key:string;text:string;required:boolean;audience?:string;is_active?:boolean;choices?:string[];condition_key?:string|null;condition_value?:string|null};
 export const fetchPulseQuestions = () => authorizedGet<PulseQuestion[]>("/api/v1/admin/leadership/weekly-pulse/questions");
 
-export type WorkTask={id:number;title:string;description:string;assignee_id:number|null;assignee_name:string;creator_id:number;deadline:string|null;status:string;priority:string;project_id:number|null;blocker:string|null;telegram_url:string|null;delivery_status:string|null;submissions:{id:number;text:string;has_file:boolean;status:string;comment:string|null}[];history:{action:string;at:string}[]};
+export type WorkTaskTeamMember = {
+  user_id: number;
+  name: string;
+  status: string;
+  joined_at: string | null;
+  is_responsible: boolean;
+  is_proposed_responsible: boolean;
+};
+export type WorkTaskMaterial = {
+  id: string;
+  user_id: number;
+  user_name: string;
+  text: string;
+  link: string | null;
+  file_id: string | null;
+  created_at: string;
+};
+export type WorkTaskReminderPlan = {
+  kind: string;
+  recipient_role: string;
+  recipient_id: number | null;
+  recipient_name?: string;
+  scheduled_at: string;
+  channel: string;
+};
+export type WorkTask = {
+  id: number;
+  title: string;
+  description: string;
+  assignee_id: number | null;
+  assignee_name: string;
+  creator_id: number;
+  deadline: string | null;
+  status: string;
+  priority: string;
+  project_id: number | null;
+  event_id?: number | null;
+  blocker: string | null;
+  telegram_url: string | null;
+  delivery_status: string | null;
+  working_topic_url?: string | null;
+  working_topic_closed?: boolean;
+  proposed_responsible_id?: number | null;
+  responsible_confirmed?: boolean | null;
+  team?: WorkTaskTeamMember[];
+  team_count?: number;
+  materials?: WorkTaskMaterial[];
+  next_reminder?: WorkTaskReminderPlan | null;
+  submitted_at?: string | null;
+  last_return_comment?: string | null;
+  submissions: { id: number; text: string; has_file: boolean; status: string; comment: string | null; created_at?: string | null }[];
+  history: { action: string; at: string }[];
+};
 export const fetchWorkTasks=()=>authorizedGet<WorkTask[]>("/api/v1/workcenter/tasks");
 export const fetchWorkRoster=()=>authorizedGet<{id:number;name:string}[]>("/api/v1/workcenter/roster");
 export const fetchWorkDecisions=()=>authorizedGet<{id:number;text:string;status:string;owner_id:number|null;responsible_id:number|null;task_id:number|null}[]>("/api/v1/workcenter/decisions");

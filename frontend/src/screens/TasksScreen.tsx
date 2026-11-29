@@ -1,4 +1,5 @@
 import { TasksTab } from "./activity/TasksTab";
+import { EditorBlocks } from "../components/EditorBlocks";
 
 interface TasksScreenProps {
   /** A specific task id from `#/tasks/{id}` (deep link, Home's Focus card,
@@ -17,6 +18,7 @@ interface TasksScreenProps {
 export function TasksScreen({ initialItemId = null, onBack }: TasksScreenProps) {
   return (
     <div className="era-page" style={{ padding: "1.25rem 1.25rem var(--era-page-bottom-safe)", display: "flex", flexDirection: "column", gap: "1rem", minWidth: 0 }}>
+      <EditorBlocks screen="tasks" />
       <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
         {onBack && (
           <button type="button" onClick={onBack} aria-label="Назад" style={{ minWidth: 44, minHeight: 44, padding: "0.55rem 0.7rem" }}>←</button>

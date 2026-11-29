@@ -14,11 +14,20 @@ function yerevanInputTime(value: string | null): string {
   }).format(date).replace(" ", "T");
 }
 
-export function EventDetailsEditor({ eventId, onClose }: { eventId: number; onClose: () => void }) {
+export function EventDetailsEditor({
+  eventId,
+  onClose,
+  onMessageRegistrants,
+}: {
+  eventId: number;
+  onClose: () => void;
+  onMessageRegistrants?: (eventId: number, title: string) => void;
+}) {
   const [revision, setRevision] = useState(0);
   const state = useAsync(() => fetchEventDraft(eventId), [eventId, revision]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [rescheduledNotice, setRescheduledNotice] = useState<string | null>(null);
   const [confirmTopicAction, setConfirmTopicAction] = useState<"close" | "reopen" | null>(null);
   if (state.status === "loading") return <p>Открываем карточку…</p>;
   if (state.status === "error") return <p>Карточка недоступна. <button onClick={() => setRevision(revision + 1)}>Повторить</button> <button onClick={onClose}>Назад</button></p>;
@@ -51,8 +60,18 @@ export function EventDetailsEditor({ eventId, onClose }: { eventId: number; onCl
     const certificate = data.has("certificate");
     if (certificate !== Boolean(event.issue_certificate)) patch.issue_certificate = certificate;
     if (!Object.keys(patch).length) { onClose(); return; }
+    const dateChanged = Boolean(patch.event_date || patch.event_time);
     setBusy(true);
-    try { await saveEventDraft(eventId, patch); onClose(); }
+    try {
+      await saveEventDraft(eventId, patch);
+      if (dateChanged && onMessageRegistrants) {
+        setRescheduledNotice(
+          `Дата/время обновлены (${patch.event_date ?? event.event_date} ${(patch.event_time ?? event.event_time).slice(0, 5)}). Напоминания пересчитаны.`,
+        );
+      } else {
+        onClose();
+      }
+    }
     catch (reason) { setError(describeActionError(reason)); }
     finally { setBusy(false); }
   }
@@ -66,6 +85,22 @@ export function EventDetailsEditor({ eventId, onClose }: { eventId: number; onCl
       setRevision((value) => value + 1);
     } catch (reason) { setError(describeActionError(reason)); }
     finally { setBusy(false); }
+  }
+  if (rescheduledNotice) {
+    return (
+      <div style={{ display: "grid", gap: 12, padding: 16 }}>
+        <strong>Мероприятие перенесено</strong>
+        <p style={{ margin: 0 }}>{rescheduledNotice}</p>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {onMessageRegistrants && (
+            <button type="button" className="era-btn-primary" onClick={() => onMessageRegistrants(eventId, event.title)}>
+              Сообщить зарегистрированным
+            </button>
+          )}
+          <button type="button" onClick={onClose}>Готово</button>
+        </div>
+      </div>
+    );
   }
   return <form onSubmit={submit}><fieldset disabled={busy} style={{ display: "grid", gap: 12, padding: 16 }}>
     <legend>Редактировать мероприятие</legend>

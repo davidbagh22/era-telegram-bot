@@ -54,6 +54,9 @@ interface AdminOverviewScreenProps {
   onOpenOffers: () => void;
   onOpenCareer: () => void;
   onOpenVerification: () => void;
+  onOpenAnalytics?: () => void;
+  onOpenMiniAppEditor?: () => void;
+  onOpenAllTools?: () => void;
   onOpenMetric: (metric: AdminMetricKey, total: number) => void;
   initialView?: "home" | "decisions";
 }
@@ -128,6 +131,9 @@ export function AdminOverviewScreen({
   onOpenOffers,
   onOpenCareer,
   onOpenVerification,
+  onOpenAnalytics,
+  onOpenMiniAppEditor,
+  onOpenAllTools,
   onOpenMetric,
   initialView = "home",
 }: AdminOverviewScreenProps) {
@@ -210,7 +216,7 @@ export function AdminOverviewScreen({
       <section aria-label="Сейчас" data-testid="admin-analytics-summary" style={{ display: "flex", flexDirection: "column", gap: ".55rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: ".5rem" }}>
           <h2 style={{ fontSize: ".82rem", color: "var(--era-text-muted)", margin: 0, letterSpacing: ".04em" }}>СЕЙЧАС</h2>
-          <button type="button" onClick={() => setShowAnalytics(true)} style={{ padding: ".25rem .6rem", fontSize: ".78rem", minHeight: "auto" }}>
+          <button type="button" onClick={() => (onOpenAnalytics ? onOpenAnalytics() : setShowAnalytics(true))} style={{ padding: ".25rem .6rem", fontSize: ".78rem", minHeight: "auto" }}>
             Подробнее →
           </button>
         </div>
@@ -224,7 +230,7 @@ export function AdminOverviewScreen({
             <KpiButton value={eventsLive} label="События" note="Текущие и ближайшие →" onClick={() => onOpenMetric("events_live", eventsLive)} />
           </div>
         )}
-        <button type="button" onClick={() => setShowAnalytics(true)} style={{ width: "100%", border: 0, padding: 0, background: "transparent", textAlign: "left", cursor: "pointer" }}>
+        <button type="button" onClick={() => (onOpenAnalytics ? onOpenAnalytics() : setShowAnalytics(true))} style={{ width: "100%", border: 0, padding: 0, background: "transparent", textAlign: "left", cursor: "pointer" }}>
           <Card style={{ padding: ".85rem .9rem" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: ".75rem" }}>
               <div style={{ minWidth: 0 }}>
@@ -250,7 +256,60 @@ export function AdminOverviewScreen({
         <button type="button" onClick={onOpenEventWaitlist}>Списки участников</button>
       </section>
 
+      {metrics && (() => {
+        const urgentEntries = ATTENTION_ORDER
+          .map((key) => ({ key, count: metrics[key] ?? 0, label: ATTENTION_LABELS[key] }))
+          .filter((item) => item.count > 0)
+          .slice(0, 3);
+        if (urgentEntries.length === 0) return null;
+        const openUrgent = (key: AttentionKey) => {
+          if (key === "users_pending") onOpenApplications();
+          else if (key === "projects_review") onOpenProjectReview();
+          else if (key === "events_pending") onOpenEventModeration();
+          else if (key === "attendance_proofs") onOpenAttendanceProofs();
+          else if (key === "tasks_attention") setShowDecisions(true);
+          else if (key === "questions") openNativeQueue("admin_question_attention");
+          else if (key === "activity_results") onOpenActivityResults();
+          else if (key === "rewards") onOpenOffers();
+          else if (key === "portfolio") onOpenCareer();
+        };
+        return (
+          <section aria-label="Решить сейчас" data-testid="admin-decide-now" style={{ display: "flex", flexDirection: "column", gap: ".45rem" }}>
+            <h2 style={{ fontSize: "var(--era-text-xl)", margin: 0 }}>Решить сейчас</h2>
+            {urgentEntries.map((item) => (
+              <ActionCell
+                key={item.key}
+                title={item.label}
+                badge={item.count}
+                onClick={() => openUrgent(item.key)}
+              />
+            ))}
+          </section>
+        );
+      })()}
+
       <RecentRegistrations onOpen={onOpenEventWaitlist} />
+
+      {(onOpenMiniAppEditor || onOpenAllTools) && (
+        <section aria-label="Редактор и инструменты" style={{ display: "flex", flexDirection: "column", gap: ".5rem" }}>
+          {onOpenMiniAppEditor && (
+            <ActionCell
+              title="Редактировать Мини-апп"
+              description="Экраны участника, тексты, кнопки, порядок и видимость блоков"
+              leading="✎"
+              onClick={onOpenMiniAppEditor}
+            />
+          )}
+          {onOpenAllTools && (
+            <ActionCell
+              title="Все инструменты"
+              description="Участники, роли, проекты, опросы, лидеры, чаты и поиск по функциям"
+              leading="⊞"
+              onClick={onOpenAllTools}
+            />
+          )}
+        </section>
+      )}
 
       <section aria-label="Ещё">
         <button

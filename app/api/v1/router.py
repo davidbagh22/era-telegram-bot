@@ -8,6 +8,7 @@ from app.api.v1 import (
     activity,
     admin,
     admin_analytics_details,
+    admin_analytics_enriched,
     admin_analytics_v2,
     admin_application_decisions,
     admin_applications,
@@ -21,6 +22,7 @@ from app.api.v1 import (
     admin_event_create,
     admin_event_operations,
     admin_executive_export,
+    admin_miniapp_editor,
     admin_partner_edit,
     admin_participation,
     admin_people_detail,
@@ -132,3 +134,5 @@ api_router.include_router(positions.router, dependencies=[Depends(require_featur
 api_router.include_router(leaders_workspace.router)
 
 api_router.include_router(admin_analytics_v2.router)
+api_router.include_router(admin_analytics_enriched.router)
+api_router.include_router(admin_miniapp_editor.router)

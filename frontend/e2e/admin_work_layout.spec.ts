@@ -54,8 +54,7 @@ test("admin Работа → Задания collapses boilerplate, drops seconds
   );
 
   await enterAdminWorkspace(page);
-  await page.getByRole("button", { name: "Работа", exact: true }).click();
-  await page.getByRole("button", { name: /Задания.*Создание задач/ }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Задачи", exact: true }).click();
   await page.getByRole("button", { name: /Создать задание/ }).click();
 
   const activeSection = page.getByTestId("active-tasks-section");
@@ -120,8 +119,7 @@ test("admin Работа → Мероприятия formats date cleanly, keeps 
   );
 
   await enterAdminWorkspace(page);
-  await page.getByRole("button", { name: "Работа", exact: true }).click();
-  await page.getByRole("button", { name: /^Мероприятия.*Создание/ }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
   await page.getByRole("button", { name: /Участники и посещаемость/ }).click();
 
   await expect(page.getByText("12 декабря, 18:00")).toBeVisible();
@@ -235,8 +233,7 @@ test("admin Работа → Мероприятия → Участники rende
   );
 
   await enterAdminWorkspace(page);
-  await page.getByRole("button", { name: "Работа", exact: true }).click();
-  await page.getByRole("button", { name: /^Мероприятия.*Создание/ }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
   await page.getByRole("button", { name: /Участники и посещаемость/ }).click();
   await page.getByRole("button", { name: "Участники · 2" }).click();
 

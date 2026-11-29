@@ -18,8 +18,8 @@ test("admin publishes a reward, the seeded participant redeems it, and the admin
 
   try {
     await enterAdminWorkspace(adminPage);
-    await adminPage.getByRole("button", { name: "Работа" }).click();
-    await adminPage.getByRole("button", { name: "Возможности" }).click();
+    await adminPage.getByRole("button", { name: /Все инструменты/ }).click();
+    await adminPage.getByRole("button", { name: /Возможности/ }).click();
     await adminPage.getByRole("button", { name: "Каталог" }).click();
 
     const rewardName = `E2E Reward ${Date.now()}`;
@@ -39,8 +39,8 @@ test("admin publishes a reward, the seeded participant redeems it, and the admin
     await expect(participantCard.getByText("заявка отправлена")).toBeVisible();
 
     await enterAdminWorkspace(adminPage);
-    await adminPage.getByRole("button", { name: "Работа" }).click();
-    await adminPage.getByRole("button", { name: "Возможности" }).click();
+    await adminPage.getByRole("button", { name: /Все инструменты/ }).click();
+    await adminPage.getByRole("button", { name: /Возможности/ }).click();
     await adminPage.getByRole("button", { name: "Каталог" }).click();
     const redemptionCard = adminPage.locator(".era-card", { hasText: "E2E Reward Redeemer" });
     await expect(redemptionCard).toBeVisible();

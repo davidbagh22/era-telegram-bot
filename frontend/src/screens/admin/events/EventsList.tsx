@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { EventDetailsEditor } from "./EventDetailsEditor";
 import { cancelAdminEvent, restoreAdminEvent, setEventPublicListing } from "../../../api/adminEvents";
+import { downloadEventParticipantsExcel } from "../../../api/adminEnriched";
 import { describeActionError, fetchOperationalEvents } from "../../../api/client";
 import { BottomSheet } from "../../../components/BottomSheet";
 import { Card } from "../../../components/Card";
@@ -47,6 +48,7 @@ interface EventsListProps {
   onSelect: (eventId: number) => void;
   onEditPoster?: (eventId: number) => void;
   onOpenParticipants?: (eventId: number) => void;
+  onMessageRegistrants?: (eventId: number, title: string) => void;
   canRemove?: boolean;
 }
 
@@ -59,16 +61,38 @@ interface PendingRemoveEvent {
 
 // Events already approved/published — the entry point into per-event
 // attendance and points, distinct from the moderation queue above.
-export function EventsList({ onSelect, onEditPoster, onOpenParticipants, canRemove = false }: EventsListProps) {
+export function EventsList({ onSelect, onEditPoster, onOpenParticipants, onMessageRegistrants, canRemove = false }: EventsListProps) {
   const [editor, setEditor] = useState<number | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [overrides, setOverrides] = useState<Record<number, boolean>>({});
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [excelBusyId, setExcelBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<PendingRemoveEvent | null>(null);
   const [undoEvent, setUndoEvent] = useState<{ id: number; title: string } | null>(null);
   const state = useAsync(() => fetchOperationalEvents(), [refreshVersion]);
   const refresh = () => setRefreshVersion((version) => version + 1);
+
+  const handleDownloadExcel = async (eventId: number) => {
+    if (excelBusyId !== null) return;
+    setExcelBusyId(eventId);
+    setError(null);
+    try {
+      const blob = await downloadEventParticipantsExcel(eventId);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `ERA_event_${eventId}_participants.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (reason) {
+      setError(describeActionError(reason));
+    } finally {
+      setExcelBusyId(null);
+    }
+  };
 
   const toggleListing = async (eventId: number, currentlyVisible: boolean) => {
     if (busyId !== null) return;
@@ -119,7 +143,15 @@ export function EventsList({ onSelect, onEditPoster, onOpenParticipants, canRemo
     }
   };
 
-  if (editor !== null) return <EventDetailsEditor eventId={editor} onClose={() => { setEditor(null); refresh(); }} />;
+  if (editor !== null) {
+    return (
+      <EventDetailsEditor
+        eventId={editor}
+        onClose={() => { setEditor(null); refresh(); }}
+        onMessageRegistrants={onMessageRegistrants}
+      />
+    );
+  }
 
   const undoBanner = undoEvent && (
     <div data-testid="event-remove-undo-banner">
@@ -285,6 +317,29 @@ export function EventsList({ onSelect, onEditPoster, onOpenParticipants, canRemo
                 )}
                 {onEditPoster && (
                   <>
+                    <button
+                      type="button"
+                      disabled={excelBusyId === event.id}
+                      onClick={() => void handleDownloadExcel(event.id)}
+                      style={{
+                        gridColumn: onMessageRegistrants ? undefined : "1 / -1",
+                        width: "100%",
+                        minHeight: "2.625rem",
+                        padding: "0.5rem 0.625rem",
+                        fontSize: "0.8125rem",
+                      }}
+                    >
+                      {excelBusyId === event.id ? "Формируем Excel…" : "Скачать Excel"}
+                    </button>
+                    {onMessageRegistrants && (
+                      <button
+                        type="button"
+                        onClick={() => onMessageRegistrants(event.id, event.title)}
+                        style={{ width: "100%", minHeight: "2.625rem", padding: "0.5rem 0.625rem", fontSize: "0.8125rem" }}
+                      >
+                        Написать участникам
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setEditor(event.id)}

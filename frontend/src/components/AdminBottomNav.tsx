@@ -1,12 +1,13 @@
-import { CommsIcon, OverviewIcon, PeopleIcon, WorkIcon } from "./icons";
+import { CommsIcon, EventIcon, HomeIcon, OverviewIcon, TaskIcon } from "./icons";
 
-export type AdminGroup = "overview" | "people" | "work" | "comms";
+export type AdminGroup = "home" | "broadcasts" | "events" | "tasks" | "analytics";
 
-const GROUPS: { key: AdminGroup; label: string; Icon: typeof OverviewIcon }[] = [
-  { key: "overview", label: "Обзор", Icon: OverviewIcon },
-  { key: "people", label: "Люди", Icon: PeopleIcon },
-  { key: "work", label: "Работа", Icon: WorkIcon },
-  { key: "comms", label: "Связь", Icon: CommsIcon },
+const GROUPS: { key: AdminGroup; label: string; Icon: typeof HomeIcon }[] = [
+  { key: "home", label: "Главная", Icon: HomeIcon },
+  { key: "broadcasts", label: "Рассылки", Icon: CommsIcon },
+  { key: "events", label: "События", Icon: EventIcon },
+  { key: "tasks", label: "Задачи", Icon: TaskIcon },
+  { key: "analytics", label: "Аналитика", Icon: OverviewIcon },
 ];
 
 interface AdminBottomNavProps {
@@ -75,7 +76,7 @@ export function AdminBottomNav({ active, onChange }: AdminBottomNavProps) {
                 }}
               />
             )}
-            <Icon width={21} height={21} />
+            <Icon width={20} height={20} />
             <span
               style={{
                 maxWidth: "100%",

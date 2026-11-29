@@ -320,6 +320,7 @@ async def safe_send_once(
     parse_mode: str | None = None,
     max_attempts: int = 3,
     message_thread_id: int | None = None,
+    reply_to_message_id: int | None = None,
     photo=None,
     document=None,
     refresh_failed_payload: bool = False,
@@ -373,6 +374,8 @@ async def safe_send_once(
             kwargs = {"reply_markup": reply_markup}
             if message_thread_id is not None:
                 kwargs["message_thread_id"] = message_thread_id
+            if reply_to_message_id is not None:
+                kwargs["reply_to_message_id"] = reply_to_message_id
             if parse_mode is not None:
                 kwargs["parse_mode"] = parse_mode
             if document is not None:

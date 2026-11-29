@@ -4,14 +4,20 @@ from typing import Literal
 from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from sqlalchemy.orm import raiseload
 from app.api.deps import get_session, get_settings, get_bot, get_current_user
 from app.api.v1.admin_executive_export import require_admin
 from app.api.v1.leader import enforce_leader_action_rate_limit
-from app.database.models import User, Task, TaskDelivery, TaskSubmission, LeadershipAttentionItem, AuditLog, Broadcast
+from app.database.models import User, Task, TaskDelivery, TaskParticipant, TaskSubmission, LeadershipAttentionItem, AuditLog, Broadcast
 from app.services import leaders_workspace as service
 from app.services import leadership_report_service
 from app.services import leaders_access_service as access
 from app.services import leaders_campaign_service as campaigns
+from app.services.leaders_mobilization_service import (
+    bind_existing_working_topic,
+    close_task_working_topic,
+    open_task_working_topic,
+)
 from app.services.leaders_workcenter_service import sync_one_card
 from app.utils.constants import AttentionItemStatus
 router=APIRouter(prefix='/workcenter',tags=['leaders-workcenter'])
@@ -75,7 +81,7 @@ async def book_analytics(admin:User=Depends(require_admin),session=Depends(get_s
 _UNSET=object()
 
 
-async def output(session,task,settings,*,delivery=_UNSET,assignee=_UNSET,submissions=None,history=None):
+async def output(session,task,settings,*,delivery=_UNSET,assignee=_UNSET,submissions=None,history=None,team=None):
     if delivery is _UNSET:
         delivery=await session.scalar(select(TaskDelivery).where(TaskDelivery.task_id==task.id,TaskDelivery.chat_key=='leaders'))
     if assignee is _UNSET:
@@ -86,16 +92,41 @@ async def output(session,task,settings,*,delivery=_UNSET,assignee=_UNSET,submiss
         submissions=(await session.scalars(select(TaskSubmission).where(TaskSubmission.task_id==task.id).order_by(TaskSubmission.id.desc()))).all()
     if history is None:
         history=(await session.scalars(select(AuditLog).where(AuditLog.entity_type=='task',AuditLog.entity_id==task.id).order_by(AuditLog.id.desc()).limit(30))).all()
+    if team is None:
+        team=await service.task_team(session,task.id)
+    m=service.meta(task)
     url=None
     if delivery and delivery.telegram_message_id and str(delivery.chat_id).startswith('-100'):
         url=f'https://t.me/c/{str(delivery.chat_id)[4:]}/{delivery.telegram_message_id}'
+    working_topic_url=None
+    topic_thread=m.get('working_topic_thread_id')
+    if topic_thread and settings.leaders_chat_id and str(settings.leaders_chat_id).startswith('-100'):
+        working_topic_url=f'https://t.me/c/{str(settings.leaders_chat_id)[4:]}/{topic_thread}'
+    team_out=[{
+        'user_id':u.id,
+        'name':f'{u.first_name} {u.last_name or ""}'.strip(),
+        'status':p.status,
+        'joined_at':p.created_at.isoformat() if p.created_at else None,
+        'is_responsible':task.assignee_id==u.id,
+        'is_proposed_responsible':m.get('proposed_responsible_id')==u.id,
+    } for p,u in team]
+    joined_count=sum(1 for item in team_out if item['status']=='joined')
     return {'id':task.id,'title':task.title,'description':task.description,'assignee_id':task.assignee_id,
-        'assignee_name':f'{user.first_name} {user.last_name or ""}'.strip() if user else 'Свободна',
+        'assignee_name':f'{user.first_name} {user.last_name or ""}'.strip() if user else 'Не назначен',
         'creator_id':task.creator_id,'deadline':task.deadline.isoformat() if task.deadline else None,
-        'status':task.status,'priority':service.meta(task).get('priority','normal'),
-        'project_id':task.project_id,'blocker':task.comment if service.meta(task).get('blocked') else None,
+        'status':task.status,'priority':m.get('priority','normal'),
+        'project_id':task.project_id,'event_id':m.get('event_id'),
+        'blocker':task.comment if m.get('blocked') else None,
         'telegram_url':url,'delivery_status':delivery.status if delivery else None,
-        'submissions':[{'id':s.id,'text':s.text,'has_file':bool(s.file_id),'status':s.status,'comment':s.admin_comment} for s in submissions],
+        'working_topic_url':working_topic_url,'working_topic_closed':bool(m.get('working_topic_closed')),
+        'proposed_responsible_id':m.get('proposed_responsible_id'),
+        'responsible_confirmed':m.get('responsible_confirmed'),
+        'team':team_out,'team_count':joined_count,
+        'materials':list(m.get('materials') or []),
+        'next_reminder':service.reminder_plan_summary(task,user),
+        'submitted_at':m.get('submitted_at'),
+        'last_return_comment':m.get('last_return_comment'),
+        'submissions':[{'id':s.id,'text':s.text,'has_file':bool(s.file_id),'status':s.status,'comment':s.admin_comment,'created_at':s.created_at.isoformat() if s.created_at else None} for s in submissions],
         'history':[{'action':h.action,'at':h.created_at.isoformat()} for h in history]}
 
 
@@ -108,17 +139,28 @@ async def roster(admin:User=Depends(require_workcenter),session=Depends(get_sess
 async def tasks(admin:User=Depends(require_workcenter),session=Depends(get_session),settings=Depends(get_settings)):
     rows=(await session.scalars(select(Task).join(TaskDelivery,TaskDelivery.task_id==Task.id).where(
         TaskDelivery.chat_key=='leaders',TaskDelivery.chat_id==settings.leaders_chat_id).order_by(Task.id.desc()).limit(300))).unique().all()
+    joined_task_ids=set((await session.scalars(select(TaskParticipant.task_id).where(
+        TaskParticipant.user_id==admin.id,TaskParticipant.status.in_(['joined','invited'])))).all())
     visible=[t for t in rows if access.in_scope(admin,t.department_id,t.direction_id)
-             or admin.id in {t.creator_id,t.assignee_id} or await service.can_manage_task(session,t,admin,settings)]
-    if len(visible)>1 and hasattr(session,'scalars'):
+             or admin.id in {t.creator_id,t.assignee_id} or t.id in joined_task_ids or await service.can_manage_task(session,t,admin,settings)]
+    if len(visible)>1 and hasattr(session,'scalars') and hasattr(session,'execute'):
         task_ids=[t.id for t in visible]
         deliveries={d.task_id:d for d in (await session.scalars(select(TaskDelivery).where(
             TaskDelivery.task_id.in_(task_ids),TaskDelivery.chat_key=='leaders',TaskDelivery.chat_id==settings.leaders_chat_id))).all()}
         assignee_ids={t.assignee_id for t in visible if t.assignee_id}
-        assignees={u.id:u for u in (await session.scalars(select(User).where(User.id.in_(assignee_ids)))).all()} if assignee_ids else {}
+        assignees={u.id:u for u in (await session.scalars(select(User).options(raiseload('*')).where(User.id.in_(assignee_ids)))).all()} if assignee_ids else {}
         subs_by_task:dict[int,list[TaskSubmission]]={tid:[] for tid in task_ids}
         for sub in (await session.scalars(select(TaskSubmission).where(TaskSubmission.task_id.in_(task_ids)).order_by(TaskSubmission.id.desc()))).all():
             subs_by_task[sub.task_id].append(sub)
+        team_by_task:dict[int,list[tuple[TaskParticipant,User]]]={tid:[] for tid in task_ids}
+        for part, member in (await session.execute(
+            select(TaskParticipant, User)
+            .options(raiseload('*'))
+            .join(User, User.id == TaskParticipant.user_id)
+            .where(TaskParticipant.task_id.in_(task_ids))
+            .order_by(TaskParticipant.created_at.asc(), TaskParticipant.id.asc())
+        )).all():
+            team_by_task[part.task_id].append((part, member))
         ranked_logs=select(AuditLog.id.label('id'),func.row_number().over(
             partition_by=AuditLog.entity_id,order_by=AuditLog.id.desc()).label('rn')).where(
             AuditLog.entity_type=='task',AuditLog.entity_id.in_(task_ids)).subquery()
@@ -128,7 +170,7 @@ async def tasks(admin:User=Depends(require_workcenter),session=Depends(get_sessi
             logs_by_task[log.entity_id].append(log)
         return [await output(session,t,settings,delivery=deliveries.get(t.id),
             assignee=assignees.get(t.assignee_id) if t.assignee_id else None,
-            submissions=subs_by_task[t.id],history=logs_by_task[t.id]) for t in visible]
+            submissions=subs_by_task[t.id],history=logs_by_task[t.id],team=team_by_task[t.id]) for t in visible]
     return [await output(session,t,settings) for t in visible]
 
 
@@ -136,8 +178,11 @@ class CreateTask(BaseModel):
     title:str=Field(min_length=1,max_length=255)
     description:str=Field(default='',max_length=5000)
     assignee_id:int|None=None
+    invitee_ids:list[int]=Field(default_factory=list)
+    proposed_responsible_id:int|None=None
     deadline:datetime|None=None
     project_id:int|None=None
+    event_id:int|None=None
     priority:Literal['normal','urgent']='normal'
     department_id:int|None=None
     direction_id:int|None=None
@@ -148,10 +193,10 @@ class CreateTask(BaseModel):
 @router.post('/tasks',dependencies=[Depends(enforce_leader_action_rate_limit)])
 async def create(payload:CreateTask,admin:User=Depends(require_workcenter),session=Depends(get_session),settings=Depends(get_settings),bot=Depends(get_bot)):
     try:
-        if payload.assignee_id:
-            assignee=await session.get(User,payload.assignee_id)
-            if bot and not await service.verify_member(session,bot,settings,assignee):
-                raise ValueError('Исполнитель не состоит в ЛИДЕРАХ.')
+        for uid in filter(None, {payload.assignee_id, payload.proposed_responsible_id, *payload.invitee_ids}):
+            member=await session.get(User,uid)
+            if bot and not await service.verify_member(session,bot,settings,member):
+                raise ValueError('Участник не состоит в ЛИДЕРАХ.')
         task=await service.create_task(session,settings,admin,**payload.model_dump(),source='admin')
     except ValueError as exc: raise HTTPException(422,str(exc)) from exc
     await session.commit()
@@ -160,10 +205,16 @@ async def create(payload:CreateTask,admin:User=Depends(require_workcenter),sessi
 
 
 class TaskAction(BaseModel):
-    action:Literal['assign','deadline','urgent','cancel','accept','return']
+    action:Literal[
+        'assign','deadline','urgent','cancel','accept','return',
+        'join','invite_accept','invite_decline','leave','add_material','submit','block','question',
+        'open_topic','bind_topic','close_topic',
+    ]
     assignee_id:int|None=None
     deadline:datetime|None=None
-    comment:str=Field(default='',max_length=2000)
+    comment:str=Field(default='',max_length=3000)
+    link:str=Field(default='',max_length=500)
+    thread_id:int|None=None
     urgent:bool=True
 
 
@@ -171,10 +222,41 @@ class TaskAction(BaseModel):
 async def action(task_id:int,payload:TaskAction,admin:User=Depends(require_workcenter),session=Depends(get_session),settings=Depends(get_settings),bot=Depends(get_bot)):
     task=await service.task_by_id(session,task_id,settings.leaders_chat_id,lock=True)
     if not task: raise HTTPException(404,'task_not_found')
-    value={'assign':payload.assignee_id,'deadline':payload.deadline,'urgent':payload.urgent,'return':payload.comment}.get(payload.action)
-    if payload.action=='deadline' and value and (value.tzinfo is None or value.timestamp()<=datetime.now().timestamp()):
-        raise HTTPException(422,'Укажите будущую дату с часовым поясом.')
-    try: await service.change_task(session,settings,task,admin,payload.action,value)
+    try:
+        if payload.action=='join':
+            await service.join_task_team(session,task,admin)
+        elif payload.action in {'invite_accept','invite_decline'}:
+            await service.respond_to_invite(session,settings,task,admin,accept=payload.action=='invite_accept')
+        elif payload.action=='leave':
+            await service.leave_task_team(session,settings,task,admin)
+        elif payload.action=='add_material':
+            await service.add_task_material(session,settings,task,admin,text=payload.comment,link=payload.link)
+        elif payload.action=='submit':
+            await service.change_task(session,settings,task,admin,'submit',(payload.comment,None))
+        elif payload.action in {'block','question'}:
+            await service.change_task(session,settings,task,admin,payload.action,payload.comment)
+        elif payload.action=='open_topic':
+            if not await service.can_manage_task(session,task,admin,settings):
+                raise ValueError('Открывать рабочую тему может руководитель.')
+            if bot is None:
+                raise ValueError('Telegram-бот временно недоступен.')
+            await open_task_working_topic(session,bot,settings,task,actor_id=admin.id)
+        elif payload.action=='bind_topic':
+            if not await service.can_manage_task(session,task,admin,settings):
+                raise ValueError('Привязывать рабочую тему может руководитель.')
+            await bind_existing_working_topic(session,settings,task,thread_id=payload.thread_id or 0,actor_id=admin.id)
+        elif payload.action=='close_topic':
+            if not await service.can_manage_task(session,task,admin,settings):
+                raise ValueError('Закрывать рабочую тему может руководитель.')
+            if bot is not None:
+                await close_task_working_topic(session,bot,settings,task,actor_id=admin.id)
+        else:
+            value={'assign':payload.assignee_id,'deadline':payload.deadline,'urgent':payload.urgent,'return':payload.comment}.get(payload.action)
+            if payload.action=='deadline' and value and (value.tzinfo is None or value.timestamp()<=datetime.now().timestamp()):
+                raise HTTPException(422,'Укажите будущую дату с часовым поясом.')
+            await service.change_task(session,settings,task,admin,payload.action,value)
+            if payload.action in {'accept','cancel'} and bot is not None:
+                await close_task_working_topic(session,bot,settings,task,actor_id=admin.id)
     except ValueError as exc: raise HTTPException(422,str(exc)) from exc
     await session.commit()
     if bot: await sync_one_card(session,bot,settings,task);await session.commit()

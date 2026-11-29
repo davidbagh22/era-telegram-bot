@@ -7,6 +7,7 @@ import {
   sendChatBroadcast,
   sendPersonalBroadcast,
 } from "../../../api/client";
+import { fetchBroadcastDraft, saveBroadcastDraft } from "../../../api/adminEnriched";
 import { BottomSheet } from "../../../components/BottomSheet";
 import { Card } from "../../../components/Card";
 import { StatusBadge } from "../../../components/StatusBadge";
@@ -76,7 +77,7 @@ const CHAT_LABELS: Record<ChatBroadcastKey, string> = {
 // BottomSheet chip pattern as OpenTasksTab's chat-destination picker, and
 // the confirm step shows a live recipient count fetched from
 // /broadcast/preview-count before anything actually sends.
-export function BroadcastPanel() {
+export function BroadcastPanel({ persistDraft = false }: { persistDraft?: boolean } = {}) {
   const options = useAsync(() => fetchBroadcastAudienceOptions(), []);
 
   const [audience, setAudience] = useState<BroadcastAudience>("all");
@@ -102,6 +103,51 @@ export function BroadcastPanel() {
   const [chatSending, setChatSending] = useState(false);
   const [chatResult, setChatResult] = useState<string | null>(null);
   const [chatError, setChatError] = useState<string | null>(null);
+
+  const [draftMode, setDraftMode] = useState<"personal" | "chat">("personal");
+  const [draftReady, setDraftReady] = useState(!persistDraft);
+
+  useEffect(() => {
+    if (!persistDraft) return;
+    let cancelled = false;
+    fetchBroadcastDraft()
+      .then(({ draft }) => {
+        if (cancelled || !draft) return;
+        if (draft.mode === "chat") {
+          setDraftMode("chat");
+          setChatKey((draft.chat_key as ChatBroadcastKey) || "general");
+          setChatText(draft.text || "");
+        } else {
+          setAudience((draft.audience as BroadcastAudience) || "all");
+          setFilterValue(draft.filter_value || "");
+          setPersonalText(draft.text || "");
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!cancelled) setDraftReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [persistDraft]);
+
+  useEffect(() => {
+    if (!persistDraft || !draftReady) return;
+    const text = draftMode === "chat" ? chatText : personalText;
+    const timer = window.setTimeout(() => {
+      void saveBroadcastDraft({
+        mode: draftMode,
+        audience,
+        filter_value: filterValue,
+        chat_key: chatKey,
+        text,
+        event_id: null,
+        scheduled_at: null,
+      }).catch(() => undefined);
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [persistDraft, draftReady, draftMode, audience, filterValue, chatKey, chatText, personalText]);
 
   const needsFilter = audience !== "all";
   const filterOptions =
@@ -222,7 +268,10 @@ export function BroadcastPanel() {
             <textarea
               placeholder="Текст рассылки"
               value={personalText}
-              onChange={(e) => setPersonalText(e.target.value)}
+              onChange={(e) => {
+                setDraftMode("personal");
+                setPersonalText(e.target.value);
+              }}
               rows={3}
               style={inputStyle}
             />
@@ -322,7 +371,10 @@ export function BroadcastPanel() {
             <textarea
               placeholder="Текст сообщения"
               value={chatText}
-              onChange={(e) => setChatText(e.target.value)}
+              onChange={(e) => {
+                setDraftMode("chat");
+                setChatText(e.target.value);
+              }}
               rows={3}
               style={inputStyle}
             />

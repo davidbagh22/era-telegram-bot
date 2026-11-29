@@ -177,8 +177,8 @@ class AdminHomeContractTests(unittest.TestCase):
         self.assertIn("Последние записи", self.overview)
         self.assertIn("fetchRecentRegistrations", self.overview)
         self.assertIn("onOpenEventCreate", self.overview)
-        self.assertIn('{ events: { section: "create" } }', self.admin)
-        self.assertIn('{ events: { section: "operations" } }', self.admin)
+        self.assertIn('openEvents({ section: "create" })', self.admin)
+        self.assertIn('openEvents({ section: "operations" })', self.admin)
         self.assertLess(self.events.index('value: "operations"'), self.events.index('value: "moderation"'))
 
     def test_bot_admin_deep_link_opens_events(self) -> None:

@@ -90,7 +90,7 @@ def test_admin_overview_replaces_separate_maintenance_and_analytics_hubs() -> No
     assert "ControlSection" not in admin
     assert "CONTROL_SECTIONS" not in admin
     assert 'label: "Контроль"' not in nav
-    assert 'label: "Аналитика"' not in nav
+    assert 'label: "Аналитика"' in nav  # analytics is a first-class tab of the five-tab admin panel
     assert 'label: "Обслуживание"' not in nav
     assert "<AdminDashboardScreen onAction=" in overview
     assert "<SystemPanel />" not in overview
@@ -109,7 +109,7 @@ def test_admin_overview_replaces_separate_maintenance_and_analytics_hubs() -> No
         "offers",
         "data-rights",
         "surveys",
-        "tools",
+        "comms-tools",
     ]:
         assert f'"{destination}"' in admin
 

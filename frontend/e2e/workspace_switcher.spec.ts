@@ -33,9 +33,9 @@ test("admin starts personal, enters Admin Mode, leaves it, and returns", async (
   await workspaceButton.click();
 
   await expect(page.getByText("Управление", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "← Личное" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Режим участника" })).toBeVisible();
 
-  await page.getByRole("button", { name: "← Личное" }).click();
+  await page.getByRole("button", { name: "Режим участника" }).click();
   await expect(profileTab(page)).toBeVisible();
   await expect(page.getByText("Управление", { exact: true })).toHaveCount(0);
 
