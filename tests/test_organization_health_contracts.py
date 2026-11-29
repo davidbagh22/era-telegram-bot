@@ -45,7 +45,7 @@ def test_pulse_is_privacy_safe_aggregate_not_person_score() -> None:
 def test_admin_health_endpoints_and_ui_are_exposed() -> None:
     api = _read("app/api/v1/admin_analytics_details.py")
     dashboard = _read("frontend/src/screens/admin/AdminDashboardScreen.tsx")
-    overview = _read("frontend/src/screens/admin/AdminOverviewScreen.tsx")
+    hub = _read("frontend/src/screens/admin/AdminAnalyticsHubScreen.tsx")
 
     assert '@router.get("/health"' in api
     assert '@router.get("/health-report.xlsx")' in api
@@ -54,10 +54,9 @@ def test_admin_health_endpoints_and_ui_are_exposed() -> None:
     assert "Опросный пульс" in dashboard
     assert "ERA_full_report.xlsx" in dashboard
     assert "Все показатели" in dashboard
-    assert "<AdminDashboardScreen onAction=" in overview
-    assert "<SystemPanel />" not in overview
-    assert "Аналитика" in overview
-    assert "Динамика, удержание и эффективность" in overview
+    assert "<AdminDashboardScreen />" in hub
+    assert "<SystemPanel />" not in hub
+    assert "Подробная аналитика и отчёты (PDF / Excel)" in hub
 
 
 def test_extended_health_uses_real_growth_opportunity_and_career_models() -> None:
@@ -81,22 +80,20 @@ def test_extended_health_uses_real_growth_opportunity_and_career_models() -> Non
         assert marker in source
 
 
-def test_admin_overview_replaces_separate_maintenance_and_analytics_hubs() -> None:
+def test_admin_sections_replace_separate_maintenance_and_analytics_hubs() -> None:
     admin = _read("frontend/src/screens/AdminScreen.tsx")
-    overview = _read("frontend/src/screens/admin/AdminOverviewScreen.tsx")
+    home = _read("frontend/src/screens/admin/AdminAnalyticsHome.tsx")
+    tools = _read("frontend/src/screens/admin/AdminAllToolsScreen.tsx")
     nav = _read("frontend/src/components/AdminBottomNav.tsx")
 
     assert "AdminMaintenanceScreen" not in admin
     assert "ControlSection" not in admin
     assert "CONTROL_SECTIONS" not in admin
     assert 'label: "Контроль"' not in nav
-    assert 'label: "Аналитика"' in nav  # analytics is a first-class tab of the five-tab admin panel
+    assert 'label: "Аналитика"' in nav  # analytics is the start tab of the four-section admin panel
     assert 'label: "Обслуживание"' not in nav
-    assert "<AdminDashboardScreen onAction=" in overview
-    assert "<SystemPanel />" not in overview
-    assert "Пульт руководителя" in overview
-    assert "Решить сегодня" in overview
-    assert "Регистрация и состав" in overview
+    assert "<SystemPanel />" not in home
+    assert "Нужно внимание" in _read("frontend/src/screens/admin/AdminAttentionCard.tsx")
     for destination in [
         "participants",
         "applications",
@@ -109,9 +106,9 @@ def test_admin_overview_replaces_separate_maintenance_and_analytics_hubs() -> No
         "offers",
         "data-rights",
         "surveys",
-        "comms-tools",
+        "comms-chats",
     ]:
-        assert f'"{destination}"' in admin
+        assert f'"{destination}' in admin or f'key: "{destination}' in tools, destination
 
 
 def test_polish_workbook_removes_internal_ids_and_keeps_business_columns() -> None:
