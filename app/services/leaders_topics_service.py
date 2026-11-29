@@ -180,7 +180,7 @@ async def panel(session, chat_id, key, username):
         active=[t for t in tasks if t.status not in TERMINAL]
         text=(f"⚙️ РАБОЧИЙ ЦЕНТР ЭРА\n\nАктивных: {len(active)} · Свободных: {sum(t.assignee_id is None for t in active)}"
               f"\nНа проверке: {sum(t.status == 'review' for t in active)} · Блокеров: {sum(bool(meta(t).get('blocked')) for t in active)}")
-        rows=[[('➕ Новая задача','wc:new'),('👤 Мои задачи','wc:list:mine')],
+        rows=[[('➕ Дать задачу','wc:new'),('👤 Мои задачи','wc:list:mine')],
               [('📋 Активные','wc:list:active'),('🟢 Свободные','wc:list:free')],
               [('🔥 Срочные','wc:list:urgent'),('🚧 Блокеры','wc:list:block')],
               [('📢 Сообщение команде','lc:new')]]

@@ -9,10 +9,11 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import InlineKeyboardButton as Button, InlineKeyboardMarkup as Markup
 from aiogram.exceptions import TelegramAPIError
 from sqlalchemy import select
-from app.database.models import User, Task, TaskDelivery, TaskSubmission
+from app.database.models import User, Task, TaskDelivery, TaskParticipant, TaskSubmission
 from app.utils.constants import TaskStatus
 from app.services import leaders_workspace as service
 from app.services import leaders_access_service as access
+from app.services.leaders_mobilization_service import close_task_working_topic, open_task_working_topic
 from app.services.leaders_workcenter_service import render_task_card, sync_one_card
 from app.services.notification_service import safe_answer_document, safe_answer_photo
 
@@ -64,20 +65,34 @@ async def ask_assignee(message, state, session, settings, query=''):
 
 async def ask_deadline(message, state):
     await state.set_state(Wizard.deadline)
-    await message.answer('Срок? Быстрые даты — до 23:59 по Еревану.',reply_markup=kb([
+    await message.answer('Срок (время по Еревану):',reply_markup=kb([
         [('Сегодня','wc:due:0'),('Завтра','wc:due:1')],
-        [('Через 3 дня','wc:due:3'),('Выбрать дату','wc:due:custom')],
+        [('Выбрать дату и время','wc:due:custom')],
         [('Без срока','wc:due:none'),('Отмена','wc:cancel')]]))
 
 
 async def preview(message,state,session):
     data=await state.get_data()
     assignee=await session.get(User,data['assignee_id']) if data.get('assignee_id') else None
-    label=f'{assignee.first_name} {assignee.last_name or ""}'.strip() if assignee else 'Свободна'
+    label=f'{assignee.first_name} {assignee.last_name or ""}'.strip() if assignee else 'Открыто для лидеров (ответственный не назначен)'
     deadline=datetime.fromisoformat(data['deadline']) if data.get('deadline') else None
+    due_note = service.deadline_label(deadline)
+    if deadline is not None:
+        due_note += ' (Ереван)'
+        remind_at, stage_kind = service.compute_deadline_reminder(deadline)
+        if remind_at is not None:
+            due_note += f"\nНапоминание: {service.deadline_label(remind_at)} ({'за сутки' if stage_kind == '24h' else 'за 2 часа'})"
+        else:
+            due_note += '\nНапоминание до срока не успеет сработать — учтите точное время.'
     await state.set_state(Wizard.confirm)
-    await message.answer(f"Проверьте задачу:\n\n{data['title']}\n\nИсполнитель: {label}\nСрок: {service.deadline_label(deadline)}",reply_markup=kb([
-        [('Создать задачу','wc:create')],[('Изменить исполнителя','wc:assignees'),('Изменить срок','wc:due:choose')],[('Отмена','wc:cancel')]]))
+    await message.answer(
+        f"Проверьте задачу:\n\n{data['title']}\n\nНазначение: {label}\nСрок: {due_note}",
+        reply_markup=kb([
+            [('Опубликовать задачу','wc:create')],
+            [('Изменить назначение','wc:assignees'),('Изменить срок','wc:due:choose')],
+            [('Отмена','wc:cancel')],
+        ]),
+    )
 
 
 async def begin(message,state,user,session,settings,title=''):
@@ -168,10 +183,25 @@ async def task_deadline(message,state,user,settings,session,bot):
 
 async def details(message,session,task):
     assignee=await session.get(User,task.assignee_id) if task.assignee_id else None
-    await message.answer(render_task_card(task,assignee)+'\n\n'+escape(task.description[:1500]),parse_mode='HTML')
+    team = await service.task_team(session, task.id)
+    lines = [render_task_card(task, assignee, team=team), '', escape(task.description[:1500])]
+    if team:
+        lines.append('\n<b>Состав команды:</b>')
+        status_map = {'joined': 'в команде', 'invited': 'ждёт ответа', 'declined': 'отказался', 'left': 'вышел'}
+        for part, member in team:
+            joined_at = service.deadline_label(part.created_at) if part.created_at else ''
+            role_mark = ' · ответственный' if task.assignee_id == member.id else ''
+            lines.append(f"• {escape(f'{member.first_name} {member.last_name or ''}'.strip())} ({status_map.get(part.status, part.status)}{role_mark}) {joined_at}")
+    materials = service.meta(task).get('materials') or []
+    if materials:
+        lines.append(f"\n<b>Материалы команды ({len(materials)}):</b>")
+        for m in materials[-5:]:
+            piece = m.get('text') or m.get('link') or 'Вложение'
+            lines.append(f"• {escape(str(m.get('user_name') or 'Лидер'))}: {escape(str(piece)[:200])}")
+    await message.answer('\n'.join(lines), parse_mode='HTML')
     submissions=(await session.scalars(select(TaskSubmission).where(TaskSubmission.task_id==task.id).order_by(TaskSubmission.id.desc()).limit(3))).all()
     for sub in submissions:
-        await message.answer(f'Результат: {sub.text or "Вложение"}')
+        await message.answer(f'Результат ({sub.status}): {sub.text or "Вложение"}')
         if sub.file_id:
             if not await safe_answer_document(message, sub.file_id):
                 if not await safe_answer_photo(message, sub.file_id):
@@ -214,7 +244,11 @@ async def workspace_callback(call,state,user,settings,session,bot):
             tasks=list((await session.scalars(select(Task).join(TaskDelivery,TaskDelivery.task_id==Task.id).where(
                 TaskDelivery.chat_key=='leaders',TaskDelivery.chat_id==settings.leaders_chat_id).order_by(Task.id.desc()))).unique().all())
             tasks=[t for t in tasks if access.in_scope(user,t.department_id,t.direction_id) or t.creator_id==user.id or t.assignee_id==user.id or await service.can_manage_task(session,t,user,settings)]
-            if kind=='mine': tasks=[t for t in tasks if t.assignee_id==user.id and t.status not in service.TERMINAL]
+            if kind=='mine':
+                joined_ids = set((await session.scalars(select(TaskParticipant.task_id).where(
+                    TaskParticipant.user_id==user.id, TaskParticipant.status.in_(['joined', 'invited'])
+                ))).all())
+                tasks=[t for t in tasks if (t.assignee_id==user.id or t.id in joined_ids) and t.status not in service.TERMINAL]
             elif kind=='free': tasks=[t for t in tasks if t.assignee_id is None and t.status not in service.TERMINAL]
             elif kind=='urgent': tasks=[t for t in tasks if service.meta(t).get('priority')=='urgent' and t.status not in service.TERMINAL]
             elif kind=='completed': tasks=[t for t in tasks if t.status==TaskStatus.COMPLETED]
@@ -273,23 +307,63 @@ async def workspace_callback(call,state,user,settings,session,bot):
             await details(message,session,task)
             await message.answer('Задача',reply_markup=kb([[('Действия',f'wc:actions:{task.id}'),('← Лидеры','wc:home')]]))
             return
+        if action=='join':
+            _, already = await service.join_task_team(session, task, user)
+            await session.commit(); await sync_one_card(session, bot, settings, task); await session.commit()
+            if already:
+                role_txt = 'вы ответственный за итог' if task.assignee_id == user.id else 'вы в команде задачи'
+                await message.answer(f'Задача #{task.id}: {role_txt}. Статус: {task.status}.')
+            else:
+                await message.answer(f'Вы в команде задачи #{task.id}. Можете добавлять материалы или запросить помощь.')
+            return
+        if action in {'invite_accept', 'invite_decline'}:
+            res = await service.respond_to_invite(session, settings, task, user, accept=action == 'invite_accept')
+            await session.commit(); await sync_one_card(session, bot, settings, task); await session.commit()
+            await message.answer(
+                'Участие подтверждено.' if res['status'] == 'joined'
+                else 'Отказ зафиксирован. Автор задачи получит уведомление для выбора другого лидера.'
+            )
+            return
+        if action=='leave':
+            await service.leave_task_team(session, settings, task, user)
+            await session.commit(); await sync_one_card(session, bot, settings, task); await session.commit()
+            await message.answer('Вы вышли из команды задачи. Материалы и история сохранены.')
+            return
+        if action=='open_topic':
+            if not await service.can_manage_task(session, task, user, settings):
+                raise ValueError('Открывать рабочую тему может руководитель.')
+            res = await open_task_working_topic(session, bot, settings, task, actor_id=user.id)
+            await message.answer(f"Рабочая тема готова (thread_id={res['thread_id']}).")
+            return
         if action=='claim':
             await message.answer('Взять эту задачу на себя?',reply_markup=kb([[('Да, беру',f'wc:take:{task.id}')],[('Отмена','wc:cancel')]])); return
         if action=='take':
             await service.claim_task(session,task,user)
         elif action=='actions':
             rows=[]
-            if task.assignee_id==user.id and task.status not in service.TERMINAL:
-                rows=[[('Беру / начать',f'wc:start:{task.id}'),('Сдать результат',f'wc:submit:{task.id}')],
-                      [('Есть проблема',f'wc:block:{task.id}'),('Вопрос',f'wc:question:{task.id}')],
-                      [('Попросить перенос срока',f'wc:extension:{task.id}')]]
+            in_team = await service._is_team_member_or_manager(session, settings, task, user)
+            if task.status not in service.TERMINAL:
+                if task.assignee_id==user.id:
+                    rows=[[('Беру / начать',f'wc:start:{task.id}'),('Сдать результат',f'wc:submit:{task.id}')],
+                          [('Добавить материал',f'wc:material:{task.id}'),('Нужна помощь',f'wc:block:{task.id}')],
+                          [('Вопрос',f'wc:question:{task.id}'),('Попросить перенос срока',f'wc:extension:{task.id}')],
+                          [('Выйти из команды',f'wc:leave:{task.id}')]]
+                elif in_team:
+                    rows=[[('Добавить материал',f'wc:material:{task.id}'),('Нужна помощь',f'wc:block:{task.id}')],
+                          [('Выйти из команды',f'wc:leave:{task.id}')]]
+                else:
+                    rows=[[('✋ Беру',f'wc:join:{task.id}')]]
             if task.assignee_id==user.id and task.status in {TaskStatus.NEW,TaskStatus.PUBLISHED} and not service.meta(task).get('accepted'):
                 rows.append([('Не могу взять',f'wc:decline:{task.id}')])
             if await service.can_manage_task(session,task,user,settings) and task.status not in service.TERMINAL:
-                rows += [[('Изменить исполнителя',f'wc:reassign:{task.id}'),('Изменить срок',f'wc:reschedule:{task.id}')],
+                rows += [[('Назначить ответственного',f'wc:reassign:{task.id}'),('Изменить срок',f'wc:reschedule:{task.id}')],
                          [('Срочно',f'wc:urgent:{task.id}'),('Отменить задачу',f'wc:cancel_task:{task.id}')]]
+                if getattr(settings, 'feature_leaders_mobilization', False) and not service.meta(task).get('working_topic_thread_id'):
+                    rows.append([('Открыть рабочую тему',f'wc:open_topic:{task.id}')])
                 if task.status==TaskStatus.REVIEW and task.assignee_id!=user.id: rows += [[('Принять',f'wc:accept:{task.id}'),('Вернуть',f'wc:return:{task.id}')]]
-            if not rows: raise ValueError('Нет доступных действий.')
+            if not rows:
+                await message.answer(f'Задача #{task.id} уже в статусе «{task.status}». Актуальных действий нет.')
+                return
             await message.answer(f'Действия по задаче #{task.id}',reply_markup=kb(rows)); return
         elif action in {'reassign','reschedule'}:
             if not await service.can_manage_task(session,task,user,settings): raise ValueError('Нужны права руководителя.')
@@ -297,13 +371,16 @@ async def workspace_callback(call,state,user,settings,session,bot):
             if action=='reassign': await ask_assignee(message,state,session,settings)
             else: await ask_deadline(message,state)
             return
-        elif action in {'submit','block','question','return','extension'}:
+        elif action in {'submit','block','question','return','extension','material'}:
             if action=='return' and not await service.can_manage_task(session,task,user,settings): raise ValueError('Нужны права руководителя.')
-            if action!='return' and task.assignee_id!=user.id: raise ValueError('Действие доступно исполнителю.')
+            if action=='submit' and task.assignee_id!=user.id: raise ValueError('Сдавать итог может ответственный за задачу.')
+            if action in {'block','question','extension','material'} and not await service._is_team_member_or_manager(session,settings,task,user):
+                raise ValueError('Действие доступно участникам команды задачи.')
             await state.set_state(Wizard.action); await state.update_data(action=action,task_id=task.id,chat_id=message.chat.id)
             prompts={'submit':'Что сделано? Отправьте текст, ссылку, фото или документ.', 'return':'Что нужно исправить?',
                 'block':'Что мешает? Вопрос попадёт в решения руководства.','question':'Какой вопрос нужно решить?',
-                'extension':'Укажите желаемый срок и причину. Руководитель получит запрос.'}
+                'extension':'Укажите желаемый срок и причину. Руководитель получит запрос.',
+                'material':'Отправьте текст, ссылку, фото или файл для команды задачи.'}
             await message.answer(prompts[action],reply_markup=cancel_kb()); return
         elif action=='cancel_task':
             if not await service.can_manage_task(session,task,user,settings): raise ValueError('Нужны права руководителя.')
@@ -312,6 +389,8 @@ async def workspace_callback(call,state,user,settings,session,bot):
             mapped={'decline':'decline','cancel_confirm':'cancel','urgent':'urgent','start':'start','accept':'accept'}.get(action)
             if not mapped: return
             await service.change_task(session,settings,task,user,mapped,True if action=='urgent' else None)
+            if mapped in {'accept', 'cancel'}:
+                await close_task_working_topic(session, bot, settings, task, actor_id=user.id)
         await session.commit(); await sync_one_card(session,bot,settings,task); await session.commit()
         await message.answer('Сохранено.')
     except (ValueError,TelegramAPIError) as exc:
@@ -330,12 +409,20 @@ async def task_action_text(message,state,user,settings,session,bot):
     attachment=message.document or (message.photo[-1] if message.photo else None)
     if not text and not attachment: await message.reply('Отправьте текст, фото или документ.'); return
     try:
-        await service.change_task(session,settings,task,user,'question' if action=='extension' else action,
-            (text,attachment.file_id if attachment else None) if action=='submit' else text)
+        if action == 'material':
+            link_val = text if text.startswith(('https://', 'http://')) else ''
+            text_val = '' if link_val else text
+            await service.add_task_material(
+                session, settings, task, user, text=text_val, link=link_val,
+                file_id=attachment.file_id if attachment else None,
+            )
+        else:
+            await service.change_task(session,settings,task,user,'question' if action=='extension' else action,
+                (text,attachment.file_id if attachment else None) if action=='submit' else text)
         await session.commit(); await sync_one_card(session,bot,settings,task); await session.commit()
         await state.clear()
         target=await session.get(User,task.assignee_id if action=='return' else task.creator_id)
-        if target:
+        if target and action != 'material':
             from app.services.bot_notification_service import send_bot_notification
             await send_bot_notification(bot,target.telegram_id,settings=settings,title=f'Задача #{task.id}',
                 body=f'{task.title}\n'+{'submit':'Результат на проверке.','return':'Результат возвращён на доработку.','block':'Нужна помощь.','question':'Поступил вопрос.','extension':'Запрошен перенос срока.'}[action],
