@@ -492,6 +492,125 @@ class TaskChatDeliveryTests(unittest.IsolatedAsyncioTestCase):
             updated_leaders = next(d for d in updated if d.chat_key == "leaders")
             self.assertEqual(updated_leaders.status, "sent")
 
+    async def test_leaders_forum_destination_routes_to_tasks_topic(self) -> None:
+        import json
+        from app.database.models import AppSetting
+
+        class ForumFakeBot:
+            id = 999
+
+            def __init__(self) -> None:
+                self.sent: list[tuple[int, int | None, str]] = []
+
+            async def send_message(self, chat_id: int, text: str, reply_markup=None, message_thread_id=None):
+                self.sent.append((chat_id, message_thread_id, text))
+                return SimpleNamespace(message_id=42)
+
+        async with self.session_factory() as session:
+            leader = await self._leader(session)
+            session.add(
+                AppSetting(
+                    key="leaders_forum:-100222:tasks",
+                    value=json.dumps(
+                        {
+                            "mode": "forum",
+                            "thread_id": 777,
+                            "thread_state": "ready",
+                            "message_id": 888,
+                            "message_state": "sent",
+                        }
+                    ),
+                )
+            )
+            await session.flush()
+            settings = Settings(bot_token="1234567890:test-token", leaders_chat_id=-100222)
+            bot = ForumFakeBot()
+            task = await leader_service.create_open_task(
+                session,
+                creator=leader,
+                title="Задача в тему",
+                description="Описание",
+                deadline=datetime.now(timezone.utc),
+                points=80,
+                max_participants=2,
+                destinations=["leaders"],
+                bot=bot,
+                settings=settings,
+            )
+            await session.commit()
+            self.assertEqual(len(bot.sent), 1)
+            self.assertEqual(bot.sent[0][0], -100222)
+            self.assertEqual(bot.sent[0][1], 777)
+            deliveries = await leader_service.list_task_deliveries(session, task.id)
+            self.assertEqual(deliveries[0].status, "sent")
+            self.assertEqual(deliveries[0].message_thread_id, 777)
+
+    async def test_leaders_forum_broken_topic_fails_closed_with_reason(self) -> None:
+        import json
+        from app.database.models import AppSetting
+
+        async with self.session_factory() as session:
+            leader = await self._leader(session)
+            session.add(
+                AppSetting(
+                    key="leaders_forum:-100222:tasks",
+                    value=json.dumps({"mode": "forum", "thread_id": 777, "thread_state": "creating"}),
+                )
+            )
+            await session.flush()
+            settings = Settings(bot_token="1234567890:test-token", leaders_chat_id=-100222)
+            bot = FakeBot()
+            task = await leader_service.create_open_task(
+                session,
+                creator=leader,
+                title="Задача без темы",
+                description="Описание",
+                deadline=datetime.now(timezone.utc),
+                points=80,
+                max_participants=2,
+                destinations=["leaders"],
+                bot=bot,
+                settings=settings,
+            )
+            await session.commit()
+            self.assertEqual(bot.sent, [])
+            deliveries = await leader_service.list_task_deliveries(session, task.id)
+            self.assertEqual(deliveries[0].status, "failed")
+            self.assertTrue(deliveries[0].error)
+
+    async def test_retry_delivery_resolves_newly_bound_chat_from_settings(self) -> None:
+        async with self.session_factory() as session:
+            leader = await self._leader(session)
+            unbound = Settings(
+                bot_token="1234567890:test-token",
+                leaders_chat_id=None,
+            )
+            task = await leader_service.create_open_task(
+                session,
+                creator=leader,
+                title="Отложенная отправка",
+                description="Описание",
+                deadline=datetime.now(timezone.utc),
+                points=80,
+                max_participants=1,
+                destinations=["leaders"],
+                bot=FakeBot(),
+                settings=unbound,
+            )
+            await session.commit()
+            failed = (await leader_service.list_task_deliveries(session, task.id))[0]
+            self.assertEqual(failed.status, "failed")
+            self.assertEqual(failed.chat_id, 0)
+
+            bound = Settings(bot_token="1234567890:test-token", leaders_chat_id=-100222)
+            bot = FakeBot()
+            await leader_service.retry_task_delivery(session, bot, failed, task, settings=bound)
+            await session.commit()
+            self.assertEqual([chat_id for chat_id, _ in bot.sent], [-100222])
+            latest = (await leader_service.list_task_deliveries(session, task.id))[0]
+            self.assertEqual(latest.status, "sent")
+            self.assertEqual(latest.chat_id, -100222)
+
 
 if __name__ == "__main__":
     unittest.main()

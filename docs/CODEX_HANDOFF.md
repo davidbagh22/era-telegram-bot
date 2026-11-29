@@ -1,7 +1,9 @@
 # ERA bot and Mini App handoff
 
 - LIVE tip = `399ce84` (#746 short bot menu + light admin home, after #742–#745). `/health` + `/ready` ok; single Alembic head `0070_user_ui_preferences`.
-- Current PR (`cursor/admin-command-center-6c4a`, no DB migration): Admin Command Center on Mini App admin home (top quick actions: Рассылка → BroadcastPanel, Задание → open task form, Мероприятие → create event; immediate KPI & analytics summary with drill-down; in-app Decision Queue with server-side admin-only soft-delete, confirmation, AuditLog, and undo/restore) plus bot admin hub quick `📨 Рассылка` / `📊 Статистика` buttons and live KPI summary.
+- Current PR (`cursor/admin-ui-and-leaders-chat-dd6d`, no DB migration): fixes leaders-chat task delivery routing (`tasks` forum topic + explicit delivery failure feedback + safe `retry_delivery` respecting `review_required`), rebuilds `AdminBottomNav` on a fixed 5-column grid without active-pill overflow or label clipping at 320–430px, adds explicit field labels + contained `datetime-local` inputs + inline chat destination chips on task creation forms, and cleans up Admin Analytics (symmetric 2×2 export buttons, Russian date ranges, compact KPI tiles with consolidated methodology disclosure, collapsed source/pulse technical diagnostics).
+  - Follow-up in same PR: admin bottom nav is portaled to `body` (page entrance animation no longer displaces it) and every admin page pads its bottom by the measured nav height + safe area; project/workcenter task forms got visible labels; iPhone WebKit spec `admin_scroll_webkit_ios.spec.ts` (CI installs webkit).
+- Prior PR (`cursor/admin-command-center-6c4a` / #757, merged on `main`): Admin Command Center on Mini App admin home (5-tab admin shell, quick actions, analytics hub, decision queue) plus bot admin hub quick buttons.
 - Shipped on prior tip chain (not VERIFIED unless noted):
   - #725 feedback eligibility (#585)
   - #726 activity proof commit-before-notice (#529)

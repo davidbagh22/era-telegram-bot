@@ -169,7 +169,18 @@ export function AdminScreen() {
 
   return (
     <div className="era-page" style={{ minHeight: "100vh", display: "flex", flexDirection: "column", minWidth: 0 }}>
-      <div style={{ flex: "1 1 auto", minWidth: 0, padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
+      <div
+        data-admin-content
+        style={{
+          flex: "1 1 auto",
+          minWidth: 0,
+          padding:
+            "1.1rem 1rem calc(var(--era-admin-nav-height, 3.75rem) + 0.55rem + var(--era-safe-bottom) + 1.5rem)",
+          display: "flex",
+          flexDirection: "column",
+          gap: "1rem",
+        }}
+      >
         {group === "home" && (
           metricDetail ? (
             <AdminMetricDetailScreen

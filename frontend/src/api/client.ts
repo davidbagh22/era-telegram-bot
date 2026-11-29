@@ -1462,6 +1462,7 @@ export type WorkTask = {
   blocker: string | null;
   telegram_url: string | null;
   delivery_status: string | null;
+  delivery_error?: string | null;
   working_topic_url?: string | null;
   working_topic_closed?: boolean;
   proposed_responsible_id?: number | null;

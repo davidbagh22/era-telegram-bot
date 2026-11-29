@@ -118,6 +118,7 @@ async def output(session,task,settings,*,delivery=_UNSET,assignee=_UNSET,submiss
         'project_id':task.project_id,'event_id':m.get('event_id'),
         'blocker':task.comment if m.get('blocked') else None,
         'telegram_url':url,'delivery_status':delivery.status if delivery else None,
+        'delivery_error':delivery.error if delivery else None,
         'working_topic_url':working_topic_url,'working_topic_closed':bool(m.get('working_topic_closed')),
         'proposed_responsible_id':m.get('proposed_responsible_id'),
         'responsible_confirmed':m.get('responsible_confirmed'),
@@ -200,7 +201,14 @@ async def create(payload:CreateTask,admin:User=Depends(require_workcenter),sessi
         task=await service.create_task(session,settings,admin,**payload.model_dump(),source='admin')
     except ValueError as exc: raise HTTPException(422,str(exc)) from exc
     await session.commit()
-    if bot: await sync_one_card(session,bot,settings,task);await session.commit()
+    if bot:
+        await sync_one_card(session,bot,settings,task)
+        await session.commit()
+    else:
+        delivery=await session.scalar(select(TaskDelivery).where(TaskDelivery.task_id==task.id,TaskDelivery.chat_key=='leaders'))
+        if delivery is not None and not delivery.telegram_message_id and not delivery.error:
+            delivery.error='Telegram-бот временно недоступен.'
+            await session.commit()
     return await output(session,task,settings)
 
 
@@ -208,7 +216,7 @@ class TaskAction(BaseModel):
     action:Literal[
         'assign','deadline','urgent','cancel','accept','return',
         'join','invite_accept','invite_decline','leave','add_material','submit','block','question',
-        'open_topic','bind_topic','close_topic',
+        'open_topic','bind_topic','close_topic','retry_delivery',
     ]
     assignee_id:int|None=None
     deadline:datetime|None=None
@@ -235,6 +243,22 @@ async def action(task_id:int,payload:TaskAction,admin:User=Depends(require_workc
             await service.change_task(session,settings,task,admin,'submit',(payload.comment,None))
         elif payload.action in {'block','question'}:
             await service.change_task(session,settings,task,admin,payload.action,payload.comment)
+        elif payload.action=='retry_delivery':
+            if not await service.can_manage_task(session,task,admin,settings):
+                raise ValueError('Повторять публикацию может руководитель.')
+            if bot is None:
+                raise ValueError('Telegram-бот временно недоступен.')
+            delivery=await session.scalar(select(TaskDelivery).where(
+                TaskDelivery.task_id==task.id,
+                TaskDelivery.chat_key=='leaders',
+                TaskDelivery.chat_id==settings.leaders_chat_id,
+            ).with_for_update())
+            if delivery is None:
+                raise ValueError('Запись доставки в чат лидеров не найдена.')
+            if delivery.status=='review_required' and not delivery.telegram_message_id:
+                raise ValueError('Предыдущая отправка завершилась с неопределённым статусом. Проверьте чат лидеров вручную, чтобы не создать дубль.')
+            if not delivery.telegram_message_id:
+                delivery.error=None
         elif payload.action=='open_topic':
             if not await service.can_manage_task(session,task,admin,settings):
                 raise ValueError('Открывать рабочую тему может руководитель.')

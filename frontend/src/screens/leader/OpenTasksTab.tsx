@@ -31,6 +31,10 @@ const TASK_POINT_PRESETS = [
 ] as const;
 
 const inputStyle = {
+  width: "100%",
+  maxWidth: "100%",
+  minWidth: 0,
+  boxSizing: "border-box",
   fontFamily: "var(--era-font-body)",
   minHeight: "2.75rem",
   padding: "0.625rem 0.75rem",
@@ -39,6 +43,23 @@ const inputStyle = {
   background: "var(--era-surface)",
   color: "var(--era-text)",
 } satisfies CSSProperties;
+
+const fieldLabelStyle = {
+  display: "flex",
+  flexDirection: "column",
+  gap: "0.3rem",
+  minWidth: 0,
+  fontSize: "0.8125rem",
+  fontWeight: 600,
+  color: "var(--era-text-muted)",
+} satisfies CSSProperties;
+
+function formatDeliveryError(error: string | null | undefined): string | null {
+  if (!error) return null;
+  if (error === "chat_not_bound") return "Чат не привязан (выполните /bind в чате).";
+  if (error === "bot_unavailable") return "Telegram-бот временно недоступен.";
+  return error;
+}
 
 const buttonStyle = {
   minHeight: "2.75rem",
@@ -116,8 +137,8 @@ export function OpenTasksTab({
   const [maxParticipants, setMaxParticipants] = useState("1");
   const [formError, setFormError] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [deliveryNotice, setDeliveryNotice] = useState<string | null>(null);
   const [destinations, setDestinations] = useState<TaskDestinationKey[]>([]);
-  const [showDestinationSheet, setShowDestinationSheet] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState<{ id: number; title: string } | null>(null);
   const [removeReason, setRemoveReason] = useState("");
   const [undoTask, setUndoTask] = useState<{ id: number; title: string } | null>(null);
@@ -154,9 +175,10 @@ export function OpenTasksTab({
     }
     setFormError(false);
     setActionError(null);
+    setDeliveryNotice(null);
     setPendingKey("create");
     try {
-      await createLeaderOpenTask({
+      const created = await createLeaderOpenTask({
         title,
         description,
         deadline: new Date(deadline).toISOString(),
@@ -164,6 +186,19 @@ export function OpenTasksTab({
         max_participants: Number(maxParticipants) || 1,
         destinations,
       });
+      const failed = created.deliveries.filter((item) => item.status !== "sent");
+      if (failed.length > 0) {
+        const details = failed
+          .map((item) => {
+            const label = DESTINATION_OPTIONS.find((o) => o.value === item.chat_key)?.label ?? item.chat_key;
+            const reason = formatDeliveryError(item.error);
+            return reason ? `${label} — ${reason}` : label;
+          })
+          .join("; ");
+        setActionError(`Задача создана, но не доставлена в чат: ${details}`);
+      } else if (destinations.length > 0) {
+        setDeliveryNotice("Задача опубликована и отправлена в выбранные чаты.");
+      }
       setTitle("");
       setDescription("");
       setDeadline("");
@@ -315,20 +350,28 @@ export function OpenTasksTab({
             {task.deliveries.map((delivery) => {
               const label = DESTINATION_OPTIONS.find((o) => o.value === delivery.chat_key)?.label ?? "Чат";
               const retryKey = `retry:${task.id}:${delivery.id}`;
+              const reason = delivery.status !== "sent" ? formatDeliveryError(delivery.error) : null;
               return (
-                <div key={delivery.id} style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-                  <StatusBadge
-                    label={delivery.status === "sent" ? `${label}: доставлено` : `${label}: не доставлено`}
-                    tone={delivery.status === "sent" ? "violet" : "red"}
-                  />
-                  {delivery.status !== "sent" && (
-                    <button
-                      type="button"
-                      disabled={pendingKey === retryKey}
-                      onClick={() => handleRetry(task.id, delivery.id)}
-                    >
-                      Повторить
-                    </button>
+                <div key={delivery.id} style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                    <StatusBadge
+                      label={delivery.status === "sent" ? `${label}: доставлено` : `${label}: не доставлено`}
+                      tone={delivery.status === "sent" ? "violet" : "red"}
+                    />
+                    {delivery.status !== "sent" && (
+                      <button
+                        type="button"
+                        disabled={pendingKey === retryKey}
+                        onClick={() => handleRetry(task.id, delivery.id)}
+                      >
+                        Повторить
+                      </button>
+                    )}
+                  </div>
+                  {reason && (
+                    <span style={{ color: "var(--era-error)", fontSize: "0.75rem", overflowWrap: "anywhere" }}>
+                      {reason}
+                    </span>
                   )}
                 </div>
               );
@@ -426,26 +469,35 @@ export function OpenTasksTab({
 
       {showForm && (
         <Card>
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.625rem" }}>
-            <input
-              value={title}
-              onChange={(event) => setTitle(event.target.value)}
-              placeholder="Название"
-              style={inputStyle}
-            />
-            <textarea
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder="Описание"
-              rows={3}
-              style={inputStyle}
-            />
-            <input
-              type="datetime-local"
-              value={deadline}
-              onChange={(event) => setDeadline(event.target.value)}
-              style={inputStyle}
-            />
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", minWidth: 0 }}>
+            <label style={fieldLabelStyle}>
+              Название
+              <input
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder="Название"
+                style={inputStyle}
+              />
+            </label>
+            <label style={fieldLabelStyle}>
+              Описание
+              <textarea
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                placeholder="Описание"
+                rows={3}
+                style={inputStyle}
+              />
+            </label>
+            <label style={fieldLabelStyle}>
+              Срок
+              <input
+                type="datetime-local"
+                value={deadline}
+                onChange={(event) => setDeadline(event.target.value)}
+                style={inputStyle}
+              />
+            </label>
             <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
               <strong style={{ fontSize: "0.875rem" }}>Сложность и баллы</strong>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem" }}>
@@ -476,20 +528,55 @@ export function OpenTasksTab({
                 })}
               </div>
             </div>
-            <input
-              type="number"
-              min={1}
-              max={50}
-              value={maxParticipants}
-              onChange={(event) => setMaxParticipants(event.target.value)}
-              placeholder="Нужно помощников"
-              style={inputStyle}
-            />
-            <button type="button" style={secondaryButtonStyle} onClick={() => setShowDestinationSheet(true)}>
-              {destinations.length === 0
-                ? "Объявить в чатах (необязательно)"
-                : `Объявить в чатах: ${destinations.length}`}
-            </button>
+            <label style={fieldLabelStyle}>
+              Нужно помощников
+              <input
+                type="number"
+                min={1}
+                max={50}
+                value={maxParticipants}
+                onChange={(event) => setMaxParticipants(event.target.value)}
+                placeholder="Нужно помощников"
+                style={inputStyle}
+              />
+            </label>
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+              <strong style={{ fontSize: "0.875rem" }}>Объявить в чатах (необязательно)</strong>
+              <span style={{ fontSize: "0.75rem", color: "var(--era-text-muted)", lineHeight: 1.4 }}>
+                Задача всегда появится в приложении. Выберите чаты, если нужно сразу отправить объявление.
+              </span>
+              <div
+                role="group"
+                aria-label="Чаты для объявления задачи"
+                style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.45rem" }}
+              >
+                {DESTINATION_OPTIONS.map((option) => {
+                  const active = destinations.includes(option.value);
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => toggleDestination(option.value)}
+                      style={{
+                        minHeight: "2.75rem",
+                        padding: "0.5rem 0.65rem",
+                        borderRadius: "0.75rem",
+                        border: active ? "1px solid var(--era-primary)" : "1px solid var(--era-border)",
+                        background: active ? "var(--era-selected)" : "var(--era-surface)",
+                        color: "var(--era-text)",
+                        fontFamily: "var(--era-font-body)",
+                        fontSize: "0.8125rem",
+                        fontWeight: active ? 700 : 500,
+                        textAlign: "left",
+                      }}
+                    >
+                      {active ? "✓ " : ""}{option.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             {formError && (
               <p style={{ color: "var(--era-error)", fontSize: "0.8125rem", margin: 0 }}>
                 Заполните название, описание и дедлайн.
@@ -502,30 +589,9 @@ export function OpenTasksTab({
         </Card>
       )}
 
-      <BottomSheet open={showDestinationSheet} onClose={() => setShowDestinationSheet(false)} title="Объявить в чатах">
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-          <p style={{ margin: 0, fontSize: "0.8125rem", color: "var(--era-text-muted)" }}>
-            Задача уже видна в приложении всем участникам — здесь можно дополнительно отправить объявление в
-            выбранные чаты.
-          </p>
-          {DESTINATION_OPTIONS.map((option) => (
-            <label
-              key={option.value}
-              style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.9375rem" }}
-            >
-              <input
-                type="checkbox"
-                checked={destinations.includes(option.value)}
-                onChange={() => toggleDestination(option.value)}
-              />
-              {option.label}
-            </label>
-          ))}
-          <button type="button" className="era-btn-primary" onClick={() => setShowDestinationSheet(false)}>
-            Готово
-          </button>
-        </div>
-      </BottomSheet>
+      {deliveryNotice && (
+        <p role="status" style={{ color: "var(--era-success)", fontSize: "0.8125rem", margin: 0 }}>{deliveryNotice}</p>
+      )}
 
       {actionError && (
         <p role="alert" style={{ color: "var(--era-error)", fontSize: "0.8125rem", margin: 0 }}>{actionError}</p>

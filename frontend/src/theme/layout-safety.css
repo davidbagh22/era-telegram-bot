@@ -173,11 +173,16 @@ html { scroll-padding-bottom: calc(6.5rem + var(--era-safe-bottom)); }
 }
 .era-overlay-backdrop { overscroll-behavior: contain; }
 
-/* Date/time controls have a wide intrinsic size; never let them stretch a grid. */
+/* Date/time controls have a wide intrinsic size on iOS WebKit; never let them
+   stretch a grid or bleed past their parent card. */
 input[type="date"],
 input[type="time"],
 input[type="datetime-local"],
 input[type="month"] {
+  display: block;
+  width: 100%;
   min-width: 0;
   max-width: 100%;
+  box-sizing: border-box;
+  -webkit-appearance: none;
 }

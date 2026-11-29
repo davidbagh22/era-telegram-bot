@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.database.models import (
+    AppSetting,
     Event,
     Project,
     Task,
@@ -61,6 +62,27 @@ def _destination_chat_id(settings: Settings, chat_key: str) -> int | None:
     }.get(chat_key)
 
 
+async def _resolve_destination_thread_id(
+    session: AsyncSession,
+    chat_id: int,
+    chat_key: str,
+) -> tuple[int | None, str | None]:
+    if chat_key != "leaders":
+        return None, None
+    row = await session.scalar(
+        select(AppSetting).where(AppSetting.key == f"leaders_forum:{chat_id}:tasks")
+    )
+    if row is None:
+        return None, None
+    from app.services.leaders_topics_service import delivery_topic
+
+    try:
+        thread_id = await delivery_topic(session, chat_id, "tasks")
+    except ValueError as exc:
+        return None, str(exc)[:500]
+    return thread_id, None
+
+
 async def dispatch_task_to_chats(
     session: AsyncSession,
     bot: Bot | None,
@@ -88,7 +110,21 @@ async def dispatch_task_to_chats(
             session.add(delivery)
             deliveries.append(delivery)
             continue
-        delivery = await _send_and_record(session, bot, chat_id, chat_key, task.id, text, keyboard)
+        thread_id, route_error = await _resolve_destination_thread_id(session, chat_id, chat_key)
+        if route_error is not None:
+            delivery = TaskDelivery(
+                task_id=task.id,
+                chat_key=chat_key,
+                chat_id=chat_id,
+                status="failed",
+                error=route_error,
+            )
+            session.add(delivery)
+            deliveries.append(delivery)
+            continue
+        delivery = await _send_and_record(
+            session, bot, chat_id, chat_key, task.id, text, keyboard, message_thread_id=thread_id
+        )
         deliveries.append(delivery)
     await session.flush()
     return deliveries
@@ -102,35 +138,87 @@ async def _send_and_record(
     task_id: int,
     text: str,
     keyboard: InlineKeyboardMarkup | None,
+    *,
+    message_thread_id: int | None = None,
 ) -> TaskDelivery:
     if bot is None:
-        delivery = TaskDelivery(task_id=task_id, chat_key=chat_key, chat_id=chat_id, status="failed", error="bot_unavailable")
-        session.add(delivery)
-        return delivery
-    try:
-        message = await bot.send_message(chat_id, text, reply_markup=keyboard)
         delivery = TaskDelivery(
             task_id=task_id,
             chat_key=chat_key,
             chat_id=chat_id,
+            message_thread_id=message_thread_id,
+            status="failed",
+            error="bot_unavailable",
+        )
+        session.add(delivery)
+        return delivery
+    try:
+        send_kwargs: dict[str, object] = {"reply_markup": keyboard}
+        if message_thread_id is not None:
+            send_kwargs["message_thread_id"] = message_thread_id
+        message = await bot.send_message(chat_id, text, **send_kwargs)
+        delivery = TaskDelivery(
+            task_id=task_id,
+            chat_key=chat_key,
+            chat_id=chat_id,
+            message_thread_id=message_thread_id,
             telegram_message_id=message.message_id,
             status="sent",
             sent_at=datetime.now().astimezone(),
         )
     except TelegramAPIError as exc:
-        delivery = TaskDelivery(task_id=task_id, chat_key=chat_key, chat_id=chat_id, status="failed", error=str(exc)[:500])
+        delivery = TaskDelivery(
+            task_id=task_id,
+            chat_key=chat_key,
+            chat_id=chat_id,
+            message_thread_id=message_thread_id,
+            status="failed",
+            error=str(exc)[:500],
+        )
     session.add(delivery)
     return delivery
 
 
 async def retry_task_delivery(
-    session: AsyncSession, bot: Bot | None, delivery: TaskDelivery, task: Task, *, keyboard: InlineKeyboardMarkup | None = None
+    session: AsyncSession,
+    bot: Bot | None,
+    delivery: TaskDelivery,
+    task: Task,
+    *,
+    keyboard: InlineKeyboardMarkup | None = None,
+    settings: Settings | None = None,
 ) -> TaskDelivery:
     """Re-attempts exactly one failed destination -- not the whole task,
     since the other destinations may already have succeeded and resending
     to them would just duplicate the announcement."""
+    chat_id = _destination_chat_id(settings, delivery.chat_key) if settings is not None else delivery.chat_id
+    if not chat_id:
+        updated = TaskDelivery(
+            task_id=task.id,
+            chat_key=delivery.chat_key,
+            chat_id=0,
+            status="failed",
+            error="chat_not_bound",
+        )
+        session.add(updated)
+        await session.flush()
+        return updated
+    thread_id, route_error = await _resolve_destination_thread_id(session, chat_id, delivery.chat_key)
+    if route_error is not None:
+        updated = TaskDelivery(
+            task_id=task.id,
+            chat_key=delivery.chat_key,
+            chat_id=chat_id,
+            status="failed",
+            error=route_error,
+        )
+        session.add(updated)
+        await session.flush()
+        return updated
     text = f"📌 Новое задание ЭРА\n\n{task.title}\n{task.description}\n\nБаллы: {task.points}"
-    updated = await _send_and_record(session, bot, delivery.chat_id, delivery.chat_key, task.id, text, keyboard)
+    updated = await _send_and_record(
+        session, bot, chat_id, delivery.chat_key, task.id, text, keyboard, message_thread_id=thread_id
+    )
     await session.flush()
     return updated
 

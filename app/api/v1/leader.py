@@ -306,7 +306,7 @@ async def retry_open_task_delivery(
     if delivery is None or delivery.task_id != task_id:
         raise HTTPException(status_code=404, detail="delivery_not_found")
     keyboard = open_app_button(miniapp_task_url(settings.effective_miniapp_url, task.id)) if settings.effective_miniapp_url else None
-    await leader_service.retry_task_delivery(session, bot, delivery, task, keyboard=keyboard)
+    await leader_service.retry_task_delivery(session, bot, delivery, task, keyboard=keyboard, settings=settings)
     deliveries = await leader_service.list_task_deliveries(session, task.id)
     results = await leader_service.list_open_tasks_with_applications(session, leader)
     matching = next((r for r in results if r.task.id == task_id), None)

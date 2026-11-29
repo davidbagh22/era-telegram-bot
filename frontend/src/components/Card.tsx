@@ -7,11 +7,12 @@ interface CardProps {
   gradient?: boolean;
   /** Rare near-black accent card (ToR §7). Use sparingly. */
   dark?: boolean;
+  className?: string;
   style?: CSSProperties;
   onClick?: () => void;
 }
 
-export function Card({ children, gradient = false, dark = false, style, onClick }: CardProps) {
+export function Card({ children, gradient = false, dark = false, className: extraClassName, style, onClick }: CardProps) {
   const interactive = Boolean(onClick);
   const sharedStyle: CSSProperties = {
     borderRadius: "var(--era-radius-card)",
@@ -22,11 +23,12 @@ export function Card({ children, gradient = false, dark = false, style, onClick 
     color: dark ? "#f8fafc" : "var(--era-text)",
     ...style,
   };
-  const className = dark
+  const baseClassName = dark
     ? "era-card era-card-dark"
     : gradient
       ? "era-card era-premium-ambient era-gradient-drift"
       : "era-card";
+  const className = extraClassName ? `${baseClassName} ${extraClassName}` : baseClassName;
 
   if (interactive) {
     return (

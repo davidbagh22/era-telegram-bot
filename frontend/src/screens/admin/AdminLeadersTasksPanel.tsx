@@ -146,7 +146,7 @@ export function AdminLeadersTasksPanel({ initialOpenCreate = false }: { initialO
       requestKeyRef.current = { sig, key: crypto.randomUUID() };
     }
     await run(async () => {
-      await workWrite("tasks", { ...payload, request_key: requestKeyRef.current!.key });
+      const created = (await workWrite("tasks", { ...payload, request_key: requestKeyRef.current!.key })) as WorkTask;
       setTitle("");
       setDescription("");
       setSelectedInvitees([]);
@@ -154,7 +154,31 @@ export function AdminLeadersTasksPanel({ initialOpenCreate = false }: { initialO
       setShowCreate(false);
       setPreviewOpen(false);
       requestKeyRef.current = null;
-      setNotice("Задание лидерам опубликовано в теме «Задачи» чата лидеров.");
+      if (created.delivery_status === "sent" || created.telegram_url) {
+        setNotice("Задание лидерам опубликовано в теме «Задачи» чата лидеров.");
+      } else if (created.delivery_status === "review_required") {
+        setError("Задание создано, но Telegram не подтвердил отправку. Проверьте чат лидеров вручную, чтобы не создать дубль.");
+      } else {
+        setError(
+          `Задание создано, но не ушло в чат лидеров${created.delivery_error ? `: ${created.delivery_error}` : "."}`,
+        );
+      }
+    });
+  };
+
+  const retryTaskDelivery = async (taskId: number) => {
+    await run(async () => {
+      const updated = (await workWrite(`tasks/${taskId}/action`, { action: "retry_delivery" })) as WorkTask;
+      if (selected?.id === updated.id) setSelected(updated);
+      if (updated.delivery_status === "sent" || updated.telegram_url) {
+        setNotice("Задание отправлено в тему «Задачи» чата лидеров.");
+      } else if (updated.delivery_status === "review_required") {
+        setError("Статус отправки неопределён. Проверьте чат лидеров вручную, чтобы не создать дубль.");
+      } else {
+        setError(
+          `Отправить в чат лидеров не удалось${updated.delivery_error ? `: ${updated.delivery_error}` : "."}`,
+        );
+      }
     });
   };
 
@@ -169,7 +193,7 @@ export function AdminLeadersTasksPanel({ initialOpenCreate = false }: { initialO
     return true;
   });
 
-  const inputStyle = { width: "100%", boxSizing: "border-box" as const, minWidth: 0 };
+  const inputStyle = { width: "100%", maxWidth: "100%", boxSizing: "border-box" as const, minWidth: 0 };
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem", minWidth: 0 }}>
@@ -219,12 +243,15 @@ export function AdminLeadersTasksPanel({ initialOpenCreate = false }: { initialO
               ))}
             </div>
             {deadlineMode === "custom" && (
-              <input
-                type="datetime-local"
-                style={{ ...inputStyle, marginTop: "0.45rem" }}
-                value={customDeadline}
-                onChange={(e) => { setCustomDeadline(e.target.value); setPreviewOpen(false); }}
-              />
+              <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", marginTop: "0.45rem", fontSize: "0.82rem", color: "var(--era-text-muted)" }}>
+                Дата и время (Ереван)
+                <input
+                  type="datetime-local"
+                  style={inputStyle}
+                  value={customDeadline}
+                  onChange={(e) => { setCustomDeadline(e.target.value); setPreviewOpen(false); }}
+                />
+              </label>
             )}
           </div>
 
@@ -350,6 +377,25 @@ export function AdminLeadersTasksPanel({ initialOpenCreate = false }: { initialO
               Срок: {formatYerevan(t.deadline)}
             </p>
             {t.blocker && <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--era-error)" }}>Нужна помощь: {t.blocker}</p>}
+            {t.delivery_status !== "sent" && !t.telegram_url && (
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.3rem", padding: "0.5rem 0.65rem", borderRadius: "0.75rem", border: "1px solid var(--era-border)", background: "var(--era-bg-soft)" }}>
+                <span style={{ fontSize: "0.8rem", color: "var(--era-error)", overflowWrap: "anywhere" }}>
+                  {t.delivery_status === "review_required"
+                    ? "Отправка в чат лидеров требует проверки вручную (чтобы не создать дубль)."
+                    : `Не доставлено в чат лидеров${t.delivery_error ? `: ${t.delivery_error}` : "."}`}
+                </span>
+                {t.delivery_status !== "review_required" && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void retryTaskDelivery(t.id)}
+                    style={{ alignSelf: "flex-start" }}
+                  >
+                    Повторить отправку в чат
+                  </button>
+                )}
+              </div>
+            )}
             <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap", marginTop: "0.25rem" }}>
               <button
                 type="button"
@@ -488,7 +534,10 @@ export function AdminLeadersTasksPanel({ initialOpenCreate = false }: { initialO
               <details>
                 <summary style={{ cursor: "pointer" }}>Срок, рабочая тема и отмена</summary>
                 <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem", marginTop: "0.4rem" }}>
-                  <input type="datetime-local" style={inputStyle} value={newDeadline} onChange={(e) => setNewDeadline(e.target.value)} />
+                  <label style={{ display: "flex", flexDirection: "column", gap: "0.25rem", fontSize: "0.82rem", color: "var(--era-text-muted)" }}>
+                    Новый срок (Ереван)
+                    <input type="datetime-local" style={inputStyle} value={newDeadline} onChange={(e) => setNewDeadline(e.target.value)} />
+                  </label>
                   <button type="button" disabled={busy} onClick={() => void runAction("deadline", { deadline: newDeadline ? `${newDeadline}:00+04:00` : null })}>
                     {newDeadline ? "Перенести срок" : "Убрать срок"}
                   </button>

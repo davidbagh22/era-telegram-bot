@@ -312,3 +312,57 @@ class LeadersTasksEndToEndTests(unittest.IsolatedAsyncioTestCase):
             monday = datetime(2026, 11, 30, 9, 5, tzinfo=ZoneInfo("Asia/Yerevan"))
             self.assertTrue(await send_leaders_monday_summary(bot, self.settings, self.sessions, now=monday))
             self.assertFalse(await send_leaders_monday_summary(bot, self.settings, self.sessions, now=monday))
+
+    async def test_delivery_error_exposed_and_retry_respects_review_required(self) -> None:
+        from app.database.models import TaskDelivery
+
+        due = datetime.now(timezone.utc) + timedelta(hours=12)
+        with patch("app.services.notification_service._session_factory", return_value=self.sessions):
+            # Creating while bot is unavailable exposes explicit delivery_error instead of silent success.
+            offline_client = self._client(self.admin, bot=None)
+            created = offline_client.post(
+                "/api/v1/workcenter/tasks",
+                json={"title": "Проверить отправку", "deadline": due.isoformat()},
+            )
+            self.assertEqual(created.status_code, 200)
+            body = created.json()
+            self.assertEqual(body["delivery_status"], "pending")
+            self.assertIsNone(body["telegram_url"])
+            self.assertTrue(body["delivery_error"])
+            task_id = body["id"]
+
+            # Retrying once bot is online publishes the card to the leaders tasks topic.
+            online_bot = SimpleNamespace(
+                send_message=AsyncMock(return_value=SimpleNamespace(message_id=987)),
+                edit_message_text=AsyncMock(),
+            )
+            online_client = self._client(self.admin, bot=online_bot)
+            retried = online_client.post(
+                f"/api/v1/workcenter/tasks/{task_id}/action",
+                json={"action": "retry_delivery"},
+            )
+            self.assertEqual(retried.status_code, 200)
+            self.assertEqual(retried.json()["delivery_status"], "sent")
+            self.assertIsNone(retried.json()["delivery_error"])
+            self.assertTrue(retried.json()["telegram_url"])
+
+            # Uncertain (review_required) deliveries must never be retried automatically.
+            created2 = offline_client.post(
+                "/api/v1/workcenter/tasks",
+                json={"title": "Неопределённая отправка", "deadline": due.isoformat()},
+            )
+            task2_id = created2.json()["id"]
+            async with self.sessions() as session:
+                delivery = await session.scalar(
+                    select(TaskDelivery).where(TaskDelivery.task_id == task2_id, TaskDelivery.chat_key == "leaders")
+                )
+                delivery.status = "review_required"
+                delivery.telegram_message_id = None
+                await session.commit()
+
+            blocked = online_client.post(
+                f"/api/v1/workcenter/tasks/{task2_id}/action",
+                json={"action": "retry_delivery"},
+            )
+            self.assertEqual(blocked.status_code, 422)
+            self.assertIn("неопредел", blocked.json()["detail"].lower())
