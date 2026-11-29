@@ -346,6 +346,14 @@
   color: var(--era-text-muted);
 }
 
+.analytics-rolling-item-partial {
+  border: 1px dashed var(--era-border);
+}
+
+.analytics-rolling-item-partial strong {
+  color: var(--era-text-muted);
+}
+
 .analytics-chart {
   margin: 0.7rem 0 0;
   min-width: 0;

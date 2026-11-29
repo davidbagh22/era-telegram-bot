@@ -318,9 +318,15 @@ function SourceCard({ source, compare }: { source: TelegramAnalyticsSource; comp
       {source.rolling_counts && source.rolling_counts.length > 0 && (
         <div className="analytics-rolling">
           {source.rolling_counts.map((item) => (
-            <div className="analytics-rolling-item" key={item.days}>
+            <div
+              className={`analytics-rolling-item${item.complete ? "" : " analytics-rolling-item-partial"}`}
+              key={item.days}
+              title={item.complete ? undefined : "История за это окно собрана не полностью: цифра может быть занижена"}
+            >
               <strong>{item.observed}</strong>
-              <small>{item.days} дней</small>
+              <small>
+                {item.days} дней{item.complete ? "" : " · неполно"}
+              </small>
             </div>
           ))}
         </div>
