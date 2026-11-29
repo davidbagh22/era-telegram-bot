@@ -733,7 +733,7 @@ export function AdminDashboardScreen({ onAction }: { onAction?: (action: Analyti
 
         {tab === "Обзор" && efficiency.status === "ready" && efficiency.data.recommendations.length > 0 && (
           <details className="analytics-metric-group" style={{ marginTop: "0.85rem" }}>
-            <summary>Рекомендации ({efficiency.data.recommendations.length})</summary>
+            <summary>Что делать дальше ({efficiency.data.recommendations.length})</summary>
             {efficiency.data.recommendations.map((item) => (
               <div className="analytics-metric" key={item.title}>
                 <strong>{item.title}</strong>
