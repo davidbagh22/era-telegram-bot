@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchAdminDashboard } from "../api/client";
 import { AdminBottomNav, type AdminGroup } from "../components/AdminBottomNav";
 import { AdminBackButton, AdminSectionHeader } from "../components/AdminSection";
-import { useAsync } from "../hooks/useAsync";
+import { useAsync, type AsyncState } from "../hooks/useAsync";
+import type { DashboardData } from "../types/admin";
 import type { AdminMetricKey } from "../types/adminMetrics";
 import { AdminAllToolsScreen, ALL_ADMIN_TOOLS, type AdminSectionName, type AdminToolKey } from "./admin/AdminAllToolsScreen";
 import { AdminAnalyticsHome } from "./admin/AdminAnalyticsHome";
@@ -136,7 +137,14 @@ export function AdminScreen() {
   const [broadcastsLaunch, setBroadcastsLaunch] = useState<BroadcastsLaunch>({ view: launchRoute.broadcastsView, eventTarget: null });
   const [broadcastsSeq, setBroadcastsSeq] = useState(0);
   const [dashboardKey, setDashboardKey] = useState(0);
-  const dashboard = useAsync(() => fetchAdminDashboard(), [dashboardKey]);
+  const dashboardRequest = useAsync(() => fetchAdminDashboard(), [dashboardKey]);
+  const lastDashboard = useRef<DashboardData | null>(null);
+  if (dashboardRequest.status === "ready") lastDashboard.current = dashboardRequest.data;
+  // Keep the previous counts on screen while a refresh is in flight.
+  const dashboard: AsyncState<DashboardData> =
+    dashboardRequest.status === "loading" && lastDashboard.current
+      ? { status: "ready", data: lastDashboard.current }
+      : dashboardRequest;
   const pendingApplications = dashboard.status === "ready" ? (dashboard.data.metrics.users_pending ?? null) : null;
 
   const scrollByTab = useRef<Record<AdminGroup, number>>({ analytics: 0, events: 0, broadcasts: 0, people: 0 });
@@ -279,6 +287,14 @@ export function AdminScreen() {
   };
 
   const activeTool = toolByTab[group];
+
+  // Resolver screens change the counts shown on these hubs; refetch whenever one comes back into view.
+  const metricsHub = !activeTool && ((group === "analytics" && analyticsView.kind === "home") || group === "people") ? group : null;
+  const previousMetricsHub = useRef(metricsHub);
+  useEffect(() => {
+    if (metricsHub && metricsHub !== previousMetricsHub.current) setDashboardKey((value) => value + 1);
+    previousMetricsHub.current = metricsHub;
+  }, [metricsHub]);
 
   return (
     <div className="era-page" style={{ minHeight: "100vh", display: "flex", flexDirection: "column", minWidth: 0 }}>

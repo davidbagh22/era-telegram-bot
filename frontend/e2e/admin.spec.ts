@@ -124,6 +124,28 @@ test("overview shows pending applications count and the latest registrations", a
   await expect(items.first()).toContainText("20 ноября, 16:05");
 });
 
+test("returning from a resolver refreshes «Нужно внимание» and the applications badge", async ({ page }) => {
+  let pending = 4;
+  await page.route("**/api/v1/admin/dashboard", (route) => route.fulfill({
+    json: { metrics: { current_roster: 10, users_pending: pending }, attention_total: pending },
+  }));
+  await page.route("**/api/v1/admin/applications**", (route) => route.fulfill({ json: [] }));
+  await enterAdminWorkspace(page);
+  const attention = page.getByTestId("admin-attention");
+  await expect(attention.getByRole("button", { name: /Новые регистрации.*4/ })).toBeVisible();
+
+  await attention.getByRole("button", { name: /Новые регистрации/ }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Заявки" })).toBeVisible();
+  pending = 1;
+  await page.getByRole("button", { name: "← К людям" }).click();
+  await expect(page.getByRole("button", { name: /^Заявки.*1$/ })).toBeVisible();
+
+  pending = 0;
+  await adminTab(page, "Аналитика").click();
+  await expect(attention.getByText("Срочных решений нет ✓", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("admin-analytics-summary").getByRole("button", { name: /0.*Новые заявки/ })).toBeVisible();
+});
+
 test("overview shows task and support queues and opens their resolvers", async ({ page }) => {
   await page.route("**/api/v1/admin/dashboard", route => route.fulfill({ json: {
     metrics: { current_roster: 69, tasks_attention: 7, questions: 1 }, attention_total: 8,
