@@ -452,26 +452,27 @@ class AdminDecisionQueueApiTests(unittest.IsolatedAsyncioTestCase):
 
 
 class AdminCommandCenterContractTests(unittest.TestCase):
-    def test_command_center_top_quick_actions_analytics_and_decision_delete_ui(self) -> None:
-        overview = (FRONTEND / "screens" / "admin" / "AdminOverviewScreen.tsx").read_text(encoding="utf-8")
+    def test_section_primary_actions_analytics_and_decision_delete_ui(self) -> None:
+        home = (FRONTEND / "screens" / "admin" / "AdminAnalyticsHome.tsx").read_text(encoding="utf-8")
+        attention = (FRONTEND / "screens" / "admin" / "AdminAttentionCard.tsx").read_text(encoding="utf-8")
+        events = (FRONTEND / "screens" / "admin" / "AdminEventsScreen.tsx").read_text(encoding="utf-8")
+        broadcasts = (FRONTEND / "screens" / "admin" / "AdminBroadcastsScreen.tsx").read_text(encoding="utf-8")
+        people = (FRONTEND / "screens" / "admin" / "AdminPeopleHub.tsx").read_text(encoding="utf-8")
         admin = (FRONTEND / "screens" / "AdminScreen.tsx").read_text(encoding="utf-8")
         queue = (FRONTEND / "screens" / "admin" / "AdminDecisionQueueScreen.tsx").read_text(encoding="utf-8")
         workcenter = (FRONTEND / "screens" / "admin" / "AdminWorkcenterScreen.tsx").read_text(encoding="utf-8")
 
-        more_idx = overview.index("function OverviewMoreTools")
-        top = overview[:more_idx]
-        self.assertIn('data-testid="admin-quick-actions"', top)
-        self.assertIn("onOpenBroadcast", top)
-        self.assertIn("onOpenTaskCreate", top)
-        self.assertIn("onOpenEventCreate", top)
-        self.assertIn('data-testid="admin-analytics-summary"', top)
-        self.assertIn('onOpenMetric("current_roster"', top)
-        self.assertIn("setShowAnalytics(true)", top)
-        self.assertIn("AdminDecisionQueueScreen", overview)
+        self.assertIn("Создать мероприятие", events)
+        self.assertIn("Написать рассылку", broadcasts)
+        self.assertIn("Дать задачу", people)
+        self.assertIn('data-testid="admin-analytics-summary"', home)
+        self.assertIn('onOpenMetric("current_roster"', home)
+        self.assertIn("Очередь решений", attention)
+        self.assertIn("AdminDecisionQueueScreen", admin)
 
-        self.assertIn("onOpenBroadcast={() => openBroadcasts(null)}", admin)
-        self.assertIn('openTasks({ section: "create", openCreate: true })', admin)
-        self.assertIn('openEvents({ section: "create" })', admin)
+        self.assertIn('openBroadcasts("compose", { id, title })', admin)
+        self.assertIn('openTool("tasks-create", { openCreate: true })', admin)
+        self.assertIn('"events-create": "create"', admin)
 
         self.assertIn("Удалить из очереди решений?", queue)
         self.assertIn("Подтвердить удаление", queue)

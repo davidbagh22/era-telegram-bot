@@ -13,9 +13,9 @@ async function enterAdminEventsOperations(page: import("@playwright/test").Page)
     .getByRole("button", { name: "Я", exact: true })
     .click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
-  await expect(page.getByText("Пульт руководителя", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Аналитика" })).toBeVisible();
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: /Участники и посещаемость/ }).click();
+  await page.getByRole("button", { name: /Мероприятия и участники/ }).click();
 }
 
 test("admin can remove an event with registration-count confirmation and restore via undo (even when list empties)", async ({ page }) => {

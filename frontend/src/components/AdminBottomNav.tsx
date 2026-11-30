@@ -1,15 +1,14 @@
 import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { CommsIcon, EventIcon, HomeIcon, OverviewIcon, TaskIcon } from "./icons";
+import { AnalyticsIcon, CommsIcon, EventIcon, PeopleIcon } from "./icons";
 
-export type AdminGroup = "home" | "broadcasts" | "events" | "tasks" | "analytics";
+export type AdminGroup = "analytics" | "events" | "broadcasts" | "people";
 
-const GROUPS: { key: AdminGroup; label: string; Icon: typeof HomeIcon }[] = [
-  { key: "home", label: "Главная", Icon: HomeIcon },
-  { key: "broadcasts", label: "Рассылки", Icon: CommsIcon },
+const GROUPS: { key: AdminGroup; label: string; Icon: typeof AnalyticsIcon }[] = [
+  { key: "analytics", label: "Аналитика", Icon: AnalyticsIcon },
   { key: "events", label: "События", Icon: EventIcon },
-  { key: "tasks", label: "Задачи", Icon: TaskIcon },
-  { key: "analytics", label: "Аналитика", Icon: OverviewIcon },
+  { key: "broadcasts", label: "Рассылки", Icon: CommsIcon },
+  { key: "people", label: "Люди", Icon: PeopleIcon },
 ];
 
 interface AdminBottomNavProps {
@@ -22,17 +21,28 @@ export const ADMIN_NAV_HEIGHT_VAR = "--era-admin-nav-height";
 export function AdminBottomNav({ active, onChange }: AdminBottomNavProps) {
   const navRef = useRef<HTMLElement>(null);
 
+  // Content clearance follows the real dock height (font scaling, safe area),
+  // so the last row of every section can always scroll above the dock.
   useLayoutEffect(() => {
     const nav = navRef.current;
+    if (!nav) return;
     const root = document.documentElement;
-    if (!nav) return undefined;
-    const publish = () => root.style.setProperty(ADMIN_NAV_HEIGHT_VAR, `${Math.ceil(nav.getBoundingClientRect().height)}px`);
+    const publish = () => {
+      const rect = nav.getBoundingClientRect();
+      if (rect.height <= 0) return;
+      const offset = Math.max(0, window.innerHeight - rect.bottom);
+      root.style.setProperty(ADMIN_NAV_HEIGHT_VAR, `${Math.ceil(rect.height)}px`);
+      root.style.setProperty("--era-admin-nav-space", `${Math.ceil(rect.height + offset)}px`);
+    };
     publish();
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(publish);
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(publish) : null;
     observer?.observe(nav);
+    window.addEventListener("resize", publish);
     return () => {
       observer?.disconnect();
+      window.removeEventListener("resize", publish);
       root.style.removeProperty(ADMIN_NAV_HEIGHT_VAR);
+      root.style.removeProperty("--era-admin-nav-space");
     };
   }, []);
 
@@ -45,12 +55,12 @@ export function AdminBottomNav({ active, onChange }: AdminBottomNavProps) {
       style={{
         position: "fixed",
         left: "50%",
-        bottom: "calc(0.55rem + var(--era-safe-bottom))",
+        bottom: "calc(0.55rem + var(--era-safe-bottom) + var(--era-tg-hidden-bottom, 0px))",
         transform: "translateX(-50%)",
         width: "calc(100% - 1.25rem)",
         maxWidth: "32rem",
         display: "grid",
-        gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
+        gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
         alignItems: "stretch",
         gap: "0.125rem",
         padding: "0.3rem",
@@ -90,7 +100,7 @@ export function AdminBottomNav({ active, onChange }: AdminBottomNavProps) {
               boxShadow: "none",
               color: isActive ? "var(--era-on-primary)" : "var(--era-nav-muted, var(--era-text-muted))",
               fontFamily: "var(--era-font-body)",
-              fontSize: "clamp(0.58rem, 2.55vw, 0.6875rem)",
+              fontSize: "clamp(0.66rem, 2.9vw, 0.75rem)",
               fontWeight: isActive ? 700 : 500,
               letterSpacing: "-0.01em",
               lineHeight: 1.1,

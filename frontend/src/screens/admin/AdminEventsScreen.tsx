@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ActionCell } from "../../components/ActionCell";
-import { Card } from "../../components/Card";
+import { AdminBackButton, AdminGroup, AdminSectionHeader } from "../../components/AdminSection";
+import { AdminRecentRegistrations } from "./AdminRecentRegistrations";
 import { ActivitySubmissionsPanel } from "./events/ActivitySubmissionsPanel";
 import { AdminEventCreatePanel } from "./events/AdminEventCreatePanel";
 import { EventActivitiesPanel } from "./events/EventActivitiesPanel";
@@ -14,17 +15,20 @@ type ActivitiesMode = "review" | "manage";
 
 const SECTIONS: { value: EventsSection; label: string; description: string; icon: string }[] = [
   { value: "create", label: "Создать мероприятие", description: "Черновик или сразу открыть регистрацию", icon: "＋" },
-  { value: "operations", label: "Участники и посещаемость", description: "Изменить карточку или афишу, посмотреть регистрации и отметить посещение", icon: "◎" },
+  { value: "operations", label: "Мероприятия и участники", description: "Карточка, афиша, регистрации, посещаемость и удаление", icon: "◎" },
   { value: "moderation", label: "На согласовании", description: "Проверить предложения мероприятий от команды", icon: "✓" },
   { value: "activities", label: "Активности после события", description: "Задания, материалы и результаты участников", icon: "✦" },
 ];
 
 interface AdminEventsScreenProps {
   initialEventId?: number | null;
-  /** Deep-link from «Решить сегодня» into a concrete resolver, not the menu. */
+  /** Deep-link from «Нужно внимание» into a concrete resolver, not the menu. */
   initialSection?: EventsSection | null;
   initialActivitiesMode?: ActivitiesMode | null;
   onMessageRegistrants?: (eventId: number, title: string) => void;
+  /** Section-hub entries that live in other admin screens but belong to events. */
+  onOpenAttendanceProofs?: () => void;
+  onOpenCertificates?: () => void;
 }
 
 export function AdminEventsScreen({
@@ -32,6 +36,8 @@ export function AdminEventsScreen({
   initialSection = null,
   initialActivitiesMode = null,
   onMessageRegistrants,
+  onOpenAttendanceProofs,
+  onOpenCertificates,
 }: AdminEventsScreenProps) {
   const [section, setSection] = useState<EventsSection | null>(
     initialEventId ? "operations" : initialSection,
@@ -53,29 +59,36 @@ export function AdminEventsScreen({
   };
 
   if (!section) {
+    const open = (value: EventsSection) => () => setSection(value);
+    const meta = (value: EventsSection) => SECTIONS.find((item) => item.value === value)!;
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-        <Card gradient>
-          <p style={{ margin: "0 0 0.25rem", color: "var(--era-text-secondary)", fontSize: "var(--era-text-xs)", fontWeight: 800, textTransform: "uppercase" }}>Мероприятия</p>
-          <h2 style={{ margin: 0, fontSize: "var(--era-text-2xl)" }}>Управление мероприятиями</h2>
-          <p style={{ margin: "0.5rem 0 0", color: "var(--era-text-secondary)" }}>
-            Создать мероприятие и открыть списки участников можно сразу. Согласование и активности после события — ниже.
-          </p>
-        </Card>
-        {SECTIONS.map((item) => (
-          <ActionCell key={item.value} title={item.label} description={item.description} leading={item.icon} onClick={() => setSection(item.value)} />
-        ))}
+      <div className="era-admin-hub">
+        <AdminSectionHeader title="События" description="Всё о мероприятиях: создание, участники, посещаемость и итоги.">
+          <button type="button" className="era-btn-primary" onClick={open("create")}>＋ Создать мероприятие</button>
+        </AdminSectionHeader>
+        <AdminGroup title="Мероприятия">
+          {(["operations", "moderation"] as const).map((value) => (
+            <ActionCell key={value} title={meta(value).label} description={meta(value).description} leading={meta(value).icon} onClick={open(value)} />
+          ))}
+        </AdminGroup>
+        <AdminGroup title="После события">
+          <ActionCell title={meta("activities").label} description={meta("activities").description} leading={meta("activities").icon} onClick={open("activities")} />
+          {onOpenAttendanceProofs && (
+            <ActionCell title="Фото-подтверждения участия" description="Проверка селфи и подтверждение посещаемости" leading="▣" onClick={onOpenAttendanceProofs} />
+          )}
+          {onOpenCertificates && (
+            <ActionCell title="Сертификаты и портфолио" description="Проверка достижений и официальных рекомендательных писем" leading="★" onClick={onOpenCertificates} />
+          )}
+        </AdminGroup>
+        <AdminRecentRegistrations onOpen={open("operations")} />
       </div>
     );
   }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-      <button type="button" onClick={backToMenu} style={{ alignSelf: "flex-start" }}>← К мероприятиям</button>
-      <div>
-        <h2 style={{ margin: 0, fontSize: "var(--era-text-2xl)" }}>{SECTIONS.find((item) => item.value === section)?.label}</h2>
-        <p style={{ margin: "0.3rem 0 0", color: "var(--era-text-muted)" }}>{SECTIONS.find((item) => item.value === section)?.description}</p>
-      </div>
+      <AdminBackButton label="К событиям" onClick={backToMenu} />
+      <AdminSectionHeader title={SECTIONS.find((item) => item.value === section)?.label ?? ""} description={SECTIONS.find((item) => item.value === section)?.description} />
 
       {section === "create" && <AdminEventCreatePanel />}
       {section === "moderation" && <EventModerationPanel />}
@@ -100,13 +113,13 @@ export function AdminEventsScreen({
       )}
       {section === "activities" && activitiesMode === "review" && (
         <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-          <button type="button" onClick={() => setActivitiesMode(null)} style={{ alignSelf: "flex-start" }}>← Назад</button>
+          <AdminBackButton label="Назад" onClick={() => setActivitiesMode(null)} />
           <ActivitySubmissionsPanel />
         </div>
       )}
       {section === "activities" && activitiesMode === "manage" && selectedEventId === null && (
         <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-          <button type="button" onClick={() => setActivitiesMode(null)} style={{ alignSelf: "flex-start" }}>← Назад</button>
+          <AdminBackButton label="Назад" onClick={() => setActivitiesMode(null)} />
           <EventsList onSelect={setSelectedEventId} />
         </div>
       )}

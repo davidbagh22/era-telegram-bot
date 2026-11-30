@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import Event, Project, User
 from app.services.analytics_snapshot_service import ACTIVE_PROJECT_STATUSES, build_event_analytics, count_new_members, count_verified_users, roster_conditions
-from app.utils.constants import EventStatus, ProjectStatus
+from app.utils.constants import ROLE_LABELS, STATUS_LABELS, EventStatus, ProjectStatus
 
 
 @dataclass(frozen=True)
@@ -56,15 +56,21 @@ def _score_label(score: int) -> str:
     return "Нужно усилить активность"
 
 
+# Role and participation-status names are profile metadata, not interests;
+# counting them produced recommendations like «Есть явный интерес: Участник».
+_NON_INTEREST_VALUES = frozenset(
+    str(label).strip().casefold()
+    for label in [*ROLE_LABELS.values(), *STATUS_LABELS.values(), *ROLE_LABELS.keys(), *STATUS_LABELS.keys()]
+)
+
+
 def _top_interest(users: list[User]) -> tuple[str | None, int]:
     counter: Counter[str] = Counter()
     for user in users:
-        desired = (user.desired_path or "").strip()
-        if desired:
-            counter[desired] += 1
-        for skill in user.skills or []:
-            value = str(skill).strip()
-            if value:
+        values = [user.desired_path or "", *(str(skill) for skill in user.skills or [])]
+        for raw in values:
+            value = raw.strip()
+            if value and value.casefold() not in _NON_INTEREST_VALUES:
                 counter[value] += 1
     if not counter:
         return None, 0

@@ -23,9 +23,29 @@ test("eraPath admin opens the separate Admin workspace directly", async ({ page 
   await page.goto(`/app/?devTelegramId=${ADMIN_TELEGRAM_ID}&eraPath=admin`);
 
   await expect(page.getByText("Управление", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Что происходит в ЭРА" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Аналитика" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Разделы управления ЭРА" })).toBeVisible();
   await expect(page).toHaveURL(/#\/admin$/);
+});
+
+test("legacy adminSection deep links land on the same function in the four-section admin", async ({ page }) => {
+  const nav = page.getByRole("navigation", { name: "Разделы управления ЭРА" });
+  const cases = [
+    { section: "events", tab: "События", heading: "События" },
+    { section: "create-event", tab: "События", heading: "Создать мероприятие" },
+    { section: "broadcast", tab: "Рассылки", heading: "Написать рассылку" },
+    { section: "applications", tab: "Люди", heading: "Заявки" },
+    { section: "create-task", tab: "Люди", heading: "Задания участникам" },
+    { section: "team-tasks", tab: "Люди", heading: "Задания лидерам" },
+    { section: "offices", tab: "Люди", heading: "Должности" },
+    { section: "tasks", tab: "Люди", heading: "Люди" },
+    { section: "decisions", tab: "Аналитика", heading: "Пункты, требующие решения" },
+  ] as const;
+  for (const item of cases) {
+    await page.goto(`/app/?devTelegramId=${ADMIN_TELEGRAM_ID}&eraPath=admin&adminSection=${item.section}`);
+    await expect(nav.getByRole("button", { name: item.tab, exact: true }), item.section).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: item.heading }).first(), item.section).toBeVisible();
+  }
 });
 
 test("#/tasks deep link opens the standalone Tasks screen directly", async ({ page }) => {

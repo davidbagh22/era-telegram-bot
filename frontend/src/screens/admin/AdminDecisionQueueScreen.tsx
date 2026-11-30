@@ -121,7 +121,7 @@ export function AdminDecisionQueueScreen({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1rem", minWidth: 0 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: ".5rem", flexWrap: "wrap" }}>
-        <button type="button" onClick={onBack}>← Пульт</button>
+        <button type="button" className="era-admin-back" onClick={onBack}>← К аналитике</button>
         {onOpenNativeTaskQueue && (
           <button type="button" onClick={onOpenNativeTaskQueue}>Открыть в боте</button>
         )}

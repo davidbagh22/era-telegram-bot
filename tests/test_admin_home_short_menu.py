@@ -141,46 +141,61 @@ FRONTEND = Path(__file__).resolve().parents[1] / "frontend" / "src"
 
 
 class AdminHomeContractTests(unittest.TestCase):
-    """Source-level contract for the Mini App admin first screen."""
+    """Source-level contract for the four-section Mini App admin."""
 
     def setUp(self) -> None:
-        self.overview = (FRONTEND / "screens" / "admin" / "AdminOverviewScreen.tsx").read_text(encoding="utf-8")
+        admin_dir = FRONTEND / "screens" / "admin"
+        self.home = (admin_dir / "AdminAnalyticsHome.tsx").read_text(encoding="utf-8")
+        self.attention = (admin_dir / "AdminAttentionCard.tsx").read_text(encoding="utf-8")
+        self.people = (admin_dir / "AdminPeopleHub.tsx").read_text(encoding="utf-8")
+        self.all_tools = (admin_dir / "AdminAllToolsScreen.tsx").read_text(encoding="utf-8")
         self.admin = (FRONTEND / "screens" / "AdminScreen.tsx").read_text(encoding="utf-8")
-        self.events = (FRONTEND / "screens" / "admin" / "AdminEventsScreen.tsx").read_text(encoding="utf-8")
+        self.events = (admin_dir / "AdminEventsScreen.tsx").read_text(encoding="utf-8")
+        self.recent = (admin_dir / "AdminRecentRegistrations.tsx").read_text(encoding="utf-8")
 
-    def test_exactly_three_primary_actions_with_pending_badge(self) -> None:
-        start = self.overview.index('data-testid="admin-primary-actions"')
-        block = self.overview[start:self.overview.index("</section>", start)]
-        self.assertEqual(block.count("<ActionCell"), 3)
-        for title in ("Мероприятия", "Заявки", "Задачи"):
-            self.assertIn(f'title="{title}"', block)
-        self.assertIn("badge={pendingApplications}", block)
-        self.assertIn("metrics.users_pending", self.overview)
+    def test_analytics_start_page_leads_with_attention_then_summary(self) -> None:
+        attention = self.home.index("<AdminAttentionCard")
+        summary = self.home.index('data-testid="admin-analytics-summary"')
+        hub = self.home.index("<AdminAnalyticsHubScreen")
+        self.assertLess(attention, summary)
+        self.assertLess(summary, hub)
+        self.assertIn('aria-label="Нужно внимание"', self.attention)
+        self.assertIn("Срочных решений нет", self.attention)
+        self.assertEqual(self.home.count('title="Все инструменты"'), 1)
+        self.assertIn('tab: "analytics"', self.admin)
 
-    def test_more_section_keeps_every_previous_tool(self) -> None:
-        more_start = self.overview.index("function OverviewMoreTools")
-        more = self.overview[more_start:]
-        before_more = self.overview[:more_start]
-        self.assertIn('aria-controls="admin-more-tools"', before_more)
-        self.assertIn('data-testid="admin-quick-actions"', before_more)
-        self.assertIn('data-testid="admin-analytics-summary"', before_more)
-        for marker in ("Рассылка", "Задание", "Мероприятие", "Аналитика", "СЕЙЧАС"):
-            self.assertIn(marker, before_more, marker)
-        for marker in (
-            "Быстро сделать", "Решить сегодня", "Регистрация и состав",
-            'title="Мероприятие"', 'title="Редактировать мероприятие"', 'title="Рассылка"',
-            'title="Проект"', 'title="Участники"', "onOpenVerification",
+    def test_people_hub_carries_pending_badge_and_task_entry(self) -> None:
+        self.assertIn("badge={item.key === \"applications\" ? pendingApplications : null}", self.people)
+        self.assertIn("metrics.users_pending", self.admin)
+        self.assertIn("Дать задачу", self.people)
+        self.assertIn('openTool("tasks-create", { openCreate: true })', self.admin)
+
+    def test_all_tools_keeps_every_previous_tool(self) -> None:
+        for key in (
+            "participants", "applications", "verification", "development", "data-rights",
+            "tasks-leaders", "tasks-create", "tasks-review", "tasks-missions", "leaders-chat",
+            "appoint-leader", "offices", "team-structure", "team-goals", "team-contacts",
+            "projects", "offers", "events-create", "events-operations", "events-moderation",
+            "events-activities", "attendance-proofs", "career", "broadcast-compose", "broadcast-history",
+            "comms-chats", "comms-greetings", "comms-channel", "comms-autocontent", "surveys", "miniapp-editor",
         ):
-            self.assertIn(marker, more, marker)
+            self.assertIn(f'key: "{key}"', self.all_tools, key)
 
-    def test_home_links_to_events_create_participants_and_latest_registrations(self) -> None:
-        self.assertIn("Последние записи", self.overview)
-        self.assertIn("fetchRecentRegistrations", self.overview)
-        self.assertIn("onOpenEventCreate", self.overview)
-        self.assertIn('openEvents({ section: "create" })', self.admin)
-        self.assertIn('openEvents({ section: "operations" })', self.admin)
+    def test_events_hub_links_create_operations_and_latest_registrations(self) -> None:
+        self.assertIn("Последние записи", self.recent)
+        self.assertIn("fetchRecentRegistrations", self.recent)
+        self.assertIn("formatYerevanDateTime", self.recent)
+        self.assertIn("<AdminRecentRegistrations", self.events)
+        self.assertIn("Создать мероприятие", self.events)
+        self.assertIn('"events-create": "create"', self.admin)
+        self.assertIn('"events-operations": "operations"', self.admin)
         self.assertLess(self.events.index('value: "operations"'), self.events.index('value: "moderation"'))
 
-    def test_bot_admin_deep_link_opens_events(self) -> None:
-        self.assertIn('section === "events"', self.admin)
-        self.assertIn('section === "tasks"', self.admin)
+    def test_bot_admin_deep_links_keep_landing_on_the_same_function(self) -> None:
+        for section in (
+            "applications", "team-tasks", "offices", "appoint-leader", "people", "tasks",
+            "create-task", "events", "create-event", "broadcast", "decisions",
+        ):
+            self.assertIn(f'"{section}"', self.admin, section)
+        self.assertIn('section === "events") return { ...base, tab: "events" }', self.admin)
+        self.assertIn('section === "broadcast") return { ...base, tab: "broadcasts", broadcastsView: "compose" }', self.admin)

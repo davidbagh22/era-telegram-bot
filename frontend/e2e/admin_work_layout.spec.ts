@@ -13,7 +13,7 @@ async function enterAdminWorkspace(page: import("@playwright/test").Page) {
     .getByRole("button", { name: "Я", exact: true })
     .click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
-  await expect(page.getByText("Пульт руководителя", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Аналитика" })).toBeVisible();
 }
 
 async function assertNoHorizontalOverflow(page: import("@playwright/test").Page) {
@@ -21,7 +21,7 @@ async function assertNoHorizontalOverflow(page: import("@playwright/test").Page)
   expect(ok).toBe(true);
 }
 
-test("admin Работа → Задания collapses boilerplate, drops seconds, separates expired tasks across 320–430px", async ({ page }) => {
+test("admin Люди → Задания участникам collapses boilerplate, drops seconds, separates expired tasks across 320–430px", async ({ page }) => {
   await page.route("**/api/v1/leader/open-tasks", (route) =>
     route.fulfill({
       status: 200,
@@ -54,8 +54,8 @@ test("admin Работа → Задания collapses boilerplate, drops seconds
   );
 
   await enterAdminWorkspace(page);
-  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Задачи", exact: true }).click();
-  await page.getByRole("button", { name: /Создать задание/ }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Люди", exact: true }).click();
+  await page.getByRole("button", { name: /^Задания участникам/ }).click();
 
   const activeSection = page.getByTestId("active-tasks-section");
   await expect(activeSection.getByText("Запиши видео «Почему я с ЭРА»")).toBeVisible();
@@ -84,7 +84,7 @@ test("admin Работа → Задания collapses boilerplate, drops seconds
   }
 });
 
-test("admin Работа → Мероприятия formats date cleanly, keeps status pill single-line, and aligns action grid across 320–430px", async ({ page }) => {
+test("admin События → Мероприятия formats date cleanly, keeps status pill single-line, and aligns action grid across 320–430px", async ({ page }) => {
   await page.route("**/api/v1/admin/events/operational", (route) =>
     route.fulfill({
       status: 200,
@@ -120,7 +120,7 @@ test("admin Работа → Мероприятия formats date cleanly, keeps 
 
   await enterAdminWorkspace(page);
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: /Участники и посещаемость/ }).click();
+  await page.getByRole("button", { name: /Мероприятия и участники/ }).click();
 
   await expect(page.getByText("12 декабря, 18:00")).toBeVisible();
   await expect(page.getByText("29 ноября, 14:00")).toBeVisible();
@@ -170,7 +170,7 @@ test("admin Работа → Мероприятия formats date cleanly, keeps 
   }
 });
 
-test("admin Работа → Мероприятия → Участники renders even filter chips and clean rows across 320–430px", async ({ page }) => {
+test("admin События → Мероприятия → Участники renders even filter chips and clean rows across 320–430px", async ({ page }) => {
   await page.route("**/api/v1/admin/events/operational", (route) =>
     route.fulfill({
       status: 200,
@@ -234,7 +234,7 @@ test("admin Работа → Мероприятия → Участники rende
 
   await enterAdminWorkspace(page);
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: /Участники и посещаемость/ }).click();
+  await page.getByRole("button", { name: /Мероприятия и участники/ }).click();
   await page.getByRole("button", { name: "Участники · 2" }).click();
 
   await expect(page.getByText("Aneta Martirosyan")).toBeVisible();

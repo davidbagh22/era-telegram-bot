@@ -13,39 +13,38 @@ class AdminWorkspaceContractTests(unittest.TestCase):
         self.assertIn('isAdmin ? "Управление ЭРА" : "Режим лидера"', profile)
         self.assertIn("onEnterWorkspace", app)
 
-    def test_admin_overview_is_the_single_simple_control_surface(self) -> None:
+    def test_admin_analytics_is_the_single_start_surface(self) -> None:
         nav = (FRONTEND / "components" / "AdminBottomNav.tsx").read_text(encoding="utf-8")
         screen = (FRONTEND / "screens" / "AdminScreen.tsx").read_text(encoding="utf-8")
-        overview = (FRONTEND / "screens" / "admin" / "AdminOverviewScreen.tsx").read_text(encoding="utf-8")
+        home = (FRONTEND / "screens" / "admin" / "AdminAnalyticsHome.tsx").read_text(encoding="utf-8")
+        hub = (FRONTEND / "screens" / "admin" / "AdminAnalyticsHubScreen.tsx").read_text(encoding="utf-8")
 
         self.assertNotIn('label: "Контроль"', nav)
         self.assertNotIn('"control"', nav)
         self.assertNotIn("ControlSection", screen)
         self.assertNotIn("AdminMaintenanceScreen", screen)
         self.assertNotIn("CONTROL_SECTIONS", screen)
-        self.assertIn("<AdminDashboardScreen onAction=", overview)
-        self.assertNotIn("<SystemPanel />", overview)
-        self.assertIn("Пульт руководителя", overview)
-        self.assertIn("Решить сегодня", overview)
-        self.assertIn("Быстро сделать", overview)
-        self.assertIn("Регистрация и состав", overview)
+        self.assertFalse((FRONTEND / "screens" / "admin" / "AdminOverviewScreen.tsx").exists())
+        self.assertIn("{detailsOpen && <AdminDashboardScreen />}", hub)
+        self.assertNotIn("<SystemPanel />", home)
+        self.assertIn('title="Аналитика"', home)
+        self.assertIn("<AdminAttentionCard", home)
+        self.assertIn("<AdminAnalyticsHome", screen)
 
-    def test_decide_today_queues_open_concrete_resolvers(self) -> None:
-        """Решить сегодня must not dump admins on a section menu."""
-        overview = (FRONTEND / "screens" / "admin" / "AdminOverviewScreen.tsx").read_text(encoding="utf-8")
+    def test_attention_rows_open_concrete_resolvers(self) -> None:
+        """«Нужно внимание» must not dump admins on a section menu."""
+        attention = (FRONTEND / "screens" / "admin" / "AdminAttentionCard.tsx").read_text(encoding="utf-8")
         screen = (FRONTEND / "screens" / "AdminScreen.tsx").read_text(encoding="utf-8")
         events = (FRONTEND / "screens" / "admin" / "AdminEventsScreen.tsx").read_text(encoding="utf-8")
         projects = (FRONTEND / "screens" / "admin" / "AdminProjectsScreen.tsx").read_text(encoding="utf-8")
 
-        self.assertIn("projects_review: onOpenProjectReview", overview)
-        self.assertIn("events_pending: onOpenEventModeration", overview)
-        self.assertIn("activity_results: onOpenActivityResults", overview)
-        self.assertIn("onOpenEventWaitlist", overview)
-        self.assertNotIn("лист ожидания`} description=\"Проверить места на событиях\" leading=\"!\" onClick={onOpenEvents}", overview)
-        self.assertIn('openTool("projects", { projects: { section: "moderation" } })', screen)
-        self.assertIn('openEvents({ section: "moderation" })', screen)
-        self.assertIn('openEvents({ section: "activities", activitiesMode: "review" })', screen)
-        self.assertIn('openEvents({ section: "operations" })', screen)
+        for key in ("projects_review", "events_pending", "activity_results", "event_waitlist", "attendance_proofs"):
+            self.assertIn(f"{key}:", attention, key)
+        self.assertIn('key === "projects_review") openTool("projects", { projects: { section: "moderation" } })', screen)
+        self.assertIn('key === "events_pending") openEvents({ section: "moderation" })', screen)
+        self.assertIn('key === "activity_results") openEvents({ section: "activities", activitiesMode: "review" })', screen)
+        self.assertIn('key === "event_waitlist") openEvents({ section: "operations" })', screen)
+        self.assertIn('key === "attendance_proofs") openTool("attendance-proofs")', screen)
         self.assertIn("initialSection", events)
         self.assertIn("initialActivitiesMode", events)
         self.assertIn("initialSection", projects)
@@ -71,9 +70,10 @@ class AdminWorkspaceContractTests(unittest.TestCase):
 
     def test_admin_navigation_keeps_only_operational_destinations(self) -> None:
         nav = (FRONTEND / "components" / "AdminBottomNav.tsx").read_text(encoding="utf-8")
-        for label in ["Главная", "Рассылки", "События", "Задачи", "Аналитика"]:
+        for label in ["Аналитика", "События", "Рассылки", "Люди"]:
             self.assertIn(f'label: "{label}"', nav)
-        for label in ["Контроль", "Обслуживание"]:
+        self.assertIn("repeat(4, minmax(0, 1fr))", nav)
+        for label in ["Контроль", "Обслуживание", "Главная", "Задачи"]:
             self.assertNotIn(f'label: "{label}"', nav)
 
     def test_leader_overview_uses_task_status_labels(self) -> None:

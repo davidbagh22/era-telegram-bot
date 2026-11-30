@@ -1,21 +1,28 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { fetchAdminDashboard } from "../api/client";
 import { AdminBottomNav, type AdminGroup } from "../components/AdminBottomNav";
+import { AdminBackButton, AdminSectionHeader } from "../components/AdminSection";
+import { useAsync, type AsyncState } from "../hooks/useAsync";
+import type { DashboardData } from "../types/admin";
 import type { AdminMetricKey } from "../types/adminMetrics";
-import { AdminAllToolsScreen, ALL_ADMIN_TOOLS, type AdminToolKey } from "./admin/AdminAllToolsScreen";
-import { AdminAnalyticsHubScreen } from "./admin/AdminAnalyticsHubScreen";
+import { AdminAllToolsScreen, ALL_ADMIN_TOOLS, type AdminSectionName, type AdminToolKey } from "./admin/AdminAllToolsScreen";
+import { AdminAnalyticsHome } from "./admin/AdminAnalyticsHome";
+import type { AnalyticsHubAction } from "./admin/AdminAnalyticsHubScreen";
 import { AdminApplicationsScreen } from "./admin/AdminApplicationsScreen";
 import { AdminAppointLeaderScreen } from "./admin/AdminAppointLeaderScreen";
 import { AdminAttendanceProofsScreen } from "./admin/AdminAttendanceProofsScreen";
-import { AdminBroadcastsScreen } from "./admin/AdminBroadcastsScreen";
+import { openNativeQueue, type AttentionKey } from "./admin/AdminAttentionCard";
+import { AdminBroadcastsScreen, type BroadcastsTool } from "./admin/AdminBroadcastsScreen";
 import { AdminCareerScreen } from "./admin/AdminCareerScreen";
 import { AdminDataRightsScreen } from "./admin/AdminDataRightsScreen";
+import { AdminDecisionQueueScreen } from "./admin/AdminDecisionQueueScreen";
 import { AdminDevelopmentScreen } from "./admin/AdminDevelopmentScreen";
 import { AdminEventsScreen } from "./admin/AdminEventsScreen";
 import { AdminMetricDetailScreen } from "./admin/AdminMetricDetailScreen";
 import { AdminMiniAppEditorScreen } from "./admin/AdminMiniAppEditorScreen";
 import { AdminOffersScreen, type OffersSection } from "./admin/AdminOffersScreen";
 import { AdminOfficesScreen } from "./admin/AdminOfficesScreen";
-import { AdminOverviewScreen } from "./admin/AdminOverviewScreen";
+import { AdminPeopleHub } from "./admin/AdminPeopleHub";
 import { AdminProjectsScreen } from "./admin/AdminProjectsScreen";
 import { AdminSurveysScreen } from "./admin/AdminSurveysScreen";
 import { AdminTasksScreen, type TasksSection } from "./admin/AdminTasksScreen";
@@ -24,20 +31,62 @@ import { AdminUsersScreen } from "./admin/AdminUsersScreen";
 import { AdminVerificationScreen } from "./admin/AdminVerificationScreen";
 import { AdminWorkcenterScreen } from "./admin/AdminWorkcenterScreen";
 
-type EventsLaunch = { section: "moderation" | "activities" | "operations" | "create"; activitiesMode?: "review" | "manage" };
+type EventsSection = "moderation" | "activities" | "operations" | "create";
+type EventsLaunch = { section: EventsSection; activitiesMode?: "review" | "manage" };
 type ProjectsLaunch = { section: "create" | "moderation" | "team-posts" };
-type TasksLaunch = { section: TasksSection; openCreate?: boolean };
-type ToolsLaunch = { section: ToolsSection };
-type MetricDetail = { metric: AdminMetricKey; total: number };
+type BroadcastsLaunch = { view: "compose" | "history" | null; eventTarget: { id: number; title: string } | null };
+type AnalyticsView = { kind: "home" } | { kind: "decisions" } | { kind: "all-tools" } | { kind: "metric"; metric: AdminMetricKey; total: number };
+
+const SECTION_TAB: Record<AdminSectionName, AdminGroup> = {
+  Аналитика: "analytics",
+  События: "events",
+  Рассылки: "broadcasts",
+  Люди: "people",
+};
+
+const TAB_BACK_LABEL: Record<AdminGroup, string> = {
+  analytics: "К аналитике",
+  events: "К событиям",
+  broadcasts: "К рассылкам",
+  people: "К людям",
+};
+
+const TOOL_TAB = Object.fromEntries(ALL_ADMIN_TOOLS.map((tool) => [tool.key, SECTION_TAB[tool.group]])) as Record<AdminToolKey, AdminGroup>;
+
+const TASK_TOOLS: Partial<Record<AdminToolKey, TasksSection>> = {
+  "tasks-leaders": "leaders",
+  "tasks-create": "create",
+  "tasks-review": "review",
+  "tasks-missions": "missions",
+};
+
+const COMMS_TOOLS: Partial<Record<AdminToolKey, ToolsSection>> = {
+  "team-structure": "structure",
+  "team-goals": "goals",
+  "team-contacts": "contacts",
+  "comms-chats": "chats",
+  "comms-greetings": "greetings",
+  "comms-channel": "channel",
+  "comms-autocontent": "autocontent",
+};
+
+const EVENT_TOOLS: Partial<Record<AdminToolKey, EventsSection>> = {
+  "events-create": "create",
+  "events-operations": "operations",
+  "events-moderation": "moderation",
+  "events-activities": "activities",
+};
+
+type EmptyTools = Record<AdminGroup, AdminToolKey | null>;
+const NO_TOOLS: EmptyTools = { analytics: null, events: null, broadcasts: null, people: null };
 
 type InitialAdminRoute = {
   tab: AdminGroup;
-  activeTool: AdminToolKey | null;
-  showAllTools: boolean;
-  toolsLaunch: ToolsLaunch | null;
-  tasksLaunch: TasksLaunch | null;
+  tool: AdminToolKey | null;
+  tasksOpenCreate: boolean;
   eventsLaunch: EventsLaunch | null;
-  overviewView: "home" | "decisions";
+  broadcastsView: BroadcastsLaunch["view"];
+  analyticsView: AnalyticsView;
   applicationId: number | null;
 };
 
@@ -47,261 +96,272 @@ function positiveId(value: string | null): number | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
+/** Old `adminSection` deep links (bot buttons, notifications) keep landing on the same function. */
 function initialAdminRoute(): InitialAdminRoute {
   const query = new URLSearchParams(window.location.search);
   const section = query.get("adminSection");
   const base: InitialAdminRoute = {
-    tab: "home",
-    activeTool: null,
-    showAllTools: false,
-    toolsLaunch: null,
-    tasksLaunch: null,
+    tab: "analytics",
+    tool: null,
+    tasksOpenCreate: false,
     eventsLaunch: null,
-    overviewView: "home",
+    broadcastsView: null,
+    analyticsView: { kind: "home" },
     applicationId: null,
   };
-  if (section === "applications") return { ...base, activeTool: "applications", applicationId: positiveId(query.get("applicationId")) };
-  if (section === "team-tasks") return { ...base, tab: "tasks", tasksLaunch: { section: "leaders" } };
-  if (section === "offices") return { ...base, activeTool: "offices" };
-  if (section === "appoint-leader") return { ...base, activeTool: "appoint-leader" };
+  if (section === "applications") return { ...base, tab: "people", tool: "applications", applicationId: positiveId(query.get("applicationId")) };
+  if (section === "team-tasks") return { ...base, tab: "people", tool: "tasks-leaders" };
+  if (section === "offices") return { ...base, tab: "people", tool: "offices" };
+  if (section === "appoint-leader") return { ...base, tab: "people", tool: "appoint-leader" };
+  if (section === "people" || section === "tasks") return { ...base, tab: "people" };
+  if (section === "create-task") return { ...base, tab: "people", tool: "tasks-create", tasksOpenCreate: true };
   if (section === "events") return { ...base, tab: "events" };
   if (section === "create-event") return { ...base, tab: "events", eventsLaunch: { section: "create" } };
-  if (section === "tasks") return { ...base, tab: "tasks" };
-  if (section === "create-task") return { ...base, tab: "tasks", tasksLaunch: { section: "create", openCreate: true } };
-  if (section === "broadcast") return { ...base, tab: "broadcasts" };
-  if (section === "decisions") return { ...base, tab: "home", overviewView: "decisions" };
-  if (section === "analytics") return { ...base, tab: "analytics" };
+  if (section === "broadcast") return { ...base, tab: "broadcasts", broadcastsView: "compose" };
+  if (section === "decisions") return { ...base, analyticsView: { kind: "decisions" } };
   return base;
-}
-
-function ToolHeader({ title, onBack }: { title: string; onBack: () => void }) {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-      <button type="button" onClick={onBack} style={{ alignSelf: "flex-start" }}>
-        ← Назад
-      </button>
-      <h1 style={{ margin: 0, fontSize: "var(--era-text-2xl)" }}>{title}</h1>
-    </div>
-  );
 }
 
 export function AdminScreen() {
   const [launchRoute] = useState<InitialAdminRoute>(() => initialAdminRoute());
   const [group, setGroup] = useState<AdminGroup>(launchRoute.tab);
-  const [showAllTools, setShowAllTools] = useState<boolean>(launchRoute.showAllTools);
-  const [activeTool, setActiveTool] = useState<AdminToolKey | null>(launchRoute.activeTool);
-  const [offersInitialSection, setOffersInitialSection] = useState<OffersSection>("applications");
-  const [eventsLaunch, setEventsLaunch] = useState<EventsLaunch | null>(launchRoute.eventsLaunch);
+  const [toolByTab, setToolByTab] = useState<EmptyTools>(() => (
+    launchRoute.tool ? { ...NO_TOOLS, [TOOL_TAB[launchRoute.tool]]: launchRoute.tool } : NO_TOOLS
+  ));
+  const [analyticsView, setAnalyticsView] = useState<AnalyticsView>(launchRoute.analyticsView);
+  const [tasksOpenCreate, setTasksOpenCreate] = useState(launchRoute.tasksOpenCreate);
+  const [offersSection, setOffersSection] = useState<OffersSection>("applications");
   const [projectsLaunch, setProjectsLaunch] = useState<ProjectsLaunch | null>(null);
-  const [tasksLaunch, setTasksLaunch] = useState<TasksLaunch | null>(launchRoute.tasksLaunch);
-  const [toolsLaunch, setToolsLaunch] = useState<ToolsLaunch | null>(launchRoute.toolsLaunch);
-  const [metricDetail, setMetricDetail] = useState<MetricDetail | null>(null);
-  const [broadcastEventTarget, setBroadcastEventTarget] = useState<{ id: number; title: string } | null>(null);
-  const [eventsLaunchSeq, setEventsLaunchSeq] = useState(0);
-  const [tasksLaunchSeq, setTasksLaunchSeq] = useState(0);
+  const [eventsLaunch, setEventsLaunch] = useState<EventsLaunch | null>(launchRoute.eventsLaunch);
+  const [eventsSeq, setEventsSeq] = useState(0);
+  const [broadcastsLaunch, setBroadcastsLaunch] = useState<BroadcastsLaunch>({ view: launchRoute.broadcastsView, eventTarget: null });
+  const [broadcastsSeq, setBroadcastsSeq] = useState(0);
+  const [dashboardKey, setDashboardKey] = useState(0);
+  const dashboardRequest = useAsync(() => fetchAdminDashboard(), [dashboardKey]);
+  const lastDashboard = useRef<DashboardData | null>(null);
+  if (dashboardRequest.status === "ready") lastDashboard.current = dashboardRequest.data;
+  // Keep the previous counts on screen while a refresh is in flight.
+  const dashboard: AsyncState<DashboardData> =
+    dashboardRequest.status === "loading" && lastDashboard.current
+      ? { status: "ready", data: lastDashboard.current }
+      : dashboardRequest;
+  const pendingApplications = dashboard.status === "ready" ? (dashboard.data.metrics.users_pending ?? null) : null;
 
-  // Preserve scroll position across the 5 permanent tabs.
-  const scrollByTab = useRef<Record<AdminGroup, number>>({
-    home: 0,
-    broadcasts: 0,
-    events: 0,
-    tasks: 0,
-    analytics: 0,
-  });
+  const scrollByTab = useRef<Record<AdminGroup, number>>({ analytics: 0, events: 0, broadcasts: 0, people: 0 });
 
-  const changeGroup = (next: AdminGroup) => {
+  const showTab = (next: AdminGroup, resetScroll = false) => {
     scrollByTab.current[group] = window.scrollY;
     setGroup(next);
-    if (next === "home") {
-      setShowAllTools(false);
-      setActiveTool(null);
-      setMetricDetail(null);
-    }
-    window.requestAnimationFrame(() => {
-      window.scrollTo(0, scrollByTab.current[next] ?? 0);
-    });
+    window.requestAnimationFrame(() => window.scrollTo(0, resetScroll ? 0 : scrollByTab.current[next] ?? 0));
   };
 
-  const openTool = (tool: AdminToolKey, extra?: { offers?: OffersSection; projects?: ProjectsLaunch | null; tools?: ToolsLaunch | null }) => {
-    scrollByTab.current[group] = window.scrollY;
-    setGroup("home");
-    setShowAllTools(false);
-    setMetricDetail(null);
-    setActiveTool(tool);
-    if (extra?.offers) setOffersInitialSection(extra.offers);
-    if (extra?.projects !== undefined) setProjectsLaunch(extra.projects);
-    if (extra?.tools !== undefined) setToolsLaunch(extra.tools);
+  const setTool = (tab: AdminGroup, tool: AdminToolKey | null) => setToolByTab((current) => ({ ...current, [tab]: tool }));
+
+  const returnToHub = (tab: AdminGroup) => {
+    setTool(tab, null);
+    if (tab === "analytics") setAnalyticsView({ kind: "home" });
+    if (tab === "events") {
+      setEventsLaunch(null);
+      setEventsSeq((n) => n + 1);
+    }
+    if (tab === "broadcasts") {
+      setBroadcastsLaunch({ view: null, eventTarget: null });
+      setBroadcastsSeq((n) => n + 1);
+    }
     window.scrollTo(0, 0);
   };
 
+  const changeGroup = (next: AdminGroup) => {
+    if (next === group) returnToHub(next);
+    else showTab(next);
+  };
+
   const openEvents = (launch: EventsLaunch | null = null) => {
+    setTool("events", null);
     setEventsLaunch(launch);
-    setEventsLaunchSeq((n) => n + 1);
-    changeGroup("events");
+    setEventsSeq((n) => n + 1);
+    showTab("events", true);
   };
 
-  const openTasks = (launch: TasksLaunch | null = null) => {
-    setTasksLaunch(launch);
-    setTasksLaunchSeq((n) => n + 1);
-    changeGroup("tasks");
+  const openBroadcasts = (view: BroadcastsLaunch["view"], eventTarget: BroadcastsLaunch["eventTarget"] = null) => {
+    setTool("broadcasts", null);
+    setBroadcastsLaunch({ view, eventTarget });
+    setBroadcastsSeq((n) => n + 1);
+    showTab("broadcasts", true);
   };
 
-  const openBroadcasts = (eventTarget?: { id: number; title: string } | null) => {
-    if (eventTarget !== undefined) setBroadcastEventTarget(eventTarget);
-    changeGroup("broadcasts");
+  const openTool = (tool: AdminToolKey, extra?: { offers?: OffersSection; projects?: ProjectsLaunch | null; openCreate?: boolean }) => {
+    const eventSection = EVENT_TOOLS[tool];
+    if (eventSection) return openEvents({ section: eventSection });
+    if (tool === "broadcast-compose") return openBroadcasts("compose");
+    if (tool === "broadcast-history") return openBroadcasts("history");
+    const tab = TOOL_TAB[tool];
+    if (extra?.offers) setOffersSection(extra.offers);
+    if (extra?.projects !== undefined) setProjectsLaunch(extra.projects);
+    setTasksOpenCreate(Boolean(extra?.openCreate));
+    if (tab === "analytics") setAnalyticsView({ kind: "home" });
+    setTool(tab, tool);
+    showTab(tab, true);
   };
 
-  const openMetric = (metric: AdminMetricKey, total: number) => {
-    setGroup("home");
-    setActiveTool(null);
-    setShowAllTools(false);
-    setMetricDetail({ metric, total });
+  const resolveAttention = (key: AttentionKey) => {
+    if (key === "users_pending") openTool("applications");
+    else if (key === "events_pending") openEvents({ section: "moderation" });
+    else if (key === "projects_review") openTool("projects", { projects: { section: "moderation" } });
+    else if (key === "attendance_proofs") openTool("attendance-proofs");
+    else if (key === "activity_results") openEvents({ section: "activities", activitiesMode: "review" });
+    else if (key === "tasks_attention") setAnalyticsView({ kind: "decisions" });
+    else if (key === "questions") openNativeQueue("admin_question_attention");
+    else if (key === "rewards") openTool("offers", { offers: "rewards" });
+    else if (key === "portfolio") openTool("career");
+    else if (key === "event_waitlist") openEvents({ section: "operations" });
+  };
+
+  const openHubAction = (action: AnalyticsHubAction) => {
+    if (action === "people") openTool("participants");
+    else if (action === "applications") openTool("applications");
+    else if (action === "events") openEvents();
+    else if (action === "projects") openTool("projects");
+    else if (action === "tasks") openTool("tasks-leaders");
+    else if (action === "offers") openTool("offers", { offers: "rewards" });
   };
 
   const openMetricEntity = (entityType: string) => {
     if (entityType === "user") openTool("participants");
     else if (entityType === "project") openTool("projects");
-    else if (entityType === "event" || entityType === "event_registration") openEvents();
-    else if (entityType === "task_submission") openTasks({ section: "review" });
+    else if (entityType === "event" || entityType === "event_registration") openEvents({ section: "operations" });
+    else if (entityType === "task_submission") openTool("tasks-review");
   };
 
-  const activeToolMeta = activeTool ? ALL_ADMIN_TOOLS.find((t) => t.key === activeTool) : null;
+  const renderTool = (tab: AdminGroup, tool: AdminToolKey) => {
+    const back = () => returnToHub(tab);
+    const backLabel = TAB_BACK_LABEL[tab];
+    const taskSection = TASK_TOOLS[tool];
+    if (taskSection) {
+      return (
+        <AdminTasksScreen
+          key={`${tool}:${tasksOpenCreate ? "open" : "closed"}`}
+          initialSection={taskSection}
+          initialOpenCreate={tasksOpenCreate}
+          onExit={back}
+          exitLabel={backLabel}
+        />
+      );
+    }
+    const commsSection = COMMS_TOOLS[tool];
+    if (commsSection) return <AdminToolsScreen key={tool} initialSection={commsSection} onExit={back} exitLabel={backLabel} />;
+    if (tool === "miniapp-editor") {
+      return (
+        <AdminMiniAppEditorScreen
+          onBack={back}
+          onOpenEntity={(entity) => {
+            if (entity === "events") openEvents({ section: "operations" });
+            else if (entity === "tasks") openTool("tasks-leaders");
+            else if (entity === "projects") openTool("projects");
+            else if (entity === "certificates") openTool("career");
+            else openTool("participants");
+          }}
+        />
+      );
+    }
+    const meta = ALL_ADMIN_TOOLS.find((item) => item.key === tool);
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: "1rem", minWidth: 0 }}>
+        <AdminBackButton label={backLabel} onClick={back} />
+        <AdminSectionHeader title={meta?.label ?? "Инструмент"} />
+        {tool === "participants" && <AdminUsersScreen />}
+        {tool === "applications" && <AdminApplicationsScreen initialApplicationId={launchRoute.applicationId} />}
+        {tool === "verification" && <AdminVerificationScreen />}
+        {tool === "development" && <AdminDevelopmentScreen />}
+        {tool === "data-rights" && <AdminDataRightsScreen />}
+        {tool === "leaders-chat" && <AdminWorkcenterScreen />}
+        {tool === "appoint-leader" && <AdminAppointLeaderScreen />}
+        {tool === "offices" && <AdminOfficesScreen />}
+        {tool === "projects" && <AdminProjectsScreen key={projectsLaunch?.section ?? "menu"} initialSection={projectsLaunch?.section ?? null} />}
+        {tool === "offers" && <AdminOffersScreen key={offersSection} initialSection={offersSection} />}
+        {tool === "career" && <AdminCareerScreen />}
+        {tool === "attendance-proofs" && <AdminAttendanceProofsScreen />}
+        {tool === "surveys" && <AdminSurveysScreen />}
+      </div>
+    );
+  };
+
+  const activeTool = toolByTab[group];
+
+  // Resolver screens change the counts shown on these hubs; refetch whenever one comes back into view.
+  const metricsHub = !activeTool && ((group === "analytics" && analyticsView.kind === "home") || group === "people") ? group : null;
+  const previousMetricsHub = useRef(metricsHub);
+  useEffect(() => {
+    if (metricsHub && metricsHub !== previousMetricsHub.current) setDashboardKey((value) => value + 1);
+    previousMetricsHub.current = metricsHub;
+  }, [metricsHub]);
 
   return (
     <div className="era-page" style={{ minHeight: "100vh", display: "flex", flexDirection: "column", minWidth: 0 }}>
-      <div
-        data-admin-content
-        style={{
-          flex: "1 1 auto",
-          minWidth: 0,
-          padding:
-            "1.1rem 1rem calc(var(--era-admin-nav-height, 3.75rem) + 0.55rem + var(--era-safe-bottom) + 1.5rem)",
-          display: "flex",
-          flexDirection: "column",
-          gap: "1rem",
-        }}
-      >
-        {group === "home" && (
-          metricDetail ? (
-            <AdminMetricDetailScreen
-              metric={metricDetail.metric}
-              expectedTotal={metricDetail.total}
-              onBack={() => setMetricDetail(null)}
-              onOpenEntity={openMetricEntity}
-            />
-          ) : activeTool === "miniapp-editor" ? (
-            <AdminMiniAppEditorScreen
-              onBack={() => setActiveTool(null)}
-              onOpenEntity={(entity) => {
-                if (entity === "events") openEvents({ section: "operations" });
-                else if (entity === "tasks") openTasks({ section: "leaders" });
-                else if (entity === "projects") openTool("projects");
-                else if (entity === "certificates") openTool("career");
-                else openTool("participants");
-              }}
-            />
-          ) : activeTool ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-              <ToolHeader
-                title={activeToolMeta?.label ?? "Инструмент"}
-                onBack={() => {
-                  setActiveTool(null);
-                  setShowAllTools(true);
-                }}
+      <div className="era-admin-content" data-admin-content data-admin-section={group}>
+        {activeTool ? renderTool(group, activeTool) : (
+          <>
+            {group === "analytics" && (
+              analyticsView.kind === "decisions" ? (
+                <AdminDecisionQueueScreen
+                  onBack={() => setAnalyticsView({ kind: "home" })}
+                  onOpenTaskReview={() => openTool("tasks-review")}
+                  onOpenNativeTaskQueue={() => openNativeQueue("admin_task_attention")}
+                  onChanged={() => setDashboardKey((value) => value + 1)}
+                />
+              ) : analyticsView.kind === "all-tools" ? (
+                <AdminAllToolsScreen onBack={() => setAnalyticsView({ kind: "home" })} onSelect={(key) => openTool(key)} />
+              ) : analyticsView.kind === "metric" ? (
+                <AdminMetricDetailScreen
+                  metric={analyticsView.metric}
+                  expectedTotal={analyticsView.total}
+                  onBack={() => setAnalyticsView({ kind: "home" })}
+                  onOpenEntity={openMetricEntity}
+                />
+              ) : (
+                <AdminAnalyticsHome
+                  dashboard={dashboard}
+                  onResolve={resolveAttention}
+                  onOpenDecisions={() => setAnalyticsView({ kind: "decisions" })}
+                  onOpenMetric={(metric, total) => setAnalyticsView({ kind: "metric", metric, total })}
+                  onOpenApplications={() => openTool("applications")}
+                  onAction={openHubAction}
+                  onOpenMiniAppEditor={() => openTool("miniapp-editor")}
+                  onOpenAllTools={() => setAnalyticsView({ kind: "all-tools" })}
+                />
+              )
+            )}
+
+            {group === "events" && (
+              <AdminEventsScreen
+                key={`${eventsSeq}:${eventsLaunch?.section ?? "menu"}:${eventsLaunch?.activitiesMode ?? ""}`}
+                initialSection={eventsLaunch?.section ?? null}
+                initialActivitiesMode={eventsLaunch?.activitiesMode ?? null}
+                onMessageRegistrants={(id, title) => openBroadcasts("compose", { id, title })}
+                onOpenAttendanceProofs={() => openTool("attendance-proofs")}
+                onOpenCertificates={() => openTool("career")}
               />
-              {activeTool === "participants" && <AdminUsersScreen />}
-              {activeTool === "applications" && <AdminApplicationsScreen initialApplicationId={launchRoute.applicationId} />}
-              {activeTool === "verification" && <AdminVerificationScreen />}
-              {activeTool === "development" && <AdminDevelopmentScreen />}
-              {activeTool === "career" && <AdminCareerScreen />}
-              {activeTool === "leaders-chat" && <AdminWorkcenterScreen />}
-              {activeTool === "appoint-leader" && <AdminAppointLeaderScreen />}
-              {activeTool === "offices" && <AdminOfficesScreen />}
-              {activeTool === "data-rights" && <AdminDataRightsScreen />}
-              {activeTool === "projects" && (
-                <AdminProjectsScreen key={projectsLaunch?.section ?? "menu"} initialSection={projectsLaunch?.section ?? null} />
-              )}
-              {activeTool === "offers" && <AdminOffersScreen key={offersInitialSection} initialSection={offersInitialSection} />}
-              {activeTool === "surveys" && <AdminSurveysScreen />}
-              {activeTool === "attendance-proofs" && <AdminAttendanceProofsScreen />}
-              {activeTool === "comms-tools" && (
-                <AdminToolsScreen key={toolsLaunch?.section ?? "menu"} initialSection={toolsLaunch?.section ?? null} />
-              )}
-            </div>
-          ) : showAllTools ? (
-            <AdminAllToolsScreen
-              onBack={() => setShowAllTools(false)}
-              onSelect={(toolKey) => openTool(toolKey)}
-            />
-          ) : (
-            <AdminOverviewScreen
-              onOpenPeople={() => openTool("participants")}
-              onOpenApplications={() => openTool("applications")}
-              onOpenVerification={() => openTool("verification")}
-              onOpenCareer={() => openTool("career")}
-              onOpenProjects={() => openTool("projects")}
-              onOpenProjectReview={() => openTool("projects", { projects: { section: "moderation" } })}
-              onOpenEvents={() => openEvents()}
-              onOpenEventCreate={() => openEvents({ section: "create" })}
-              onOpenEventModeration={() => openEvents({ section: "moderation" })}
-              onOpenEventWaitlist={() => openEvents({ section: "operations" })}
-              onOpenActivityResults={() => openEvents({ section: "activities", activitiesMode: "review" })}
-              onOpenAttendanceProofs={() => openTool("attendance-proofs")}
-              onOpenTasks={() => openTasks()}
-              onOpenTaskCreate={() => openTasks({ section: "create", openCreate: true })}
-              onOpenTaskReview={() => openTasks({ section: "review" })}
-              onOpenOffers={() => openTool("offers", { offers: "rewards" })}
-              onOpenBroadcast={() => openBroadcasts(null)}
-              onOpenComms={() => openTool("comms-tools")}
-              onOpenAnalytics={() => changeGroup("analytics")}
-              onOpenMiniAppEditor={() => openTool("miniapp-editor")}
-              onOpenAllTools={() => {
-                setActiveTool(null);
-                setMetricDetail(null);
-                setShowAllTools(true);
-              }}
-              onOpenMetric={openMetric}
-              initialView={launchRoute.overviewView}
-            />
-          )
-        )}
+            )}
 
-        {group === "broadcasts" && (
-          <AdminBroadcastsScreen
-            initialEventId={broadcastEventTarget?.id ?? null}
-            initialEventTitle={broadcastEventTarget?.title ?? null}
-            onClearEventTarget={() => setBroadcastEventTarget(null)}
-          />
-        )}
+            {group === "broadcasts" && (
+              <AdminBroadcastsScreen
+                key={broadcastsSeq}
+                initialView={broadcastsLaunch.view}
+                initialEventId={broadcastsLaunch.eventTarget?.id ?? null}
+                initialEventTitle={broadcastsLaunch.eventTarget?.title ?? null}
+                onClearEventTarget={() => setBroadcastsLaunch((current) => ({ ...current, eventTarget: null }))}
+                onOpenTool={(tool: BroadcastsTool) => openTool(tool)}
+              />
+            )}
 
-        {group === "events" && (
-          <AdminEventsScreen
-            key={`${eventsLaunchSeq}:${eventsLaunch?.section ?? "menu"}:${eventsLaunch?.activitiesMode ?? ""}`}
-            initialSection={eventsLaunch?.section ?? null}
-            initialActivitiesMode={eventsLaunch?.activitiesMode ?? null}
-            onMessageRegistrants={(id, title) => openBroadcasts({ id, title })}
-          />
-        )}
-
-        {group === "tasks" && (
-          <AdminTasksScreen
-            key={`${tasksLaunchSeq}:${tasksLaunch?.section ?? "menu"}:${tasksLaunch?.openCreate ? "open" : "closed"}`}
-            initialSection={tasksLaunch?.section ?? null}
-            initialOpenCreate={Boolean(tasksLaunch?.openCreate)}
-          />
-        )}
-
-        {group === "analytics" && (
-          <AdminAnalyticsHubScreen
-            onAction={(action) => {
-              if (action === "people") openTool("participants");
-              else if (action === "applications") openTool("applications");
-              else if (action === "events") openEvents();
-              else if (action === "projects") openTool("projects");
-              else if (action === "tasks") openTasks();
-              else if (action === "offers") openTool("offers", { offers: "rewards" });
-            }}
-          />
+            {group === "people" && (
+              <AdminPeopleHub
+                pendingApplications={pendingApplications}
+                onOpen={(key) => openTool(key)}
+                onCreateTask={() => openTool("tasks-create", { openCreate: true })}
+              />
+            )}
+          </>
         )}
       </div>
       <AdminBottomNav active={group} onChange={changeGroup} />
