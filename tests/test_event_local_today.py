@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.api.v1.admin_event_create import EventDraftCreateIn, create_event_draft
 from app.database.base import Base
 from app.database.models import Event, User
 from app.services import event_service
@@ -64,6 +65,17 @@ class EventLocalTodayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bot_titles, ["Today evening"])
         self.assertEqual(app_titles, ["Today evening"])
         self.assertNotIn("2026-11-30", calendar_dates)
+
+    async def test_new_admin_draft_defaults_to_the_yerevan_day(self):
+        # The Mini App quick and wizard flows take the date from this draft as-is.
+        async with self.factory() as session:
+            admin = User(telegram_id=100778, first_name="Admin", role="admin")
+            session.add(admin)
+            await session.flush()
+            for mode in ("quick", "wizard"):
+                with self.subTest(mode=mode), patch.object(event_service, "datetime", _FrozenDatetime):
+                    draft = await create_event_draft(admin, session, EventDraftCreateIn(creation_mode=mode))
+                    self.assertEqual(draft.event_date, "2026-12-01")
 
 
 if __name__ == "__main__":
