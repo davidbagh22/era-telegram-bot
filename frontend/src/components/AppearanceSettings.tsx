@@ -321,39 +321,54 @@ export function AppearanceSettings() {
               </p>
             )}
 
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "0.5rem",
-                minWidth: 0,
-              }}
-            >
-              <span id="appearance-live-bg-label" style={{ fontSize: "var(--era-text-sm)", color: "var(--era-text-secondary)" }}>
-                Живой фон
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={motion.liveBackground}
-                aria-labelledby="appearance-live-bg-label"
-                onClick={motion.toggleLiveBackground}
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem", minWidth: 0 }}>
+              <div
                 style={{
-                  minHeight: 32,
-                  minWidth: 54,
-                  padding: "0.2rem 0.6rem",
-                  borderRadius: "var(--era-radius-pill)",
-                  fontSize: "var(--era-text-xs)",
-                  fontWeight: 700,
-                  background: motion.liveBackground ? "var(--era-selected)" : "var(--era-surface-2)",
-                  border: motion.liveBackground ? "1px solid var(--era-border-strong)" : "1px solid var(--era-border)",
-                  color: motion.liveBackground ? "var(--era-cyan)" : "var(--era-text-secondary)",
-                  flexShrink: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "0.5rem",
+                  minWidth: 0,
                 }}
               >
-                {motion.liveBackground ? "Вкл" : "Выкл"}
-              </button>
+                <span id="appearance-live-bg-label" style={{ fontSize: "var(--era-text-sm)", color: "var(--era-text-secondary)" }}>
+                  Живой фон
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={!motion.reducedMotion && motion.liveBackground}
+                  aria-labelledby="appearance-live-bg-label"
+                  aria-describedby={motion.reducedMotion ? "appearance-reduced-motion-note" : undefined}
+                  data-motion-state={motion.reducedMotion ? "reduced-motion" : motion.liveBackground ? "playing" : "paused"}
+                  onClick={motion.toggleLiveBackground}
+                  disabled={motion.reducedMotion}
+                  style={{
+                    minHeight: 32,
+                    minWidth: 54,
+                    padding: "0.2rem 0.6rem",
+                    borderRadius: "var(--era-radius-pill)",
+                    fontSize: "var(--era-text-xs)",
+                    fontWeight: 700,
+                    background: !motion.reducedMotion && motion.liveBackground ? "var(--era-selected)" : "var(--era-surface-2)",
+                    border: !motion.reducedMotion && motion.liveBackground ? "1px solid var(--era-border-strong)" : "1px solid var(--era-border)",
+                    color: !motion.reducedMotion && motion.liveBackground ? "var(--era-cyan)" : "var(--era-text-secondary)",
+                    flexShrink: 0,
+                  }}
+                >
+                  {motion.reducedMotion ? "Статика" : motion.liveBackground ? "Вкл" : "Пауза"}
+                </button>
+              </div>
+              {motion.reducedMotion && (
+                <p
+                  id="appearance-reduced-motion-note"
+                  role="status"
+                  data-testid="appearance-reduced-motion-note"
+                  style={{ margin: 0, color: "var(--era-text-secondary)", fontSize: "var(--era-text-xs)", lineHeight: 1.4 }}
+                >
+                  На устройстве включено системное «Уменьшение движения», поэтому анимации отключены. Отключите его в настройках телефона, чтобы вернуть живой фон.
+                </p>
+              )}
             </div>
 
             <p

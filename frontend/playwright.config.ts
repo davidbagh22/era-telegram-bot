@@ -24,4 +24,21 @@ export default defineConfig({
     trace: "retain-on-failure",
     viewport: { width: 390, height: 844 }, // matches the Mini App's mobile-only reality
   },
+  projects: [
+    {
+      name: "chromium",
+      testIgnore: /_webkit_ios\.spec\.ts$/,
+      use: { browserName: "chromium" },
+    },
+    {
+      name: "webkit-ios",
+      testMatch: /(home_motion_ios|_webkit_ios)\.spec\.ts$/,
+      use: {
+        browserName: "webkit",
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      },
+    },
+  ],
 });
