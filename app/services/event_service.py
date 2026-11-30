@@ -44,6 +44,18 @@ EVENT_STATUS_TRANSITIONS = {
 }
 
 
+EVENT_TIMEZONE = ZoneInfo("Asia/Yerevan")
+
+
+def event_local_today(now: datetime | None = None) -> date:
+    """Calendar day in Yerevan, where event_date/event_time are local values (the Mini App agrees).
+
+    The server runs in UTC, so ``date.today()`` lags Yerevan by a day between
+    00:00 and 04:00 local time and would keep yesterday's events "upcoming".
+    """
+    return (now or datetime.now(timezone.utc)).astimezone(EVENT_TIMEZONE).date()
+
+
 async def published_events(session: AsyncSession) -> list[Event]:
     return list(
         (
@@ -52,7 +64,7 @@ async def published_events(session: AsyncSession) -> list[Event]:
                 .outerjoin(EventExperience, EventExperience.event_id == Event.id)
                 .where(
                     Event.status.in_(PUBLIC_EVENT_STATUSES),
-                    Event.event_date >= date.today(),
+                    Event.event_date >= event_local_today(),
                     or_(EventExperience.event_id.is_(None), EventExperience.show_in_public_listing.is_(True)),
                 )
                 .order_by(Event.event_date, Event.event_time)

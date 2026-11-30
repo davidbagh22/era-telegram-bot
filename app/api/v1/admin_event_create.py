@@ -18,6 +18,7 @@ from app.database.models import AuditLog, Event, EventRegistration, User
 from app.services.audit_service import audit
 from app.services.authorization_service import can_manage_events, is_full_admin
 from app.services.event_poster_security import normalized_event_poster_mime
+from app.services.event_service import event_local_today
 from app.services.event_topic_lifecycle import utc_aware
 from app.services.notification_service import broadcast_detailed
 from app.services.event_publication_service import public_event_keyboard, publish_event_announcement, record_announcement_status
@@ -355,7 +356,7 @@ async def create_event_draft(
     session: AsyncSession = Depends(get_session),
     payload: EventDraftCreateIn | None = None,
 ) -> EventDraftOut:
-    today = date.today()
+    today = event_local_today()
     event = Event(
         title="Новое мероприятие",
         description="",

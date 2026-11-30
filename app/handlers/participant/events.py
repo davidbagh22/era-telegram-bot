@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 
 from aiogram import F, Bot, Router
 from aiogram.fsm.context import FSMContext
@@ -17,6 +17,7 @@ from app.database.models import (
     Feedback,
     User,
 )
+from app.services.event_service import event_local_today
 from app.services.notification_service import notify_admins
 from app.states.event import EventActivityStates, FeedbackStates, SelfieStates
 from app.utils import texts
@@ -122,7 +123,7 @@ async def selfie_start(
             EventRegistration.user_id == user.id,
         )
     )
-    if event is None or registration is None or event.event_date != date.today():
+    if event is None or registration is None or event.event_date != event_local_today():
         await call.message.answer(texts.SELFIE_INVALID)
         return
     await state.set_state(SelfieStates.photo)
@@ -161,7 +162,7 @@ async def selfie_photo(
             EventRegistration.user_id == user.id,
         )
     )
-    if event is None or registration is None or event.event_date != date.today():
+    if event is None or registration is None or event.event_date != event_local_today():
         await state.clear()
         await message.answer(texts.SELFIE_INVALID)
         return

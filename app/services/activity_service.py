@@ -20,7 +20,7 @@ from app.database.models import (
 )
 from app.services import task_service
 from app.services.event_registration_service import ACTIVE_REGISTRATION_STATUSES
-from app.services.event_service import PUBLIC_EVENT_STATUSES
+from app.services.event_service import PUBLIC_EVENT_STATUSES, event_local_today
 from app.utils.constants import EventStatus, RegistrationStatus, TaskStatus
 
 EventScope = Literal["all", "for_me", "mine", "past"]
@@ -77,7 +77,7 @@ async def list_events(
                     .outerjoin(EventExperience, EventExperience.event_id == Event.id)
                     .where(
                         Event.status.in_(PUBLIC_EVENT_STATUSES),
-                        Event.event_date >= date.today(),
+                        Event.event_date >= event_local_today(),
                         or_(EventExperience.event_id.is_(None), EventExperience.show_in_public_listing.is_(True)),
                     )
                     .order_by(Event.event_date, Event.event_time)
@@ -94,7 +94,7 @@ async def list_events(
             RegistrationStatus.WILL_COME,
         )
         # Organizer self-service attendance window is 7 days after the event.
-        attendance_horizon = date.today() - timedelta(days=7)
+        attendance_horizon = event_local_today() - timedelta(days=7)
         registered_completed = list((await session.scalars(
             select(Event)
             .join(EventRegistration, EventRegistration.event_id == Event.id)
@@ -153,7 +153,7 @@ async def list_events(
                 EventRegistration.user_id == user.id,
                 Event.status.not_in((EventStatus.DRAFT, EventStatus.PENDING_APPROVAL)),
                 or_(
-                    Event.event_date < date.today(),
+                    Event.event_date < event_local_today(),
                     Event.status.in_((EventStatus.COMPLETED, EventStatus.REPORT_SUBMITTED, EventStatus.CANCELLED)),
                 ),
             )
@@ -268,10 +268,10 @@ class CalendarItem:
 async def calendar_items(
     session: AsyncSession, user: User, *, days_ahead: int = 60
 ) -> list[CalendarItem]:
-    horizon = date.today() + timedelta(days=days_ahead)
+    horizon = event_local_today() + timedelta(days=days_ahead)
     items: list[CalendarItem] = []
 
-    today = date.today()
+    today = event_local_today()
     event_rows = await list_events(session, user, "mine")
     for event, _ in event_rows:
         # «Сейчас» shows only upcoming involvement — past registrations archive.
