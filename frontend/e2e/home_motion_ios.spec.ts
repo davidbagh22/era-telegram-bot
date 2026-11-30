@@ -32,6 +32,14 @@ async function sampleMotionTransforms(page: Page) {
   });
 }
 
+/** A pause is a pending task until the next frame; `ready` resolves once the hold time is committed. */
+async function settleAnimations(page: Page) {
+  await page.evaluate(async () => {
+    await Promise.all(document.getAnimations().map((animation) => animation.ready.catch(() => undefined)));
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+}
+
 test.describe("iOS WebKit & Chromium home orbit motion", () => {
   test("live background visibly animates orbit and ambient elements with clear playing control", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -78,6 +86,7 @@ test.describe("iOS WebKit & Chromium home orbit motion", () => {
     await expect(page.locator(".era-orbit-ambient")).toHaveAttribute("data-paused", "true");
     await expect(page.locator(".era-orbit-navigator")).toHaveAttribute("data-paused", "true");
 
+    await settleAnimations(page);
     const pausedSample = await sampleMotionTransforms(page);
     expect(pausedSample.blobA?.playState).toBe("paused");
     expect(pausedSample.ring?.playState).toBe("paused");
