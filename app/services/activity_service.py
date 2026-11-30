@@ -20,7 +20,7 @@ from app.database.models import (
 )
 from app.services import task_service
 from app.services.event_registration_service import ACTIVE_REGISTRATION_STATUSES
-from app.services.event_service import PUBLIC_EVENT_STATUSES, event_local_today
+from app.services.event_service import EVENT_TIMEZONE, PUBLIC_EVENT_STATUSES, event_local_today
 from app.utils.constants import EventStatus, RegistrationStatus, TaskStatus
 
 EventScope = Literal["all", "for_me", "mine", "past"]
@@ -290,7 +290,9 @@ async def calendar_items(
     for task in await list_tasks(session, user, "mine"):
         if task.deadline is None:
             continue
-        deadline_date = task.deadline.date()
+        # Deadlines are UTC instants (naive legacy rows included); compare them on the Yerevan day.
+        local_deadline = task_service._utc_deadline(task.deadline).astimezone(EVENT_TIMEZONE)
+        deadline_date = local_deadline.date()
         if deadline_date < today or deadline_date > horizon:
             continue
         items.append(
@@ -299,7 +301,7 @@ async def calendar_items(
                 id=task.id,
                 title=task.title,
                 date=deadline_date.isoformat(),
-                time=task.deadline.strftime("%H:%M"),
+                time=local_deadline.strftime("%H:%M"),
             )
         )
 

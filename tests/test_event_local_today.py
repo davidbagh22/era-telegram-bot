@@ -3,14 +3,15 @@ from __future__ import annotations
 
 import unittest
 from datetime import date, datetime, time, timezone
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.v1.admin_event_create import EventDraftCreateIn, create_event_draft
 from app.database.base import Base
 from app.database.models import Event, User
-from app.services import event_service
+from app.services import activity_service, event_service
 from app.services.activity_service import calendar_items, list_events
 from app.services.event_service import event_local_today, published_events
 from app.utils.constants import EventStatus
@@ -65,6 +66,18 @@ class EventLocalTodayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(bot_titles, ["Today evening"])
         self.assertEqual(app_titles, ["Today evening"])
         self.assertNotIn("2026-11-30", calendar_dates)
+
+    async def test_task_due_later_tonight_stays_in_calendar_on_the_yerevan_day(self):
+        # Due 23:00Z on 30 Nov = 03:00 on 1 Dec in Yerevan, one hour after the frozen clock.
+        task = SimpleNamespace(id=7, title="Late task", deadline=datetime(2026, 11, 30, 23, 0))
+        user = SimpleNamespace(id=1)
+        with (
+            patch.object(event_service, "datetime", _FrozenDatetime),
+            patch.object(activity_service, "list_events", AsyncMock(return_value=[])),
+            patch.object(activity_service, "list_tasks", AsyncMock(return_value=[task])),
+        ):
+            items = await calendar_items(None, user)
+        self.assertEqual([(item.kind, item.date, item.time) for item in items], [("task", "2026-12-01", "03:00")])
 
     async def test_new_admin_draft_defaults_to_the_yerevan_day(self):
         # The Mini App quick and wizard flows take the date from this draft as-is.
