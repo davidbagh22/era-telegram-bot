@@ -27,11 +27,12 @@ export default defineConfig({
   projects: [
     {
       name: "chromium",
+      testIgnore: /_webkit_ios\.spec\.ts$/,
       use: { browserName: "chromium" },
     },
     {
       name: "webkit-ios",
-      testMatch: /home_motion_ios\.spec\.ts/,
+      testMatch: /(home_motion_ios|_webkit_ios)\.spec\.ts$/,
       use: {
         browserName: "webkit",
         viewport: { width: 390, height: 844 },
