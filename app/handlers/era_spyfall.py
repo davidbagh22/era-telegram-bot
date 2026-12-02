@@ -79,6 +79,13 @@ def _card(room: dict) -> tuple[str, InlineKeyboardMarkup | None]:
         "<b>🕵 Шпион</b>\n"
         f"{MIN_PLAYERS}–{MAX_PLAYERS} игроков · ~{spy_meta.get('minutes', '8–15')} мин\n\n"
     )
+    if room.get("status") == "starting":
+        return (
+            heading
+            + "Запуск раунда начат. Результат отправки ролей пока не подтверждён.\n"
+            + "Повторный запуск заблокирован, чтобы не отправить роли повторно.",
+            None,
+        )
     if room.get("status") == "lobby":
         ready = len(room.get("private_ready", []))
         text = (
@@ -206,11 +213,16 @@ async def _create(
         session, message.chat.id, message.message_thread_id, lock=True
     )
     now = datetime.now(timezone.utc)
-    if current.get("status") in {"lobby", "playing", "voting"} and current.get(
+    if current.get("status") in {"lobby", "starting", "playing", "voting"} and current.get(
         "expires_at"
     ):
         if datetime.fromisoformat(current["expires_at"]) > now:
-            await message.answer("В теме уже идёт игра. Подключайся к текущему раунду.")
+            if current.get("status") == "starting":
+                await message.answer(
+                    "Предыдущий запуск не подтверждён. Повторная отправка ролей заблокирована; дождитесь истечения таймера."
+                )
+            else:
+                await message.answer("В теме уже идёт игра. Подключайся к текущему раунду.")
             return
     token = secrets.token_hex(5)
     creator = actor_id or message.from_user.id
@@ -331,6 +343,10 @@ async def activate_private(
                 await message.answer(
                     "Раунд уже начался. Роль отправлена в личные сообщения — вернись в общий чат."
                 )
+            elif room.get("status") == "starting":
+                await message.answer(
+                    "Запуск уже начат. Результат отправки роли пока не подтверждён; повторно запускать раунд не нужно."
+                )
             else:
                 await message.answer(
                     "Это лобби уже закрыто. Открой новое через /spy в общем чате."
@@ -373,10 +389,12 @@ async def spy_callback(
     if room.get("expires_at") and datetime.fromisoformat(
         room["expires_at"]
     ) <= datetime.now(timezone.utc):
-        room.update(
-            status="finished",
-            result="⏱ Раунд завершён по времени. Запустите новую игру через /spy.",
+        result = (
+            "⚠️ Не удалось подтвердить отправку всех ролей. Повторная отправка заблокирована; создайте новое лобби через /spy."
+            if room.get("status") == "starting"
+            else "⏱ Раунд завершён по времени. Запустите новую игру через /spy."
         )
+        room.update(status="finished", result=result)
         await _save(session, key, room)
         await session.commit()
         await _update(query.bot, room)
@@ -434,11 +452,14 @@ async def spy_callback(
         return
     if parts[1] == "start":
         if room.get("status") != "lobby":
-            message = (
-                "Раунд уже начался."
-                if room.get("status") in {"playing", "voting"}
-                else "Лобби уже закрыто."
-            )
+            if room.get("status") == "starting":
+                message = (
+                    "Отправка ролей уже начата. Повтор заблокирован, чтобы не отправить роли повторно."
+                )
+            elif room.get("status") in {"playing", "voting"}:
+                message = "Раунд уже начался."
+            else:
+                message = "Лобби уже закрыто."
             await query.answer(message, show_alert=True)
             return
         ready = room.get("private_ready", [])
@@ -454,6 +475,22 @@ async def spy_callback(
             return
         spy = secrets.choice(room["participants"])
         location = secrets.choice(LOCATIONS)
+        started_at = datetime.now(timezone.utc)
+        room.update(
+            status="starting",
+            spy_id=spy,
+            location=location,
+            votes={},
+            active_user=None,
+            role_delivery_started_at=started_at.isoformat(),
+            expires_at=(started_at + timedelta(minutes=8)).isoformat(),
+        )
+        # Persist the one-shot attempt before the first Telegram side effect.
+        # If the worker crashes or a response is uncertain, a replayed callback
+        # must never send a second set of roles.
+        await _save(session, key, room)
+        await session.commit()
+        await _update(query.bot, room)
         for player in room["participants"]:
             role = (
                 "🕵 Ты шпион. Узнай локацию, не выдав себя!"
@@ -479,8 +516,6 @@ async def spy_callback(
                 return
         room.update(
             status="playing",
-            spy_id=spy,
-            location=location,
             votes={},
             active_user=None,
             expires_at=(datetime.now(timezone.utc) + timedelta(minutes=8)).isoformat(),
