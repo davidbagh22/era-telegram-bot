@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from aiogram.exceptions import TelegramAPIError
 from aiogram.types import Chat, Message, User as TelegramUser
 
 from app.database.base import Base
@@ -302,6 +303,33 @@ class SpyfallGroupFlowTests(IsolatedAsyncioTestCase):
         self.assertTrue(retry.answer.await_args.kwargs.get("show_alert"))
         self.assertEqual(self.bot.send_message.await_count, 2)
         self.assertEqual((await self.load_room())["status"], "starting")
+
+    async def test_pending_card_edit_failure_does_not_prevent_role_delivery(self):
+        start = self.group_query(4, f"spy:start:{self.token}")
+        update = AsyncMock(
+            side_effect=[
+                TelegramAPIError(method=Mock(), message="message edit failed"),
+                None,
+            ]
+        )
+
+        with (
+            patch(
+                "app.handlers.era_spyfall.secrets.choice",
+                side_effect=[4, LOCATIONS[0]],
+            ),
+            patch("app.handlers.era_spyfall._update", new=update),
+        ):
+            async with self.sessions() as session:
+                await spy_callback(start, SimpleNamespace(), session)
+
+        saved = await self.load_room()
+        self.assertEqual(saved["status"], "playing")
+        self.assertEqual(saved["spy_id"], 4)
+        self.assertEqual(saved["location"], LOCATIONS[0])
+        self.assertEqual(self.bot.send_message.await_count, 4)
+        self.assertEqual(update.await_count, 2)
+        self.assertEqual(start.answer.await_args.args, ("Игра началась!",))
 
     async def test_private_readiness_does_not_restore_lobby_after_start_wins_race(self):
         self.room["private_ready"] = ["2", "3", "4"]
