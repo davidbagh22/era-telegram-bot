@@ -39,10 +39,9 @@ async def show_home(
             reply_markup=pending_registration_keyboard(settings.era_channel_url),
         )
         return
-    featured = session is not None and await anniversary.menu_available(session)
-    anniversary_registered = bool(
-        featured and session is not None
-        and await anniversary.user_already_registered(session, user.telegram_id, user)
+    anniversary_visible, anniversary_registered = (
+        await anniversary.menu_button_state(session, user.telegram_id, user)
+        if session is not None else (False, False)
     )
     await message.answer(
         ux_texts.MAIN_MENU,
@@ -51,7 +50,7 @@ async def show_home(
             miniapp_url=settings.effective_miniapp_url,
             admin=user.role == Role.ADMIN or getattr(user, 'telegram_id', None) in getattr(settings, 'admin_ids', []),
             media_chair=is_media_chair(user, settings),
-            anniversary=featured,
+            anniversary=anniversary_visible,
             anniversary_registered=anniversary_registered,
         ),
     )
