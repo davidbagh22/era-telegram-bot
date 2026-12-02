@@ -5,7 +5,7 @@ Updated: 2026-12-02 14:36 Asia/Yerevan
 Main SHA: c427f8732a2da4db800769cb3d873af87ef37661
 Main CI: run 46863420658 — in_progress; 3/5 jobs SUCCESS, 2 IN_PROGRESS.
 Render LIVE SHA: dad8d92b1bf24745aa4462ec070136e7b81a34be (deploy dep-dc7unh4ipgvc73e1mgq0, LIVE; this is the previous main, not c427f873).
-/ready: no independent HTTP 200 evidence in this run; web fetch was inaccessible and the execution container had no DNS. Render service healthCheckPath is /ready, but that is not a substitute for a verified response.
+/ready: Render request logs show repeated GET /ready 200 OK from 2026-12-02 10:48:02Z through 10:48:42Z on instance srv-d91r1j7avr4c73fs8h00-hrglf, serving the prior LIVE SHA dad8d92. This does not verify /ready on c427f873 until its deploy is LIVE.
 Готовность: 3/41 VERIFIED = 7,3% (latest accepted registry baseline); this run adds no human/device acceptance.
 Ветка / PR: docs/refresh-bot-miniapp-audit-20261202 / #762. Latest surface-map content commit before this checkpoint was 30b92b5a902d3b7138a79e9843fe2e9d00c2de83; do not treat embedded SHA as the live PR head. Always re-read GitHub PR metadata before CI/review/merge gates.
 Кнопки: docs/BOT_BUTTON_SURFACE_MAP.md сверена с main c427f873. Реальный router name — emergency_navigation; 32 legacy labels имеют зарегистрированный handler по тесту, 11 точных соответствий закреплены отдельно. Полная семантическая матрица 32/32 и Telegram old-message acceptance остаются IN PROGRESS/BLOCKED.
