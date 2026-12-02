@@ -14,7 +14,7 @@ Render LIVE SHA: dad8d92b1bf24745aa4462ec070136e7b81a34be (deploy dep-dc7unh4ipg
 Литература:
 - main source registers book-club-daily at 19:00 Asia/Yerevan and book-club-editorial-recovery every 5 minutes.
 - The 48-day series from 2026-10-10 reaches issue 48 on 2026-11-26; from 2026-11-27 publication_number() returns None and no catch-up occurs. Before the end, each send also requires exact date + general chat + rendered-content digest approval; enabled editorial queue can take precedence even while paused/empty.
-- Exact last successful message_id, first actual missed issue, production start-date/approval/editorial settings, topic binding, subscribers and delivery receipts remain BLOCKED: read-only PostgreSQL access is denied by the existing IP allowlist; Render log retrieval returned 503. No allowlist, settings, subscriptions, receipts, queues or messages changed.
+- Exact last successful message_id, first actual missed issue, production start-date/approval/editorial settings, topic binding, subscribers and delivery receipts remain BLOCKED: read-only PostgreSQL access is denied by the existing IP allowlist. Fresh Render logs now confirm APScheduler invoked daily_job at 19:00 Asia/Yerevan on Nov 25–Dec 1 and reported "executed successfully"; that proves invocation only, not a Telegram send, because the function has no branch-specific business log. No allowlist, settings, subscriptions, receipts, queues or messages changed.
 - #734 remains open and overlaps the literature service/content. Do not edit those files in parallel; no new series/publication without explicit owner approval.
 Игры / навигация:
 - #763–#766 are merged on main; #767 adds regression coverage only. Static/source tests do not establish a completed real Telegram game.
