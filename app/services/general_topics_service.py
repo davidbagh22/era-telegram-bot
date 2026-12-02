@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+from datetime import datetime, timezone
 
 from sqlalchemy import select, text as sql_text
 
@@ -106,6 +107,108 @@ async def ensure_topic(bot, settings, key: str, *, session_factory=None, create_
     except Exception:
         logger.exception("General topic setup failed key=%s", key)
         return None
+
+
+async def bind_general_topic(
+    session,
+    *,
+    chat_id: int | str,
+    key: str,
+    thread_id: int,
+    actor_id: int,
+) -> dict:
+    """Reconcile one already-claimed topic using an explicitly known Telegram ID.
+
+    This never creates a topic and never replaces a valid route. It is intended
+    only for a durable creating claim whose Telegram outcome was ambiguous.
+    """
+    if key not in {"literature", "notifications", "games"}:
+        raise ValueError("unsupported_general_topic")
+    if not chat_id or not str(chat_id).strip():
+        raise ValueError("invalid_chat")
+    if type(thread_id) is not int or thread_id <= 0:
+        raise ValueError("invalid_thread_id")
+
+    setting_key = f"general_forum:{chat_id}:{key}"
+    if session.bind.dialect.name == "postgresql":
+        lock_id = int.from_bytes(
+            hashlib.sha256(setting_key.encode()).digest()[:8], "big", signed=True
+        )
+        await session.execute(
+            sql_text("SELECT pg_advisory_xact_lock(:key)"), {"key": lock_id}
+        )
+
+    row = await session.scalar(
+        select(AppSetting)
+        .where(AppSetting.key == setting_key)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if row is None:
+        raise ValueError("topic_claim_missing")
+
+    def decode(value):
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except (TypeError, ValueError):
+                return None
+        return value if isinstance(value, dict) else None
+
+    def positive_thread_id(value):
+        data = decode(value)
+        candidate = data.get("thread_id") if data else None
+        if type(candidate) is str:
+            try:
+                candidate = int(candidate)
+            except ValueError:
+                return None
+        return candidate if type(candidate) is int and candidate > 0 else None
+
+    current = decode(row.value)
+    existing_id = positive_thread_id(row.value)
+    if existing_id is not None:
+        if existing_id == thread_id:
+            return current
+        raise ValueError("topic_already_bound")
+    if current != {"state": "creating"}:
+        raise ValueError("topic_claim_not_reconcilable")
+
+    routes = (
+        await session.scalars(
+            select(AppSetting).where(
+                AppSetting.key.like(f"general_forum:{chat_id}:%")
+            )
+        )
+    ).all()
+    for route in routes:
+        if route.key != setting_key and positive_thread_id(route.value) == thread_id:
+            raise ValueError("duplicate_thread")
+
+    value = {
+        "thread_id": thread_id,
+        "name": TOPICS[key],
+        "state": "ready",
+        "bound_by": actor_id,
+        "bound_at": datetime.now(timezone.utc).isoformat(),
+    }
+    row.value = json.dumps(value, ensure_ascii=False)
+    row.updated_by = actor_id
+
+    from app.services.audit_service import audit
+
+    await audit(
+        session,
+        actor_id=actor_id,
+        action="general_topic.bound",
+        entity_type="general_forum_topic",
+        entity_id=thread_id,
+        old_value=current,
+        new_value={"chat_id": str(chat_id), "key": key, "thread_id": thread_id},
+    )
+    await session.flush()
+    return value
+
 
 async def setup_general_topics(bot, settings, session_factory) -> dict:
     result = {}
