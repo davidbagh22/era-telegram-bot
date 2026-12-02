@@ -112,6 +112,8 @@ def _registration_error(exc):
         return "Свободных мест на годовщину больше нет."
     if str(exc) in {"event_not_found", "anniversary_registration_closed"}:
         return "Регистрация на годовщину закрыта."
+    if str(exc) == "anniversary_cancel_closed":
+        return "Отменить участие уже нельзя: мероприятие началось."
     if str(exc) == "anniversary_waitlisted":
         return "Вы в листе ожидания на годовщину."
     return str(exc)
