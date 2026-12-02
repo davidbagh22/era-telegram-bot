@@ -480,3 +480,93 @@ class SpyfallGroupFlowTests(IsolatedAsyncioTestCase):
         assert "Шпиона нашли!" in finished["result"]
         assert update.await_count == 4
 
+    async def test_host_leaving_lobby_reassigns_creator_and_active_user(self):
+        query = self.group_query(4, f"spy:leave:{self.token}")
+        card_update = AsyncMock()
+        with patch("app.handlers.era_spyfall._update", new=card_update):
+            async with self.sessions() as session:
+                await spy_callback(query, SimpleNamespace(), session)
+
+        saved = await self.load_room()
+        self.assertEqual(saved["participants"], [1, 2, 3])
+        self.assertEqual(saved["creator_id"], 1)
+        self.assertEqual(saved["active_user"], 1)
+        self.assertNotIn("4", saved["players"])
+        self.assertNotIn("4", saved["private_ready"])
+        self.assertEqual(query.answer.await_args.args, ("Ты вышел из лобби.",))
+        card_update.assert_awaited_once()
+
+    async def test_last_player_leaving_lobby_closes_room(self):
+        self.room.update(
+            participants=[4],
+            players={"4": "Игрок 4"},
+            private_ready=["4"],
+            creator_id=4,
+            active_user=4,
+        )
+        async with self.sessions() as session:
+            row = await session.scalar(
+                select(AppSetting).where(AppSetting.key == self.key)
+            )
+            row.value = json.dumps(self.room)
+            await session.commit()
+
+        query = self.group_query(4, f"spy:leave:{self.token}")
+        card_update = AsyncMock()
+        with patch("app.handlers.era_spyfall._update", new=card_update):
+            async with self.sessions() as session:
+                await spy_callback(query, SimpleNamespace(), session)
+
+        saved = await self.load_room()
+        self.assertEqual(saved["status"], "finished")
+        self.assertEqual(saved["result"], "Лобби закрыто.")
+        self.assertEqual(saved["participants"], [])
+        self.assertEqual(query.answer.await_args.args, ("Ты вышел из лобби.",))
+        card_update.assert_awaited_once()
+
+    async def test_start_is_rejected_below_minimum_player_count(self):
+        self.room.update(
+            participants=[1, 2, 3],
+            players={str(i): f"Игрок {i}" for i in (1, 2, 3)},
+            private_ready=["1", "2", "3"],
+            creator_id=1,
+            active_user=1,
+        )
+        async with self.sessions() as session:
+            row = await session.scalar(
+                select(AppSetting).where(AppSetting.key == self.key)
+            )
+            row.value = json.dumps(self.room)
+            await session.commit()
+
+        query = self.group_query(1, f"spy:start:{self.token}")
+        card_update = AsyncMock()
+        with patch("app.handlers.era_spyfall._update", new=card_update):
+            async with self.sessions() as session:
+                await spy_callback(query, SimpleNamespace(), session)
+
+        saved = await self.load_room()
+        self.assertEqual(saved["status"], "lobby")
+        self.assertEqual(query.answer.await_args.args, (
+            "Нужно 4 игрока и открытая личка у каждого.",
+        ))
+        self.assertTrue(query.answer.await_args.kwargs.get("show_alert"))
+        self.bot.send_message.assert_not_awaited()
+        card_update.assert_not_awaited()
+
+    async def test_previous_session_start_callback_cannot_mutate_replacement_room(self):
+        query = self.group_query(4, "spy:start:oldtoken")
+        card_update = AsyncMock()
+        with patch("app.handlers.era_spyfall._update", new=card_update):
+            async with self.sessions() as session:
+                await spy_callback(query, SimpleNamespace(), session)
+
+        saved = await self.load_room()
+        self.assertEqual(saved["token"], self.token)
+        self.assertEqual(saved["status"], "lobby")
+        self.assertEqual(query.answer.await_args.args, ("Раунд уже закрыт.",))
+        self.assertTrue(query.answer.await_args.kwargs.get("show_alert"))
+        self.bot.send_message.assert_not_awaited()
+        card_update.assert_not_awaited()
+
+
