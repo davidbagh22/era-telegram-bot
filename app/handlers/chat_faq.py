@@ -48,7 +48,12 @@ _LEGACY_FAQ_ANSWERS = {
 
 
 def _approved(user: User | None) -> bool:
-    return bool(user and user.application_status == ApplicationStatus.APPROVED and not user.is_blocked)
+    return bool(
+        user
+        and user.application_status == ApplicationStatus.APPROVED
+        and not user.is_blocked
+        and not user.is_archived
+    )
 
 
 def _miniapp_button(label: str, url: str) -> InlineKeyboardMarkup:
