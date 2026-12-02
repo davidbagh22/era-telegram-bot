@@ -403,7 +403,12 @@ async def spy_callback(
         await _update(query.bot, room)
         await query.answer("Ты в лобби!")
         return
-    if parts[1] == "leave" and room.get("status") == "lobby":
+    if parts[1] == "leave":
+        if room.get("status") != "lobby":
+            await query.answer(
+                "Раунд уже начался. Выйти из лобби уже нельзя.", show_alert=True
+            )
+            return
         if uid not in room["participants"]:
             await query.answer("Ты не в лобби.")
             return
@@ -428,6 +433,14 @@ async def spy_callback(
         await query.answer("Ты не участник этого раунда.", show_alert=True)
         return
     if parts[1] == "start":
+        if room.get("status") != "lobby":
+            message = (
+                "Раунд уже начался."
+                if room.get("status") in {"playing", "voting"}
+                else "Лобби уже закрыто."
+            )
+            await query.answer(message, show_alert=True)
+            return
         ready = room.get("private_ready", [])
         if uid != room.get("creator_id"):
             await query.answer("Начать может создатель лобби.", show_alert=True)
@@ -489,7 +502,10 @@ async def spy_callback(
             await query.answer("Твой голос уже учтён.")
             return
         try:
-            target = room["participants"][int(parts[3])]
+            index = int(parts[3])
+            if not 0 <= index < len(room["participants"]):
+                raise ValueError("vote index out of range")
+            target = room["participants"][index]
         except (ValueError, IndexError):
             await query.answer("Кнопка устарела.", show_alert=True)
             return
