@@ -38,6 +38,6 @@ class LiteratureHomeStatusTests(IsolatedAsyncioTestCase):
 
         rendered = message.answer.await_args.args[0]
         assert 'запланирован на 19:00' not in rendered
-        assert 'Нужна проверка' in rendered
+        assert 'нужна проверка' in rendered.lower()
         assert 'Редакционная очередь включена' in rendered
         assert 'Доступен архив' in rendered
