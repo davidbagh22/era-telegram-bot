@@ -7,6 +7,9 @@ Main CI: run 46863420658 — in_progress; 3/5 jobs SUCCESS, 2 IN_PROGRESS.
 Render LIVE SHA: dad8d92b1bf24745aa4462ec070136e7b81a34be (deploy dep-dc7unh4ipgvc73e1mgq0, LIVE; this is the previous main, not c427f873).
 /ready: no independent HTTP 200 evidence in this run; web fetch was inaccessible and the execution container had no DNS. Render service healthCheckPath is /ready, but that is not a substitute for a verified response.
 Готовность: 3/41 VERIFIED = 7,3% (latest accepted registry baseline); this run adds no human/device acceptance.
+Ветка / PR: docs/refresh-bot-miniapp-audit-20261202 / #762; текущий HEAD 30b92b5a902d3b7138a79e9843fe2e9d00c2de83 (checkpoint + corrected surface map); CI and Codex review for this exact HEAD pending.
+Кнопки: docs/BOT_BUTTON_SURFACE_MAP.md сверена с main c427f873. Реальный router name — emergency_navigation; 32 legacy labels имеют зарегистрированный handler по тесту, 11 точных соответствий закреплены отдельно. Полная семантическая матрица 32/32 и Telegram old-message acceptance остаются IN PROGRESS/BLOCKED.
+
 Последний результат: #767 merged with expected head 1deba314e642946c1d46340b373ec92d7d859249 -> main c427f8732a2da4db800769cb3d873af87ef37661. Test-only additions: host departure transfers lobby ownership, final player closes lobby, <4 players cannot start/DM roles, stale room token cannot mutate replacement room. PR Bot checks 5/5 SUCCESS, Tests 1/1 SUCCESS, Codex review clean on exact head. No production users/games/roles/points/messages changed.
 Литература:
 - main source registers book-club-daily at 19:00 Asia/Yerevan and book-club-editorial-recovery every 5 minutes.
@@ -22,7 +25,7 @@ Render LIVE SHA: dad8d92b1bf24745aa4462ec070136e7b81a34be (deploy dep-dc7unh4ipg
 - Main CI run 46863420658 must finish successfully before checksPass can deploy c427f873.
 - PostgreSQL allowlist and Render log retrieval block factual production literature receipts.
 - Telegram Desktop QR login blocks real role/device acceptance.
-Следующее конкретное действие: verify completion of main CI 46863420658 for exact SHA c427f8732a2da4db800769cb3d873af87ef37661; if successful, verify automatic Render LIVE on that exact SHA and /health + /ready, then continue the existing #739 security fix with a three-way-safe restack.
+Следующее конкретное действие: finish CI and Codex review on exact #762 HEAD 30b92b5a902d3b7138a79e9843fe2e9d00c2de83; in parallel verify main CI 46863420658 for c427f8732a2da4db800769cb3d873af87ef37661. If main checks pass, verify automatic Render LIVE on the same SHA and /health + /ready; then continue existing #739 with a three-way-safe restack.
 Неизменные ограничения: no production sends/backfill, no DB writes, no allowlist or secrets changes, no test users/points/registrations, no Mafia, no replays of uncertain deliveries.
 
 ---
