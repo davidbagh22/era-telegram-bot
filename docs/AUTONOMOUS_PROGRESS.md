@@ -1,4 +1,37 @@
-# CURRENT AUTONOMOUS STATE — 2026-12-02
+# CURRENT AUTONOMOUS STATE — 2026-12-02 14:36 Asia/Yerevan
+
+Run ID: 2026-12-02-spyfall-regression-and-literature-audit
+Updated: 2026-12-02 14:36 Asia/Yerevan
+Main SHA: c427f8732a2da4db800769cb3d873af87ef37661
+Main CI: run 46863420658 — in_progress; 3/5 jobs SUCCESS, 2 IN_PROGRESS.
+Render LIVE SHA: dad8d92b1bf24745aa4462ec070136e7b81a34be (deploy dep-dc7unh4ipgvc73e1mgq0, LIVE; this is the previous main, not c427f873).
+/ready: no independent HTTP 200 evidence in this run; web fetch was inaccessible and the execution container had no DNS. Render service healthCheckPath is /ready, but that is not a substitute for a verified response.
+Готовность: 3/41 VERIFIED = 7,3% (latest accepted registry baseline); this run adds no human/device acceptance.
+Последний результат: #767 merged with expected head 1deba314e642946c1d46340b373ec92d7d859249 -> main c427f8732a2da4db800769cb3d873af87ef37661. Test-only additions: host departure transfers lobby ownership, final player closes lobby, <4 players cannot start/DM roles, stale room token cannot mutate replacement room. PR Bot checks 5/5 SUCCESS, Tests 1/1 SUCCESS, Codex review clean on exact head. No production users/games/roles/points/messages changed.
+Литература:
+- main source registers book-club-daily at 19:00 Asia/Yerevan and book-club-editorial-recovery every 5 minutes.
+- The 48-day series from 2026-10-10 reaches issue 48 on 2026-11-26; from 2026-11-27 publication_number() returns None and no catch-up occurs. Before the end, each send also requires exact date + general chat + rendered-content digest approval; enabled editorial queue can take precedence even while paused/empty.
+- Exact last successful message_id, first actual missed issue, production start-date/approval/editorial settings, topic binding, subscribers and delivery receipts remain BLOCKED: read-only PostgreSQL access is denied by the existing IP allowlist; Render log retrieval returned 503. No allowlist, settings, subscriptions, receipts, queues or messages changed.
+- #734 remains open and overlaps the literature service/content. Do not edit those files in parallel; no new series/publication without explicit owner approval.
+Игры / навигация:
+- #763–#766 are merged on main; #767 adds regression coverage only. Static/source tests do not establish a completed real Telegram game.
+- Real Telegram roles and iOS/Android acceptance remain BLOCKED until an authenticated Telegram session and distinct real roles/devices are available.
+Безопасность:
+- #739 remains an existing open P0 authorization fix. Its branch is stale relative to current main and overlaps app/api/v1/leader.py and app/services/task_service.py; do not merge or overwrite. Reconcile that same branch with a three-way conflict-safe update, then rerun exact-head CI and independent review.
+Активные блокеры:
+- Main CI run 46863420658 must finish successfully before checksPass can deploy c427f873.
+- PostgreSQL allowlist and Render log retrieval block factual production literature receipts.
+- Telegram Desktop QR login blocks real role/device acceptance.
+Следующее конкретное действие: verify completion of main CI 46863420658 for exact SHA c427f8732a2da4db800769cb3d873af87ef37661; if successful, verify automatic Render LIVE on that exact SHA and /health + /ready, then continue the existing #739 security fix with a three-way-safe restack.
+Неизменные ограничения: no production sends/backfill, no DB writes, no allowlist or secrets changes, no test users/points/registrations, no Mafia, no replays of uncertain deliveries.
+
+---
+
+## Historical audit snapshots
+
+The entries below are retained for traceability. Their embedded SHA values, statuses and next steps are point-in-time records, not current state. Always read live GitHub PR/main metadata and Render deploy history before acting.
+
+## Historical checkpoint — 2026-12-02 early run (superseded by the current block above)
 
 Run ID: 2026-12-02-literature-navigation-audit
 Updated: 2026-12-02
