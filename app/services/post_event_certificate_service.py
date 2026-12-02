@@ -271,7 +271,16 @@ async def change_selection(session, actor, settings, event_id: int, mode: str, u
 
 async def set_hidden(session, actor, settings, event_id: int, hidden: bool) -> AppSetting:
     _event, row = await _authorized_review(session, actor, settings, event_id)
-    row.value = {**row.value, "state": "dismissed" if hidden else "open"}
+    # Bump rev so a confirm button captured before dismiss/restore cannot fire.
+    # Clearing the selection on dismiss removes any lingering intent to issue.
+    next_value = {
+        **row.value,
+        "state": "dismissed" if hidden else "open",
+        "rev": int(row.value.get("rev") or 0) + 1,
+    }
+    if hidden:
+        next_value["selected"] = []
+    row.value = next_value
     return row
 
 
@@ -287,6 +296,8 @@ async def _ensure_still_over(session, event: Event, settings) -> None:
 async def confirm(session, actor, settings, event_id: int, rev: int) -> ConfirmResult:
     """Issue to the confirmed selection once; a repeated or outdated press issues nothing."""
     event, row = await _authorized_review(session, actor, settings, event_id)
+    if row.value.get("state") != "open":
+        raise ReviewError("Запрос скрыт. Верните его в список, затем подтвердите выдачу заново.")
     if int(row.value.get("rev") or 0) != rev:
         raise StaleReview("Список уже изменился или выдача уже подтверждена. Откройте его заново.")
     await _ensure_still_over(session, event, settings)

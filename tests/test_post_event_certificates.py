@@ -636,3 +636,27 @@ def test_no_show_is_labeled_and_excluded_from_select_all():
         finally:
             await engine.dispose()
     run(scenario())
+
+
+def test_stale_confirm_after_dismiss_refuses_and_issues_nothing():
+    async def scenario():
+        engine, factory = await make_db()
+        try:
+            async with factory() as session:
+                d = await seed(session)
+                await service.ensure_review(session, d.ended, source="test")
+                await service.change_selection(session, d.owner, d.settings, d.ended.id, "toggle", d.boris.id)
+                rev = (await service.load_review(session, d.ended.id)).value["rev"]
+                await service.set_hidden(session, d.owner, d.settings, d.ended.id, True)
+                row = await service.load_review(session, d.ended.id)
+                assert row.value["state"] == "dismissed"
+                assert row.value["selected"] == []
+                assert row.value["rev"] == rev + 1
+                with pytest.raises((service.ReviewError, service.StaleReview)):
+                    await service.confirm(session, d.owner, d.settings, d.ended.id, rev)
+                assert await session.scalar(select(func.count()).select_from(CertificateIssue)) == 0
+                assert await session.scalar(select(func.count()).select_from(AppSetting).where(
+                    AppSetting.key.like("event-certificate:%"))) == 0
+        finally:
+            await engine.dispose()
+    run(scenario())
