@@ -2,7 +2,7 @@
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import String, cast, func, literal, select
+from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -34,7 +34,7 @@ EVENT_TITLES = {
 }
 EVENT_MARKER = "[ERA_GUEST_RSVP:anniversary2026]"
 OPEN_STATUSES = {EventStatus.APPROVED, EventStatus.PUBLISHED, EventStatus.REGISTRATION_OPEN}
-FEATURED_STATUSES = OPEN_STATUSES | {EventStatus.REGISTRATION_CLOSED}
+FEATURED_STATUSES = OPEN_STATUSES | {EventStatus.REGISTRATION_CLOSED, EventStatus.ACTIVE}
 DISPLAY_STATUSES = FEATURED_STATUSES | {EventStatus.ACTIVE, EventStatus.COMPLETED, EventStatus.REPORT_SUBMITTED}
 
 
@@ -82,6 +82,17 @@ async def menu_available(session: AsyncSession) -> bool:
         return False
     experience = await session.get(EventExperience, event.id)
     return event_registration_open(event, experience)
+
+async def menu_button_state(
+    session: AsyncSession, telegram_id: int, user: User | None
+) -> tuple[bool, bool]:
+    """Keep a registered guest's ticket visible after RSVP closes, until the event starts."""
+    event = await featured_event(session)
+    if event is None:
+        return False, False
+    registered = await user_already_registered(session, telegram_id, user)
+    visible = bool(registered or await menu_available(session))
+    return visible, bool(registered)
 
 
 def event_registration_open(event: Event, experience: EventExperience | None) -> bool:
@@ -153,7 +164,29 @@ def clean_field(value: str, *, name: bool = False) -> str:
 
 
 async def get_registration(session: AsyncSession, telegram_id: int) -> dict | None:
-    return await session.scalar(select(AppSetting.value).where(AppSetting.key == f"{PREFIX}{telegram_id}"))
+    value = await session.scalar(select(AppSetting.value).where(AppSetting.key == f"{PREFIX}{telegram_id}"))
+    if value and value.get("status", "active") != "cancelled":
+        return value
+    return None
+
+
+async def cancel_registration(session: AsyncSession, telegram_id: int) -> dict | None:
+    """Mark only this guest's RSVP cancelled; preserve the row for audit/history."""
+    if event_has_started():
+        raise ValueError("anniversary_cancel_closed")
+    row = await session.scalar(
+        select(AppSetting).where(AppSetting.key == f"{PREFIX}{telegram_id}").with_for_update()
+    )
+    if row is None:
+        return None
+    value = dict(row.value or {})
+    if value.get("status", "active") == "cancelled":
+        return None
+    value["status"] = "cancelled"
+    value["cancelled_at"] = datetime.now(START.tzinfo).isoformat()
+    row.value = value
+    await session.commit()
+    return value
 
 
 async def user_already_registered(
@@ -179,22 +212,45 @@ async def register(session: AsyncSession, telegram_id: int, data: dict) -> dict:
         "telegram_id": telegram_id,
         "registered_at": datetime.now(START.tzinfo).isoformat(),
         "consent_version": "anniversary2026-v1",
+        "status": "active",
     }
-    dialect = session.get_bind().dialect.name
-    insert = pg_insert if dialect == "postgresql" else sqlite_insert if dialect == "sqlite" else None
-    if insert is None:
-        raise RuntimeError("Unsupported RSVP database")
-    await session.execute(insert(AppSetting).values(key=f"{PREFIX}{telegram_id}", value=value)
-                          .on_conflict_do_nothing(index_elements=["key"]))
+    key = f"{PREFIX}{telegram_id}"
+    existing = await session.scalar(
+        select(AppSetting).where(AppSetting.key == key).with_for_update()
+    )
+    if existing is not None:
+        current = dict(existing.value or {})
+        if current.get("status", "active") != "cancelled":
+            await session.commit()
+            return current
+        history = list(current.get("history") or [])
+        history.append({
+            "registered_at": current.get("registered_at"),
+            "cancelled_at": current.get("cancelled_at"),
+        })
+        value["history"] = history
+        existing.value = value
+    else:
+        dialect = session.get_bind().dialect.name
+        insert = pg_insert if dialect == "postgresql" else sqlite_insert if dialect == "sqlite" else None
+        if insert is None:
+            raise RuntimeError("Unsupported RSVP database")
+        await session.execute(insert(AppSetting).values(key=key, value=value)
+                              .on_conflict_do_nothing(index_elements=["key"]))
     # Persist before sending success: a failed Telegram reply cannot lose the RSVP.
     await session.commit()
     return await get_registration(session, telegram_id)
 
 
 async def roster(session: AsyncSession) -> list[dict]:
-    entries = {row["telegram_id"]: row for row in await session.scalars(
+    entries = {}
+    guest_values = await session.scalars(
         select(AppSetting.value).where(AppSetting.key.startswith(PREFIX)).order_by(AppSetting.key)
-    )}
+    )
+    for value in guest_values:
+        if not isinstance(value, dict) or value.get("status", "active") == "cancelled":
+            continue
+        entries[value["telegram_id"]] = value
     event = await find_event(session)
     if event is not None:
         rows = await session.execute(
@@ -214,10 +270,22 @@ async def roster(session: AsyncSession) -> list[dict]:
 
 
 async def attendee_count(session: AsyncSession, event: Event) -> int:
-    legacy_key = literal(PREFIX) + cast(User.telegram_id, String)
-    guest_keys = select(AppSetting.key).where(AppSetting.key.startswith(PREFIX))
-    legacy_keys = (
-        select(legacy_key).join(EventRegistration, User.id == EventRegistration.user_id)
-        .where(EventRegistration.event_id == event.id, EventRegistration.status.in_(ACTIVE_REGISTRATION_STATUSES))
+    guest_values = await session.scalars(
+        select(AppSetting.value).where(AppSetting.key.startswith(PREFIX))
     )
-    return int(await session.scalar(select(func.count()).select_from(guest_keys.union(legacy_keys).subquery())) or 0)
+    guest_ids = {
+        int(value["telegram_id"])
+        for value in guest_values
+        if isinstance(value, dict)
+        and value.get("status", "active") != "cancelled"
+        and value.get("telegram_id") is not None
+    }
+    legacy_ids = set(await session.scalars(
+        select(User.telegram_id).join(EventRegistration, User.id == EventRegistration.user_id)
+        .where(
+            EventRegistration.event_id == event.id,
+            EventRegistration.status.in_(ACTIVE_REGISTRATION_STATUSES),
+            User.telegram_id.is_not(None),
+        )
+    ))
+    return len(guest_ids | legacy_ids)
