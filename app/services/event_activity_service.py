@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,6 +33,15 @@ SUBMISSION_TYPE_ALIASES = {
 }
 REVIEWABLE_STATUSES = {"pending", "leader_approved"}
 SENT_MARKER = "[ERA_ACTIVITIES_SENT]"
+
+
+def activity_deadline_expired(deadline: datetime | None) -> bool:
+    """Treat legacy naive activity deadlines as UTC for every submission entry point."""
+    if deadline is None:
+        return False
+    if deadline.tzinfo is None or deadline.utcoffset() is None:
+        deadline = deadline.replace(tzinfo=timezone.utc)
+    return deadline <= datetime.now(timezone.utc)
 ACTIVE_REGISTRATION_STATUSES = {
     RegistrationStatus.REGISTERED,
     RegistrationStatus.WILL_COME,
