@@ -33,7 +33,7 @@ GAME_CARDS: dict[str, GameCardMeta] = {
     "memory": {"players": "1", "minutes": "1–2", "rules": "Запомните ряд за 5 секунд", "group": False},
     "team": {"players": "2–8", "minutes": "5–10", "rules": "Общая тема: все отвечают сами", "group": True},
     "duel": {"players": "2–8", "minutes": "5–10", "rules": "Две команды; бот делит состав", "group": True},
-    "spyfall": {"players": "3–8", "minutes": "8–15", "rules": "Найдите шпиона в общей теме", "group": True},
+    "spyfall": {"players": "4–12", "minutes": "8–15", "rules": "Найдите шпиона в общей теме", "group": True},
 }
 
 
