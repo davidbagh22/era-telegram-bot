@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 from html import escape
@@ -31,6 +32,7 @@ from app.handlers.era_game_room import (
 from app.services.general_topics_service import ensure_topic
 
 router = Router(name="era_spyfall")
+logger = logging.getLogger(__name__)
 MIN_PLAYERS = 4
 MAX_PLAYERS = 12
 LOCATIONS = (
