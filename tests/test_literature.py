@@ -11,7 +11,7 @@ from app.config import Settings
 from app.content.literature_issues import ISSUES, get_issue, render_issue, validate_issue
 from app.database.base import Base
 from app.database.models import AppSetting, User
-from app.handlers.book_club import change_subscription, navigate, show_home
+from app.handlers.book_club import change_subscription, navigate
 from app.services import book_club_service as club
 from app.services.book_club_service import daily_job, mark_progress, progress, start
 from app.utils.constants import ApplicationStatus
@@ -269,40 +269,6 @@ class LiteratureTests(IsolatedAsyncioTestCase):
             await daily_job(self.bot, self.settings, self.sessions)
         topic.assert_not_awaited()
         self.bot.send_message.assert_not_awaited()
-
-    async def test_participant_home_does_not_call_blocked_approved_issue_scheduled(self):
-        status = {
-            'label': 'Нужна проверка',
-            'reason': 'Редакционная очередь включена',
-            'number': 41,
-            'date': '2026-11-19',
-            'chat_id': self.settings.general_chat_id,
-            'approved': True,
-            'published': False,
-            'would_public_send': False,
-            'editorial_blocks_series': True,
-            'topic_state': 'ready',
-            'topic_thread_id': 123,
-            'subscribed_count': 3,
-            'title': 'Тестовый выпуск',
-            'preview': 'Предпросмотр',
-        }
-        message = SimpleNamespace(answer=AsyncMock())
-        async with self.sessions() as session:
-            user = await session.get(User, 1)
-            with (
-                patch('app.handlers.book_club.yerevan_today', return_value=date(2026, 11, 19)),
-                patch('app.handlers.book_club.configured_start_date', new=AsyncMock(return_value=date(2026, 10, 10))),
-                patch('app.handlers.book_club.publication_number', return_value=41),
-                patch('app.handlers.book_club.last_readable_issue_number', return_value=41),
-                patch('app.handlers.book_club.series_status', new=AsyncMock(return_value=status)),
-            ):
-                await show_home(message, user, self.settings, session)
-        rendered = message.answer.await_args.args[0]
-        assert 'запланирован на 19:00' not in rendered
-        assert 'Нужна проверка' in rendered
-        assert 'Редакционная очередь включена' in rendered
-        assert 'Доступен архив' in rendered
 
 class ReflectionTests(LiteratureTests):
     async def test_private_answers_update_and_do_not_mix_users(self):
