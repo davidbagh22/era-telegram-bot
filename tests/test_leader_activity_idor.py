@@ -48,6 +48,14 @@ class LeaderActivityIdorTests(unittest.IsolatedAsyncioTestCase):
                 role=Role.LEADER,
                 application_status=ApplicationStatus.PENDING,
             )
+            blocked_leader = User(
+                id=5,
+                telegram_id=105,
+                first_name="Заблокированный",
+                role=Role.LEADER,
+                application_status=ApplicationStatus.APPROVED,
+                is_blocked=True,
+            )
             participant = User(
                 id=4,
                 telegram_id=104,
@@ -55,7 +63,7 @@ class LeaderActivityIdorTests(unittest.IsolatedAsyncioTestCase):
                 role=Role.PARTICIPANT,
                 application_status=ApplicationStatus.APPROVED,
             )
-            session.add_all([owner, other_leader, pending_leader, participant])
+            session.add_all([owner, other_leader, pending_leader, blocked_leader, participant])
             await session.flush()
 
             event = Event(
@@ -110,6 +118,7 @@ class LeaderActivityIdorTests(unittest.IsolatedAsyncioTestCase):
             self.owner = owner
             self.other_leader = other_leader
             self.pending_leader = pending_leader
+            self.blocked_leader = blocked_leader
 
     async def asyncTearDown(self) -> None:
         await self.engine.dispose()
@@ -148,6 +157,10 @@ class LeaderActivityIdorTests(unittest.IsolatedAsyncioTestCase):
         res_pending = pending_client.get("/api/v1/leader/activities")
         self.assertEqual(res_pending.status_code, 403)
 
+        blocked_client = _make_client(self.blocked_leader)
+        res_blocked = blocked_client.get("/api/v1/leader/activities")
+        self.assertEqual(res_blocked.status_code, 403)
+
         owner_client = _make_client(self.owner)
         res_ok = owner_client.post("/api/v1/leader/activities/30/decide", json={"action": "approve"})
         self.assertEqual(res_ok.status_code, 200)
@@ -183,11 +196,12 @@ class LeaderActivityIdorTests(unittest.IsolatedAsyncioTestCase):
             await leader_approve(bad_call, self.owner, settings, session, bot)
             self.assertIn("не найден", bad_call.message.answer.await_args.args[0])
 
-    async def test_task_claim_rejects_unapproved_or_archived_user(self) -> None:
+    async def test_task_claim_rejects_unapproved_archived_or_blocked_user(self) -> None:
         async with self.sessions() as session:
             task = await session.get(Task, 40)
             for bad_user in (
                 self.pending_leader,
+                self.blocked_leader,
                 User(
                     id=50,
                     telegram_id=5050,
