@@ -290,11 +290,13 @@ class LiteratureTests(IsolatedAsyncioTestCase):
         message = SimpleNamespace(answer=AsyncMock())
         async with self.sessions() as session:
             user = await session.get(User, 1)
-            with patch('app.handlers.book_club.yerevan_today', return_value=date(2026, 11, 19)), \\
-                 patch('app.handlers.book_club.configured_start_date', new=AsyncMock(return_value=date(2026, 10, 10))), \\
-                 patch('app.handlers.book_club.publication_number', return_value=41), \\
-                 patch('app.handlers.book_club.last_readable_issue_number', return_value=41), \\
-                 patch('app.handlers.book_club.series_status', new=AsyncMock(return_value=status)):
+            with (
+                patch('app.handlers.book_club.yerevan_today', return_value=date(2026, 11, 19)),
+                patch('app.handlers.book_club.configured_start_date', new=AsyncMock(return_value=date(2026, 10, 10))),
+                patch('app.handlers.book_club.publication_number', return_value=41),
+                patch('app.handlers.book_club.last_readable_issue_number', return_value=41),
+                patch('app.handlers.book_club.series_status', new=AsyncMock(return_value=status)),
+            ):
                 await show_home(message, user, self.settings, session)
         rendered = message.answer.await_args.args[0]
         assert 'запланирован на 19:00' not in rendered
