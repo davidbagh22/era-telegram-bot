@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 from aiogram import Bot, F, Router
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -43,6 +45,15 @@ def _approved(user: User | None) -> bool:
         and not user.is_blocked
         and not user.is_archived
     )
+
+
+def _activity_expired(deadline) -> bool:
+    """Match the canonical event-activity deadline rule, including legacy naive UTC."""
+    if deadline is None:
+        return False
+    if deadline.tzinfo is None or deadline.utcoffset() is None:
+        deadline = deadline.replace(tzinfo=timezone.utc)
+    return deadline <= datetime.now(timezone.utc)
 
 
 def _type_label(value: str) -> str:
@@ -228,6 +239,9 @@ async def proof_start(
     if not activity or not activity.is_active:
         await call.message.answer("Активность недоступна")
         return
+    if _activity_expired(getattr(activity, "deadline", None)):
+        await call.message.answer("Эта активность уже закрыта.")
+        return
     if not await _registration(session, activity.event_id, user.id):
         await call.message.answer(
             "Активность доступна только зарегистрированным участникам."
@@ -302,10 +316,32 @@ async def proof_finish(
         await state.clear()
         await message.answer("Активность недоступна. Откройте список активностей заново.")
         return
+    if not _approved(user):
+        await state.clear()
+        await message.answer(texts.APPLICATION_PENDING)
+        return
     activity = await session.get(EventActivity, activity_id)
     if not activity or not activity.is_active:
         await state.clear()
         await message.answer("Активность недоступна")
+        return
+    if _activity_expired(getattr(activity, "deadline", None)):
+        await state.clear()
+        await message.answer("Эта активность уже закрыта.")
+        return
+    if not await _registration(session, activity.event_id, user.id):
+        await state.clear()
+        await message.answer("Активность доступна только зарегистрированным участникам.")
+        return
+    existing = await session.scalar(
+        select(EventActivitySubmission).where(
+            EventActivitySubmission.activity_id == activity.id,
+            EventActivitySubmission.user_id == user.id,
+        )
+    )
+    if existing and (existing.status in REVIEWABLE_STATUSES or existing.status == "approved"):
+        await state.clear()
+        await message.answer("Ваш результат уже сохранён.")
         return
     proof_type = data["proof_type"]
     text = clean_text(message.text or message.caption or "", 3000) or None
@@ -347,12 +383,6 @@ async def proof_finish(
             return
         file_id = message.document.file_id
         file_type = "file"
-    existing = await session.scalar(
-        select(EventActivitySubmission).where(
-            EventActivitySubmission.activity_id == activity.id,
-            EventActivitySubmission.user_id == user.id,
-        )
-    )
     submission = existing or EventActivitySubmission(
         activity_id=activity.id, user_id=user.id
     )

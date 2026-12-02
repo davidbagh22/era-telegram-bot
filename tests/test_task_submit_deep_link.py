@@ -17,6 +17,14 @@ from app.utils.deep_links import (
     parse_task_submit_payload,
     task_submit_deep_link,
 )
+from app.utils.constants import ApplicationStatus
+
+
+def _approved_user():
+    return SimpleNamespace(
+        id=1, application_status=ApplicationStatus.APPROVED,
+        is_blocked=False, is_archived=False,
+    )
 
 
 class DeepLinkHelperTests(unittest.TestCase):
@@ -77,7 +85,7 @@ class TrySubmissionHandoffTests(unittest.IsolatedAsyncioTestCase):
         state = self._state()
         session = SimpleNamespace(get=AsyncMock())
         result = await _try_start_task_submission_from_deep_link(
-            message, SimpleNamespace(id=1), state, session, None
+            message, _approved_user(), state, session, None
         )
         self.assertFalse(result)
         message.answer.assert_not_awaited()
@@ -88,7 +96,7 @@ class TrySubmissionHandoffTests(unittest.IsolatedAsyncioTestCase):
         session = SimpleNamespace(get=AsyncMock())
         command = SimpleNamespace(args="something_else")
         result = await _try_start_task_submission_from_deep_link(
-            message, SimpleNamespace(id=1), state, session, command
+            message, _approved_user(), state, session, command
         )
         self.assertFalse(result)
 
@@ -98,9 +106,24 @@ class TrySubmissionHandoffTests(unittest.IsolatedAsyncioTestCase):
         session = SimpleNamespace(get=AsyncMock(return_value=None))
         command = SimpleNamespace(args="task_submit_99")
         result = await _try_start_task_submission_from_deep_link(
-            message, SimpleNamespace(id=1), state, session, command
+            message, _approved_user(), state, session, command
         )
         self.assertFalse(result)
+
+    async def test_archived_user_cannot_start_task_submission(self) -> None:
+        message, state = self._message(), self._state()
+        session = SimpleNamespace(get=AsyncMock())
+        user = SimpleNamespace(
+            id=1, application_status=ApplicationStatus.APPROVED,
+            is_blocked=False, is_archived=True,
+        )
+        result = await _try_start_task_submission_from_deep_link(
+            message, user, state, session, SimpleNamespace(args="task_submit_7")
+        )
+        self.assertTrue(result)
+        session.get.assert_not_awaited()
+        state.set_state.assert_not_awaited()
+        message.answer.assert_awaited_once()
 
     async def test_valid_task_starts_submission_fsm(self) -> None:
         message = self._message()
@@ -108,7 +131,7 @@ class TrySubmissionHandoffTests(unittest.IsolatedAsyncioTestCase):
         task = SimpleNamespace(id=7, title="Собрать отчёт", status="in_progress", assignee_id=1)
         session = SimpleNamespace(get=AsyncMock(return_value=task))
         command = SimpleNamespace(args="task_submit_7")
-        user = SimpleNamespace(id=1)
+        user = _approved_user()
 
         result = await _try_start_task_submission_from_deep_link(
             message, user, state, session, command
@@ -126,7 +149,7 @@ class TrySubmissionHandoffTests(unittest.IsolatedAsyncioTestCase):
         task = SimpleNamespace(id=7, title="Собрать отчёт", status="in_progress", assignee_id=999)
         session = SimpleNamespace(get=AsyncMock(return_value=task), scalar=AsyncMock(return_value=None))
         command = SimpleNamespace(args="task_submit_7")
-        user = SimpleNamespace(id=1)
+        user = _approved_user()
 
         result = await _try_start_task_submission_from_deep_link(
             message, user, state, session, command
@@ -141,7 +164,7 @@ class TrySubmissionHandoffTests(unittest.IsolatedAsyncioTestCase):
         task = SimpleNamespace(id=7, title="Собрать отчёт", status="completed", assignee_id=1)
         session = SimpleNamespace(get=AsyncMock(return_value=task))
         command = SimpleNamespace(args="task_submit_7")
-        user = SimpleNamespace(id=1)
+        user = _approved_user()
 
         result = await _try_start_task_submission_from_deep_link(
             message, user, state, session, command

@@ -14,6 +14,7 @@ from app.handlers.participant.event_activities_block15 import (
     ActivityProofStates,
 )
 from app.handlers.participant.event_activities_block15 import (
+    _activity_expired,
     _notify_proof as notify_activity_proof,
 )
 from app.handlers.participant.navigation import (
@@ -197,6 +198,9 @@ async def _try_start_task_submission_from_deep_link(
     task_id = parse_task_submit_payload(command.args)
     if task_id is None:
         return False
+    if not _approved(user):
+        await message.answer(texts.APPLICATION_PENDING)
+        return True
     task = await session.get(Task, task_id)
     if (
         task is None
@@ -227,9 +231,15 @@ async def _try_start_activity_submission_from_deep_link(
     activity_id = parse_activity_submit_payload(command.args)
     if activity_id is None:
         return False
+    if not _approved(user):
+        await message.answer(texts.APPLICATION_PENDING)
+        return True
     activity = await session.get(EventActivity, activity_id)
     if activity is None or not activity.is_active:
         return False
+    if _activity_expired(getattr(activity, "deadline", None)):
+        await message.answer("Эта активность уже закрыта.")
+        return True
     registration = await session.scalar(
         select(EventRegistration).where(
             EventRegistration.event_id == activity.event_id,
