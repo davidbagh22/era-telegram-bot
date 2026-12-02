@@ -11,11 +11,16 @@ from sqlalchemy import select
 from app.config import Settings
 from app.database.base import Base
 from app.database.models import AppSetting, AuditLog, User
-from app.services.general_topics_service import bind_general_topic, ensure_topic, send_general_topic, setup_general_topics
 from app.handlers.admin.chat_binding_stability import bind_general_topic_command
-from app.utils.constants import ApplicationStatus, Role
 from app.services.daily_public_content_service import run_daily_public_content
 from app.services.general_chat_content_service import deliver_planned_content
+from app.services.general_topics_service import (
+    bind_general_topic,
+    ensure_topic,
+    send_general_topic,
+    setup_general_topics,
+)
+from app.utils.constants import ApplicationStatus, Role
 
 
 class GeneralTopicsTests(IsolatedAsyncioTestCase):
@@ -336,4 +341,34 @@ class GeneralTopicsTests(IsolatedAsyncioTestCase):
         self.bot.get_chat.assert_not_awaited()
         self.bot.create_forum_topic.assert_not_awaited()
         self.bot.send_message.assert_not_awaited()
+
+
+    async def test_manual_binding_command_rechecks_admin_role_from_database(self):
+        async with self.sessions() as session:
+            admin = User(
+                telegram_id=100,
+                first_name="Former admin",
+                role=Role.ADMIN,
+                application_status=ApplicationStatus.APPROVED,
+            )
+            session.add(admin)
+            await session.commit()
+            stale_admin = await session.scalar(select(User).where(User.telegram_id == 100))
+
+            async with self.sessions() as other:
+                current = await other.scalar(select(User).where(User.telegram_id == 100))
+                current.role = Role.PARTICIPANT
+                await other.commit()
+
+            message = SimpleNamespace(
+                from_user=SimpleNamespace(id=100),
+                chat=SimpleNamespace(type="private"),
+                text="/bind_general_topic literature 26216",
+                answer=AsyncMock(),
+            )
+            await bind_general_topic_command(message, stale_admin, self.settings, session, self.bot)
+            message.answer.assert_awaited_once()
+            self.bot.get_chat.assert_not_awaited()
+            self.bot.create_forum_topic.assert_not_awaited()
+            self.bot.send_message.assert_not_awaited()
 
