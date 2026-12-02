@@ -87,7 +87,10 @@ class AnniversaryTests(unittest.IsolatedAsyncioTestCase):
             await conn.run_sync(Base.metadata.create_all)
         factory = async_sessionmaker(engine, expire_on_commit=False)
         try:
-            with patch.object(service, "event_has_started", return_value=False):
+            with (
+                patch.object(service, "registration_open", return_value=True),
+                patch.object(service, "event_has_started", return_value=False),
+            ):
                 async with factory() as session:
                     await service.register(session, 123456, {
                         "first_name": "Анна", "last_name": "Иванова", "organization": "Без организации",
