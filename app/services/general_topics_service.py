@@ -115,7 +115,7 @@ async def bind_general_topic(
     chat_id: int | str,
     key: str,
     thread_id: int,
-    actor_id: int,
+    actor_id: int | None,
 ) -> dict:
     """Reconcile one already-claimed topic using an explicitly known Telegram ID.
 
