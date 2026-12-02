@@ -77,7 +77,7 @@ def _card(room: dict) -> tuple[str, InlineKeyboardMarkup | None]:
     spy_meta = GAME_CARDS.get("spyfall", {})
     heading = (
         "<b>🕵 Шпион</b>\n"
-        f"{spy_meta.get('players', '3–8')} игроков · ~{spy_meta.get('minutes', '8–15')} мин\n\n"
+        f"{MIN_PLAYERS}–{MAX_PLAYERS} игроков · ~{spy_meta.get('minutes', '8–15')} мин\n\n"
     )
     if room.get("status") == "lobby":
         ready = len(room.get("private_ready", []))
@@ -506,6 +506,9 @@ async def spy_callback(
         if uid != room.get("spy_id"):
             await query.answer("Эта кнопка только для шпиона.", show_alert=True)
             return
+        if room.get("spy_guessed") is not None:
+            await query.answer("Ответ шпиона уже принят.", show_alert=True)
+            return
         buttons = [
             [
                 InlineKeyboardButton(
@@ -529,16 +532,57 @@ async def spy_guess_callback(query: CallbackQuery, session: AsyncSession):
     if not query.from_user:
         await query.answer()
         return
-    _, _, token, raw_index = (query.data or "").split(":", 3)
+
+    parts = (query.data or "").split(":", 3)
+    if len(parts) != 4 or parts[0] != "spy" or parts[1] != "answer" or not parts[2]:
+        await query.answer("Кнопка устарела.", show_alert=True)
+        return
+    _, _, token, raw_index = parts
+    try:
+        index = int(raw_index)
+    except (TypeError, ValueError):
+        await query.answer("Кнопка устарела.", show_alert=True)
+        return
+    if not 0 <= index < len(LOCATIONS):
+        await query.answer("Кнопка устарела.", show_alert=True)
+        return
+
     rows = (
         await session.scalars(
             select(AppSetting).where(AppSetting.key.like("era_spyfall:%"))
         )
     ).all()
-    for row in rows:
-        room = _data(row)
-        if room.get("token") != token or room.get("spy_id") != query.from_user.id:
+    for candidate in rows:
+        candidate_room = _data(candidate)
+        if (
+            candidate_room.get("token") != token
+            or candidate_room.get("spy_id") != query.from_user.id
+        ):
             continue
+
+        # Serialize DM guesses with group actions and refresh the row after
+        # acquiring the lock, so an old callback cannot overwrite a finished
+        # round or win a race against another answer.
+        await _lock(session, candidate.key)
+        row = await session.scalar(
+            select(AppSetting)
+            .where(AppSetting.key == candidate.key)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        room = _data(row)
+        if (
+            row is None
+            or room.get("token") != token
+            or room.get("spy_id") != query.from_user.id
+        ):
+            continue
+        if room.get("status") not in {"playing", "voting"}:
+            await query.answer("Раунд уже закрыт.", show_alert=True)
+            return
+        if room.get("spy_guessed") is not None:
+            await query.answer("Ответ шпиона уже принят.", show_alert=True)
+            return
         if room.get("expires_at") and datetime.fromisoformat(
             room["expires_at"]
         ) <= datetime.now(timezone.utc):
@@ -551,11 +595,8 @@ async def spy_guess_callback(query: CallbackQuery, session: AsyncSession):
             await _update(query.bot, room)
             await query.answer("Время раунда истекло.", show_alert=True)
             return
-        try:
-            guess = LOCATIONS[int(raw_index)]
-        except (ValueError, IndexError):
-            await query.answer("Кнопка устарела.", show_alert=True)
-            return
+
+        guess = LOCATIONS[index]
         correct = guess == room.get("location")
         room["spy_guessed"] = correct
         room.update(
