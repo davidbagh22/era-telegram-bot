@@ -490,7 +490,10 @@ async def spy_callback(
         # must never send a second set of roles.
         await _save(session, key, room)
         await session.commit()
-        await _update(query.bot, room)
+        try:
+            await _update(query.bot, room)
+        except TelegramAPIError:
+            logger.warning("spyfall_pending_card_update_failed", exc_info=True)
         for player in room["participants"]:
             role = (
                 "🕵 Ты шпион. Узнай локацию, не выдав себя!"
