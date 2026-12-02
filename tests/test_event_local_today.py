@@ -12,7 +12,7 @@ from app.api.v1.admin_event_create import EventDraftCreateIn, create_event_draft
 from app.database.base import Base
 from app.database.models import Event, User
 from app.services import activity_service, event_service
-from app.services.activity_service import calendar_items, list_events
+from app.services.activity_service import calendar_items, history_entries, list_events
 from app.services.event_service import event_local_today, published_events
 from app.utils.constants import EventStatus
 
@@ -78,6 +78,28 @@ class EventLocalTodayTests(unittest.IsolatedAsyncioTestCase):
         ):
             items = await calendar_items(None, user)
         self.assertEqual([(item.kind, item.date, item.time) for item in items], [("task", "2026-12-01", "03:00")])
+
+    async def test_history_completed_task_deadline_uses_the_yerevan_day(self):
+        # Same late-night UTC deadline must not show as 2026-11-30 in history.
+        task = SimpleNamespace(
+            id=8, title="Late completed", deadline=datetime(2026, 11, 30, 23, 0), points=5
+        )
+        user = SimpleNamespace(id=1)
+
+        class _EmptyRows:
+            def all(self):
+                return []
+
+        session = AsyncMock()
+        session.execute = AsyncMock(return_value=_EmptyRows())
+        session.scalars = AsyncMock(return_value=_EmptyRows())
+        with patch.object(activity_service, "list_tasks", AsyncMock(return_value=[task])):
+            entries = await history_entries(session, user)
+
+        self.assertEqual(
+            [(entry.kind, entry.title, entry.date) for entry in entries if entry.kind == "task_completed"],
+            [("task_completed", "Late completed", "2026-12-01")],
+        )
 
     async def test_new_admin_draft_defaults_to_the_yerevan_day(self):
         # The Mini App quick and wizard flows take the date from this draft as-is.

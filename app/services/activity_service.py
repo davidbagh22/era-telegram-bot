@@ -345,11 +345,22 @@ async def history_entries(session: AsyncSession, user: User, limit: int = 50) ->
         )
 
     for task in await list_tasks(session, user, "completed"):
+        # Same UTC → Yerevan day rule as calendar_items: a late-night UTC
+        # deadline must not land on the previous local day in history.
+        if task.deadline is None:
+            deadline_date = ""
+        else:
+            deadline_date = (
+                task_service._utc_deadline(task.deadline)
+                .astimezone(EVENT_TIMEZONE)
+                .date()
+                .isoformat()
+            )
         entries.append(
             HistoryEntry(
                 kind="task_completed",
                 title=task.title,
-                date=task.deadline.date().isoformat() if task.deadline else "",
+                date=deadline_date,
                 detail=f"{task.points} баллов",
             )
         )
