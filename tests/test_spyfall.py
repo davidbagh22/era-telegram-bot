@@ -1,4 +1,22 @@
-from app.handlers.era_spyfall import LOCATIONS, MIN_PLAYERS, MAX_PLAYERS, _card
+import json
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import AsyncMock, Mock, patch
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.database.base import Base
+from app.database.models import AppSetting
+from app.handlers.era_spyfall import (
+    LOCATIONS,
+    MIN_PLAYERS,
+    MAX_PLAYERS,
+    _card,
+    spy_guess_callback,
+)
+from app.services.game_room_presenter import GAME_CARDS
 
 
 def test_spyfall_lobby_shows_ready_state_and_private_role_link():
@@ -45,23 +63,6 @@ def test_vote_keyboard_uses_short_callback_data():
     ]
     assert all(len(value.encode()) <= 64 for value in callbacks)
 
-
-# Runtime acceptance regressions: stale/private guess callbacks must be single-use.
-import json
-from datetime import datetime, timedelta, timezone
-from types import SimpleNamespace
-from unittest import IsolatedAsyncioTestCase
-from unittest.mock import AsyncMock, Mock, patch
-
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-
-from app.database.base import Base
-from app.database.models import AppSetting
-from app.handlers.era_spyfall import spy_guess_callback
-from app.services.game_room_presenter import GAME_CARDS
-
-
 class SpyfallGuessCallbackTests(IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.engine = create_async_engine("sqlite+aiosqlite:///:memory:")
@@ -76,7 +77,9 @@ class SpyfallGuessCallbackTests(IsolatedAsyncioTestCase):
             "spy_id": 4,
             "location": LOCATIONS[0],
             "participants": [1, 2, 3, 4],
-            "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat(),
+            "expires_at": (
+                datetime.now(timezone.utc) + timedelta(minutes=5)
+            ).isoformat(),
         }
         async with self.sessions() as session:
             session.add(AppSetting(key=self.key, value=json.dumps(self.room)))
@@ -95,7 +98,9 @@ class SpyfallGuessCallbackTests(IsolatedAsyncioTestCase):
 
     async def load_room(self):
         async with self.sessions() as session:
-            row = await session.scalar(select(AppSetting).where(AppSetting.key == self.key))
+            row = await session.scalar(
+                select(AppSetting).where(AppSetting.key == self.key)
+            )
             return json.loads(row.value)
 
     async def test_first_guess_finishes_round_and_replay_cannot_change_result(self):
@@ -119,9 +124,14 @@ class SpyfallGuessCallbackTests(IsolatedAsyncioTestCase):
         assert update.await_count == 1
 
     async def test_finished_round_rejects_stale_guess_without_overwriting_timeout_result(self):
-        self.room.update(status="finished", result="⏱ Раунд уже завершён по времени.")
+        self.room.update(
+            status="finished",
+            result="⏱ Раунд уже завершён по времени.",
+        )
         async with self.sessions() as session:
-            row = await session.scalar(select(AppSetting).where(AppSetting.key == self.key))
+            row = await session.scalar(
+                select(AppSetting).where(AppSetting.key == self.key)
+            )
             row.value = json.dumps(self.room)
             await session.commit()
 
@@ -133,7 +143,9 @@ class SpyfallGuessCallbackTests(IsolatedAsyncioTestCase):
 
         assert query.answer.await_args.args == ("Раунд уже закрыт.",)
         assert query.answer.await_args.kwargs == {"show_alert": True}
-        assert (await self.load_room())["result"] == "⏱ Раунд уже завершён по времени."
+        assert (await self.load_room())["result"] == (
+            "⏱ Раунд уже завершён по времени."
+        )
         update.assert_not_awaited()
 
     async def test_malformed_and_negative_guess_indices_are_rejected(self):
