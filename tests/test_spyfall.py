@@ -1,4 +1,4 @@
-from app.handlers.era_spyfall import LOCATIONS, MIN_PLAYERS, _card
+from app.handlers.era_spyfall import LOCATIONS, MIN_PLAYERS, MAX_PLAYERS, _card
 
 
 def test_spyfall_lobby_shows_ready_state_and_private_role_link():
