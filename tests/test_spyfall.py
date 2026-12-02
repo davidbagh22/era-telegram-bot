@@ -1,4 +1,24 @@
-from app.handlers.era_spyfall import LOCATIONS, MIN_PLAYERS, _card
+import json
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import AsyncMock, Mock, patch
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from aiogram.types import Chat, Message, User as TelegramUser
+
+from app.database.base import Base
+from app.database.models import AppSetting
+from app.handlers.era_spyfall import (
+    LOCATIONS,
+    MIN_PLAYERS,
+    MAX_PLAYERS,
+    _card,
+    spy_guess_callback,
+    spy_callback,
+)
+from app.services.game_room_presenter import GAME_CARDS
 
 
 def test_spyfall_lobby_shows_ready_state_and_private_role_link():
@@ -44,3 +64,227 @@ def test_vote_keyboard_uses_short_callback_data():
         button.callback_data for row in markup.inline_keyboard for button in row
     ]
     assert all(len(value.encode()) <= 64 for value in callbacks)
+
+class SpyfallGuessCallbackTests(IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        async with self.engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
+        self.key = "era_spyfall:-100123:77"
+        self.token = "abc123"
+        self.room = {
+            "token": self.token,
+            "status": "playing",
+            "spy_id": 4,
+            "location": LOCATIONS[0],
+            "participants": [1, 2, 3, 4],
+            "expires_at": (
+                datetime.now(timezone.utc) + timedelta(minutes=5)
+            ).isoformat(),
+        }
+        async with self.sessions() as session:
+            session.add(AppSetting(key=self.key, value=json.dumps(self.room)))
+            await session.commit()
+
+    async def asyncTearDown(self):
+        await self.engine.dispose()
+
+    def query(self, index):
+        return SimpleNamespace(
+            from_user=SimpleNamespace(id=4),
+            data=f"spy:answer:{self.token}:{index}",
+            answer=AsyncMock(),
+            bot=Mock(),
+        )
+
+    async def load_room(self):
+        async with self.sessions() as session:
+            row = await session.scalar(
+                select(AppSetting).where(AppSetting.key == self.key)
+            )
+            return json.loads(row.value)
+
+    async def test_first_guess_finishes_round_and_replay_cannot_change_result(self):
+        update = AsyncMock()
+        first = self.query(0)
+        with patch("app.handlers.era_spyfall._update", new=update):
+            async with self.sessions() as session:
+                await spy_guess_callback(first, session)
+            finished = await self.load_room()
+            assert finished["status"] == "finished"
+            assert finished["spy_guessed"] is True
+            original_result = finished["result"]
+
+            replay = self.query(1)
+            async with self.sessions() as session:
+                await spy_guess_callback(replay, session)
+
+        assert replay.answer.await_args.args == ("Раунд уже закрыт.",)
+        assert replay.answer.await_args.kwargs == {"show_alert": True}
+        assert (await self.load_room())["result"] == original_result
+        assert update.await_count == 1
+
+    async def test_finished_round_rejects_stale_guess_without_overwriting_timeout_result(self):
+        self.room.update(
+            status="finished",
+            result="⏱ Раунд уже завершён по времени.",
+        )
+        async with self.sessions() as session:
+            row = await session.scalar(
+                select(AppSetting).where(AppSetting.key == self.key)
+            )
+            row.value = json.dumps(self.room)
+            await session.commit()
+
+        query = self.query(0)
+        update = AsyncMock()
+        with patch("app.handlers.era_spyfall._update", new=update):
+            async with self.sessions() as session:
+                await spy_guess_callback(query, session)
+
+        assert query.answer.await_args.args == ("Раунд уже закрыт.",)
+        assert query.answer.await_args.kwargs == {"show_alert": True}
+        assert (await self.load_room())["result"] == (
+            "⏱ Раунд уже завершён по времени."
+        )
+        update.assert_not_awaited()
+
+    async def test_malformed_and_negative_guess_indices_are_rejected(self):
+        malformed = self.query(0)
+        malformed.data = "spy:answer:abc123"
+        negative = self.query(-1)
+        for query in (malformed, negative):
+            async with self.sessions() as session:
+                await spy_guess_callback(query, session)
+            assert query.answer.await_args.args == ("Кнопка устарела.",)
+            assert query.answer.await_args.kwargs == {"show_alert": True}
+        assert (await self.load_room())["status"] == "playing"
+
+    async def test_spyfall_player_count_matches_runtime_limits(self):
+        assert GAME_CARDS["spyfall"]["players"] == f"{MIN_PLAYERS}–{MAX_PLAYERS}"
+        room = {
+            "status": "lobby",
+            "token": "abc123",
+            "bot_username": "ERA_1bot",
+            "participants": [1, 2, 3, 4],
+            "players": {str(i): f"Игрок {i}" for i in range(1, 5)},
+            "private_ready": ["1", "2", "3", "4"],
+            "creator_id": 1,
+            "active_user": 1,
+        }
+        text, _ = _card(room)
+        assert f"{MIN_PLAYERS}–{MAX_PLAYERS} игроков" in text
+
+class SpyfallGroupFlowTests(IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        async with self.engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
+        self.key = "era_spyfall:-100123:77"
+        self.token = "flow123"
+        self.bot = Mock()
+        self.bot.send_message = AsyncMock()
+        self.bot.edit_message_text = AsyncMock()
+        self.room = {
+            "token": self.token,
+            "status": "lobby",
+            "chat_id": -100123,
+            "thread_id": 77,
+            "message_id": 99,
+            "creator_id": 4,
+            "active_user": 4,
+            "bot_username": "ERA_1bot",
+            "participants": [1, 2, 3, 4],
+            "players": {str(i): f"Игрок {i}" for i in range(1, 5)},
+            "private_ready": ["1", "2", "3", "4"],
+            "votes": {},
+            "expires_at": (
+                datetime.now(timezone.utc) + timedelta(minutes=5)
+            ).isoformat(),
+        }
+        async with self.sessions() as session:
+            session.add(AppSetting(key=self.key, value=json.dumps(self.room)))
+            await session.commit()
+
+    async def asyncTearDown(self):
+        await self.engine.dispose()
+
+    def group_query(self, uid, action):
+        message = Message(
+            message_id=99,
+            date=datetime.now(timezone.utc),
+            chat=Chat(id=-100123, type="supergroup"),
+            message_thread_id=77,
+        ).as_(self.bot)
+        return SimpleNamespace(
+            message=message,
+            from_user=TelegramUser(id=uid, first_name=f"Игрок {uid}", is_bot=False),
+            data=action,
+            answer=AsyncMock(),
+            bot=self.bot,
+        )
+
+    async def load_room(self):
+        async with self.sessions() as session:
+            row = await session.scalar(
+                select(AppSetting).where(AppSetting.key == self.key)
+            )
+            return json.loads(row.value)
+
+    async def test_group_lobby_to_private_role_guess_result(self):
+        update = AsyncMock()
+        start = self.group_query(4, f"spy:start:{self.token}")
+        dm_guess = SimpleNamespace(
+            from_user=TelegramUser(id=4, first_name="Игрок 4", is_bot=False),
+            data=f"spy:answer:{self.token}:0",
+            answer=AsyncMock(),
+            bot=self.bot,
+        )
+        with (
+            patch(
+                "app.handlers.era_spyfall.secrets.choice",
+                side_effect=[4, LOCATIONS[0]],
+            ),
+            patch("app.handlers.era_spyfall._update", new=update),
+        ):
+            async with self.sessions() as session:
+                await spy_callback(start, SimpleNamespace(), session)
+            started = await self.load_room()
+            assert started["status"] == "playing"
+            assert started["spy_id"] == 4
+            assert started["location"] == LOCATIONS[0]
+            assert self.bot.send_message.await_count == 4
+
+            async with self.sessions() as session:
+                await spy_guess_callback(dm_guess, session)
+
+        finished = await self.load_room()
+        assert finished["status"] == "finished"
+        assert finished["spy_guessed"] is True
+        assert "Шпион угадал локацию" in finished["result"]
+        assert update.await_count == 2
+
+    async def test_group_votes_finish_round_with_team_result(self):
+        self.room.update(status="voting", spy_id=4, location=LOCATIONS[0])
+        async with self.sessions() as session:
+            row = await session.scalar(
+                select(AppSetting).where(AppSetting.key == self.key)
+            )
+            row.value = json.dumps(self.room)
+            await session.commit()
+
+        update = AsyncMock()
+        with patch("app.handlers.era_spyfall._update", new=update):
+            for uid in (1, 2, 3, 4):
+                query = self.group_query(uid, f"spy:pick:{self.token}:3")
+                async with self.sessions() as session:
+                    await spy_callback(query, SimpleNamespace(), session)
+                assert query.answer.await_args.args == ("Голос принят.",)
+
+        finished = await self.load_room()
+        assert finished["status"] == "finished"
+        assert "Шпиона нашли!" in finished["result"]
+        assert update.await_count == 4
+
