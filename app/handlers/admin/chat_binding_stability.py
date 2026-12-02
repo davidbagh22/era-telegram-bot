@@ -11,10 +11,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
+from app.database.models import AppSetting, ChatGreeting, User
 from app.handlers.chat_binding import _binding_conflict, _leaders_permission_error
 from app.services.authorization_service import is_full_admin
 from app.services.general_topics_service import bind_general_topic as persist_general_topic_binding
-from app.database.models import AppSetting, ChatGreeting, User
 from app.states.admin import AdminSettingsStates
 from app.utils import texts
 from app.utils.constants import Role
@@ -68,8 +68,17 @@ async def bind_general_topic_command(
     if (
         not message.from_user
         or getattr(message.chat, "type", None) != "private"
-        or not is_full_admin(user, settings, message.from_user.id)
+        or user is None
     ):
+        await message.answer(texts.NO_ACCESS)
+        return
+    actor = await session.scalar(
+        select(User)
+        .where(User.id == user.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if not is_full_admin(actor, settings, message.from_user.id):
         await message.answer(texts.NO_ACCESS)
         return
 
@@ -102,8 +111,14 @@ async def bind_general_topic_command(
             return
         me = await bot.get_me()
         member = await bot.get_chat_member(chat_id, me.id)
-        if getattr(member, "status", None) in {"left", "kicked"}:
-            await message.answer("Бот не состоит в настроенном общем чате. Привязка не изменена.")
+        status = getattr(member, "status", None)
+        member_can_send = status in {"creator", "administrator", "member"} or (
+            status == "restricted"
+            and getattr(member, "is_member", False)
+            and getattr(member, "can_send_messages", False)
+        )
+        if not member_can_send:
+            await message.answer("У бота нет активного доступа к общему чату. Привязка не изменена.")
             return
     except TelegramAPIError:
         await message.answer("Не удалось проверить общий чат и присутствие бота. Привязка не изменена.")
@@ -115,7 +130,7 @@ async def bind_general_topic_command(
             chat_id=chat_id,
             key=key,
             thread_id=thread_id,
-            actor_id=user.id,
+            actor_id=actor.id,
         )
         await session.commit()
     except ValueError as exc:
