@@ -10,7 +10,7 @@ from aiogram.types import BufferedInputFile, CallbackQuery, InlineKeyboardButton
 
 from app.config import Settings
 from app.database.models import User
-from app.keyboards.bot_shell import has_leaders_entry, main_reply_keyboard
+from app.keyboards.bot_shell import anniversary_inline_keyboard, has_leaders_entry, main_reply_keyboard
 from app.services import anniversary_registration_service as rsvp
 from app.services.authorization_service import is_full_admin
 from app.services.media_leadership_service import is_media_chair
@@ -40,7 +40,7 @@ def summary(data: dict) -> str:
 
 
 def _approved_home_keyboard(user: User | None, settings: Settings | None, *, anniversary: bool = True):
-    """Refresh the persistent menu so RSVP flips the button to the ticket label."""
+    """Restore the approved participant's two-button persistent menu."""
     if user is None or settings is None:
         return None
     if getattr(user, "application_status", None) != ApplicationStatus.APPROVED:
@@ -133,23 +133,54 @@ async def _show_result(message, state, data=None, *, user=None, settings=None, s
     else:
         headline = "Вы уже зарегистрированы!"
     details = f"\n\n{summary(data)}\n\nДо встречи!" if data else ""
-    featured = bool(session is not None and await rsvp.menu_available(session))
+    featured = bool(session is not None and await rsvp.featured_event(session))
     markup = _approved_home_keyboard(user, settings, anniversary=featured)
     await message.answer(f"{headline}\n\n{rsvp.DETAILS}{details}", parse_mode=None, reply_markup=markup)
+    can_cancel = bool(
+        data and data.get("telegram_id") == telegram_id
+        and data.get("status", "active") != "cancelled"
+    )
+    ticket_rows = [list(row) for row in anniversary_inline_keyboard(True).inline_keyboard]
+    if can_cancel:
+        ticket_rows.insert(0, [InlineKeyboardButton(
+            text="❌ Отменить участие", callback_data="anniversary:cancel",
+        )])
+    await message.answer(
+        "Управление записью:",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=ticket_rows),
+        parse_mode=None,
+    )
 
 
 @router.message(StateFilter("*"), F.chat.type == "private", F.text.in_({rsvp.MENU_BUTTON, rsvp.MENU_TICKET_BUTTON}))
 async def menu_registration(message: Message, state: FSMContext, session, user, settings: Settings | None = None):
-    await _menu_registration(message, message.from_user.id, state, session, user, settings)
+    await _menu_registration(
+        message, message.from_user.id, state, session, user, settings,
+        allow_auto_register=message.text != rsvp.MENU_TICKET_BUTTON,
+    )
 
 
 @router.callback_query(StateFilter("*"), F.message.chat.type == "private", F.data == "anniversary:menu")
 async def menu_registration_inline(call: CallbackQuery, state: FSMContext, session, user, settings: Settings | None = None):
     await call.answer()
-    await _menu_registration(call.message, call.from_user.id, state, session, user, settings)
+    is_ticket = bool(
+        call.message.reply_markup
+        and any(
+            button.text == rsvp.MENU_TICKET_BUTTON
+            for row in call.message.reply_markup.inline_keyboard
+            for button in row
+        )
+    )
+    await _menu_registration(
+        call.message, call.from_user.id, state, session, user, settings,
+        allow_auto_register=not is_ticket,
+    )
 
 
-async def _menu_registration(message: Message, telegram_id: int, state: FSMContext, session, user, settings: Settings | None):
+async def _menu_registration(
+    message: Message, telegram_id: int, state: FSMContext, session, user, settings: Settings | None,
+    *, allow_auto_register: bool = True,
+):
     if blocked(user):
         await message.answer("Регистрация недоступна.")
         return
@@ -161,10 +192,15 @@ async def _menu_registration(message: Message, telegram_id: int, state: FSMConte
     try:
         if await rsvp.check_event_registration(session, event, telegram_id, user):
             await _show_result(message, state, user=user, settings=settings, session=session, fresh=False)
-        elif len(defaults) == 3:
+        elif len(defaults) == 3 and allow_auto_register:
             await _show_result(
                 message, state, await rsvp.register(session, telegram_id, defaults),
                 user=user, settings=settings, session=session, fresh=True,
+            )
+        elif len(defaults) == 3:
+            await message.answer(
+                "Ваша предыдущая запись отменена. Если хотите прийти, зарегистрируйтесь повторно.",
+                reply_markup=anniversary_inline_keyboard(False), parse_mode=None,
             )
         else:
             await _start_form(message, state, defaults)
@@ -273,6 +309,58 @@ async def expired_confirmation(call: CallbackQuery, session, user):
 def csv_cell(value) -> str:
     text = str(value)
     return "'" + text if text.lstrip().startswith(("=", "+", "-", "@")) else text
+
+
+def cancel_confirmation_keyboard():
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="Да, отменить участие", callback_data="anniversary:cancel_confirm")],
+        [InlineKeyboardButton(text="Нет, оставить запись", callback_data="anniversary:cancel_keep")],
+    ])
+
+
+@router.callback_query(StateFilter("*"), F.message.chat.type == "private", F.data == "anniversary:cancel")
+async def cancel_prompt(call: CallbackQuery, session, user):
+    if blocked(user):
+        await call.answer("Отмена недоступна.", show_alert=True)
+        return
+    if await rsvp.get_registration(session, call.from_user.id) is None:
+        await call.answer("Активная гостевая запись не найдена.", show_alert=True)
+        return
+    if rsvp.event_has_started():
+        await call.answer("Отменить участие уже нельзя: мероприятие началось.", show_alert=True)
+        return
+    await call.answer()
+    await call.message.answer(
+        "Подтвердите отмену регистрации. После подтверждения место освободится для другого гостя.",
+        reply_markup=cancel_confirmation_keyboard(), parse_mode=None,
+    )
+
+
+@router.callback_query(StateFilter("*"), F.message.chat.type == "private", F.data == "anniversary:cancel_confirm")
+async def cancel_confirm(call: CallbackQuery, session, user):
+    if blocked(user):
+        await call.answer("Отмена недоступна.", show_alert=True)
+        return
+    try:
+        cancelled = await rsvp.cancel_registration(session, call.from_user.id)
+    except ValueError as exc:
+        await call.answer(_registration_error(exc), show_alert=True)
+        return
+    if cancelled is None:
+        await call.answer("Активная запись не найдена или уже отменена.", show_alert=True)
+        return
+    await call.answer("Запись отменена. Место освобождено.")
+    markup = anniversary_inline_keyboard(False) if rsvp.registration_open() else None
+    await call.message.edit_text(
+        "Вы отменили регистрацию. Место освобождено.",
+        reply_markup=markup,
+    )
+
+
+@router.callback_query(StateFilter("*"), F.message.chat.type == "private", F.data == "anniversary:cancel_keep")
+async def cancel_keep(call: CallbackQuery):
+    await call.answer("Запись сохранена.")
+    await call.message.edit_text("Регистрация остаётся активной.")
 
 
 @router.message(Command("anniversary_guests"), F.chat.type == "private")
