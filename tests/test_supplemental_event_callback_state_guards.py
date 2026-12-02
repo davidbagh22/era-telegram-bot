@@ -16,6 +16,7 @@ from app.handlers.participant.events import (
     selfie_photo,
     selfie_start,
 )
+from app.services.event_service import event_local_today
 from app.states.event import FeedbackStates, SelfieStates
 from app.utils.constants import ApplicationStatus, RegistrationStatus
 
@@ -106,7 +107,7 @@ class SupplementalEventCallbackGuards(IsolatedAsyncioTestCase):
     async def test_selfie_start_valid_id_preserves_fsm_transition(self):
         call = _call("selfie:start:42")
         session = SimpleNamespace(
-            get=AsyncMock(return_value=SimpleNamespace(event_date=date.today())),
+            get=AsyncMock(return_value=SimpleNamespace(event_date=event_local_today())),
             scalar=AsyncMock(return_value=SimpleNamespace()),
         )
         state = _state()
@@ -181,7 +182,7 @@ class SupplementalEventCallbackGuards(IsolatedAsyncioTestCase):
         )
         state = _state({"selfie_event_id": 42})
         session = SimpleNamespace(
-            get=AsyncMock(return_value=SimpleNamespace(event_date=date.today())),
+            get=AsyncMock(return_value=SimpleNamespace(event_date=event_local_today())),
             scalar=AsyncMock(side_effect=[SimpleNamespace(), None]),
             add=MagicMock(),
             flush=AsyncMock(),
@@ -201,7 +202,7 @@ class SupplementalEventCallbackGuards(IsolatedAsyncioTestCase):
         # Eligibility can change after selfie_start has already set the FSM.
         cases = (
             ("event_deleted", None, SimpleNamespace()),
-            ("registration_missing", SimpleNamespace(event_date=date.today()), None),
+            ("registration_missing", SimpleNamespace(event_date=event_local_today()), None),
             ("event_rescheduled", SimpleNamespace(event_date=date(2000, 1, 1)),
              SimpleNamespace()),
         )
