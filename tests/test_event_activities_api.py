@@ -42,7 +42,13 @@ def _event(**overrides) -> SimpleNamespace:
 
 def _activity(**overrides) -> SimpleNamespace:
     defaults = dict(
-        id=1, event_id=10, title="Активность", description="d", submission_type="text", points=20, is_active=True,
+        id=1,
+        event_id=10,
+        title="Активность",
+        description="d",
+        submission_type="text",
+        points=20,
+        is_active=True,
         deadline=None,
     )
     defaults.update(overrides)
@@ -146,7 +152,10 @@ class ParticipantEventActivitiesApiTests(unittest.TestCase):
             with self.subTest(deadline=deadline):
                 event = _event()
                 activity = _activity(deadline=deadline)
-                session = SimpleNamespace(get=AsyncMock(return_value=event), scalar=AsyncMock(return_value=None))
+                session = SimpleNamespace(
+                    get=AsyncMock(return_value=event),
+                    scalar=AsyncMock(return_value=None),
+                )
                 app = _build_app(_participant(), session)
                 app.dependency_overrides[get_settings] = lambda: Settings(
                     bot_token="1234567890:test-token", bot_username="era_test_bot"

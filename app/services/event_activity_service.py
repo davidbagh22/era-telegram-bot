@@ -42,6 +42,8 @@ def activity_deadline_expired(deadline: datetime | None) -> bool:
     if deadline.tzinfo is None or deadline.utcoffset() is None:
         deadline = deadline.replace(tzinfo=timezone.utc)
     return deadline <= datetime.now(timezone.utc)
+
+
 ACTIVE_REGISTRATION_STATUSES = {
     RegistrationStatus.REGISTERED,
     RegistrationStatus.WILL_COME,
