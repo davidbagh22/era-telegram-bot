@@ -144,7 +144,7 @@ class TryActivitySubmissionHandoffTests(unittest.IsolatedAsyncioTestCase):
         )
         registration = SimpleNamespace()
         event = SimpleNamespace(title="Событие")
-        submission = _approved_user()
+        submission = SimpleNamespace(id=1)
         session = SimpleNamespace(
             get=AsyncMock(side_effect=[activity, event]),
             scalar=AsyncMock(return_value=registration),
