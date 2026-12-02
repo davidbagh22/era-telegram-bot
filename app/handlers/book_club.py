@@ -99,8 +99,19 @@ async def show_home(
             status_line = f'Сегодня: {status["label"]}. Открыт архив до выпуска №{latest}.\n\n'
         elif status['published']:
             status_line = f'Сегодня вышел выпуск №{today_number}. Статус рассылки: {status["label"]}.\n\n'
-        elif status['approved']:
+        elif status.get('would_public_send'):
             status_line = f'Сегодняшний выпуск №{today_number} запланирован на 19:00. Пока читайте архив.\n\n'
+        elif status.get('label') == 'Нужна проверка':
+            status_line = (
+                f'Сегодняшний выпуск №{today_number}: нужна проверка. '
+                f'{status.get("reason") or "Публикация временно приостановлена."} '
+                f'Доступен архив · №{latest}.\n\n'
+            )
+        elif status.get('approved'):
+            status_line = (
+                f'Сегодняшний выпуск №{today_number} одобрен, но пока не запланирован. '
+                f'{status.get("reason") or ""} Доступен архив · №{latest}.\n\n'
+            )
         else:
             status_line = (
                 f'Сегодняшнего пуша ещё нет (№{today_number} ждёт согласования редакции). '
