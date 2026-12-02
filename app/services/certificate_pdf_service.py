@@ -5,8 +5,18 @@ from pathlib import Path
 
 from app.services.career_pdf_service import LOGO_PATH, _register_font
 
-SEAL_PATH = Path(__file__).resolve().parents[1] / "assets" / "era_seal_signature.png"
-BRAND_LOGO_PATH = Path(__file__).resolve().parents[1] / "assets" / "era_logo_brand.jpg"
+ASSETS = Path(__file__).resolve().parents[1] / "assets"
+SEAL_PATH = ASSETS / "era_seal_signature.png"
+# Prefer the transparent PNG brand mark; fall back to the legacy JPEG (opaque).
+BRAND_LOGO_PATH = ASSETS / "era_logo_brand.png"
+_LEGACY_BRAND_JPEG = ASSETS / "era_logo_brand.jpg"
+
+
+def _logo_path() -> Path | None:
+    for candidate in (BRAND_LOGO_PATH, _LEGACY_BRAND_JPEG, LOGO_PATH):
+        if candidate.exists():
+            return candidate
+    return None
 
 
 def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=False):
@@ -47,11 +57,14 @@ def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=Fals
         return Paragraph(escape(str(text)), style(size, color, gap))
 
     event_date = date.fromisoformat(snapshot["event_date"]).strftime("%d.%m.%Y")
-    logo_file = BRAND_LOGO_PATH if BRAND_LOGO_PATH.exists() else LOGO_PATH
+    logo_file = _logo_path()
     story = []
-    if logo_file.exists():
-        story.append(Image(str(logo_file), width=42 * mm, height=14 * mm, kind="proportional"))
-        story.append(Spacer(1, 4 * mm))
+    if logo_file is not None:
+        # Landscape transparent mark (~1600×918). Fit inside a wide box so
+        # ReportLab does not squash it into a small square the way the old
+        # 1024×1024 JPEG did.
+        story.append(Image(str(logo_file), width=52 * mm, height=30 * mm, kind="proportional"))
+        story.append(Spacer(1, 3 * mm))
     story.extend(
         [
             paragraph("ОБЪЕДИНЕНИЕ ЛИДЕРОВ И КУЛЬТУРНЫХ ИНИЦИАТИВ", 8, "#9222A6", gap=3),
@@ -71,7 +84,9 @@ def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=Fals
         and str(snapshot.get("signatory") or "").strip() == "Багдасарян Д.С."
     )
     if use_seal:
-        story.append(Image(str(SEAL_PATH), width=48 * mm, height=40 * mm, kind="proportional"))
+        # Square high-res RGBA seal (~1800px). Drawn near 1:1 mm box so the
+        # embedded bitmap stays close to native resolution in the PDF.
+        story.append(Image(str(SEAL_PATH), width=50 * mm, height=50 * mm, kind="proportional"))
         story.append(Spacer(1, 2 * mm))
         story.append(paragraph(f"Подписант: {snapshot['signatory']}", 9, "#625C67", gap=4))
     else:
