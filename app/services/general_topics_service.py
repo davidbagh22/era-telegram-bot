@@ -131,6 +131,14 @@ async def bind_general_topic(
 
     setting_key = f"general_forum:{chat_id}:{key}"
     if session.bind.dialect.name == "postgresql":
+        chat_lock_id = int.from_bytes(
+            hashlib.sha256(f"general_forum:bindings:{chat_id}".encode()).digest()[:8],
+            "big",
+            signed=True,
+        )
+        await session.execute(
+            sql_text("SELECT pg_advisory_xact_lock(:key)"), {"key": chat_lock_id}
+        )
         lock_id = int.from_bytes(
             hashlib.sha256(setting_key.encode()).digest()[:8], "big", signed=True
         )
