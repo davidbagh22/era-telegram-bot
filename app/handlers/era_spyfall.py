@@ -304,14 +304,37 @@ async def activate_private(
             select(AppSetting).where(AppSetting.key.like("era_spyfall:%"))
         )
     ).all()
-    for row in rows:
+    for candidate in rows:
+        if _data(candidate).get("token") != token:
+            continue
+
+        # Start and deep-link readiness mutate the same lobby. Re-read only
+        # after the shared lock so a late /start callback cannot restore a
+        # stale lobby snapshot over a round that has already begun.
+        await _lock(session, candidate.key)
+        row = await session.scalar(
+            select(AppSetting)
+            .where(AppSetting.key == candidate.key)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
         room = _data(row)
-        if room.get("token") != token or room.get("status") != "lobby":
+        if row is None or room.get("token") != token:
             continue
         if message.from_user.id not in room.get("participants", []):
             await message.answer(
                 "Сначала войди в лобби «Шпион» по кнопке в общем чате."
             )
+            return True
+        if room.get("status") != "lobby":
+            if room.get("status") in {"playing", "voting"}:
+                await message.answer(
+                    "Раунд уже начался. Роль отправлена в личные сообщения — вернись в общий чат."
+                )
+            else:
+                await message.answer(
+                    "Это лобби уже закрыто. Открой новое через /spy в общем чате."
+                )
             return True
         ready = room.setdefault("private_ready", [])
         if str(message.from_user.id) not in ready:

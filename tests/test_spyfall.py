@@ -4,12 +4,13 @@ from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, Mock, patch
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from aiogram.types import Chat, Message, User as TelegramUser
 
 from app.database.base import Base
 from app.database.models import AppSetting
+from app.utils.constants import ApplicationStatus
 from app.handlers.era_spyfall import (
     LOCATIONS,
     MIN_PLAYERS,
@@ -17,6 +18,7 @@ from app.handlers.era_spyfall import (
     _card,
     spy_guess_callback,
     spy_callback,
+    activate_private,
 )
 from app.services.game_room_presenter import GAME_CARDS
 
@@ -265,6 +267,59 @@ class SpyfallGroupFlowTests(IsolatedAsyncioTestCase):
         assert finished["spy_guessed"] is True
         assert "Шпион угадал локацию" in finished["result"]
         assert update.await_count == 2
+
+    async def test_private_readiness_does_not_restore_lobby_after_start_wins_race(self):
+        self.room["private_ready"] = ["2", "3", "4"]
+        async with self.sessions() as session:
+            row = await session.scalar(
+                select(AppSetting).where(AppSetting.key == self.key)
+            )
+            row.value = json.dumps(self.room)
+            await session.commit()
+
+        message = SimpleNamespace(
+            from_user=TelegramUser(id=1, first_name="Игрок 1", is_bot=False),
+            answer=AsyncMock(),
+            bot=self.bot,
+        )
+        user = SimpleNamespace(
+            telegram_id=1,
+            application_status=ApplicationStatus.APPROVED,
+            is_blocked=False,
+            is_archived=False,
+        )
+
+        async def start_won_lock(session, key):
+            started = {
+                **self.room,
+                "status": "playing",
+                "spy_id": 4,
+                "location": LOCATIONS[0],
+            }
+            await session.execute(
+                update(AppSetting)
+                .where(AppSetting.key == key)
+                .values(value=json.dumps(started))
+                .execution_options(synchronize_session=False)
+            )
+            await session.commit()
+
+        card_update = AsyncMock()
+        with (
+            patch("app.handlers.era_spyfall._lock", new=start_won_lock),
+            patch("app.handlers.era_spyfall._update", new=card_update),
+        ):
+            async with self.sessions() as session:
+                handled = await activate_private(
+                    message, f"spy_{self.token}", session, user
+                )
+
+        saved = await self.load_room()
+        assert handled is True
+        assert saved["status"] == "playing"
+        assert saved["private_ready"] == ["2", "3", "4"]
+        assert "Раунд уже начался" in message.answer.await_args.args[0]
+        card_update.assert_not_awaited()
 
     async def test_group_votes_finish_round_with_team_result(self):
         self.room.update(status="voting", spy_id=4, location=LOCATIONS[0])
