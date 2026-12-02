@@ -1,3 +1,40 @@
+# CURRENT AUTONOMOUS STATE — 2026-12-02
+
+Run ID: 2026-12-02-literature-navigation-audit
+Updated: 2026-12-02
+Main SHA: ad435da80b966b2d5037b575c263f011572094c7
+Render LIVE SHA: 2ce6e86c9d9cf2ca7fc309b01569d62afb7fe070 (deploy dep-dc65qkoae00c73ff46bg, status LIVE; Render auto-deploy trigger checksPass)
+/ready: не перепроверен в этом запуске; LIVE SHA не совпадает с main.
+Готовность: 3/41 VERIFIED = 7,3% по последней синхронизации реестра ниже; в этом запуске новых VERIFIED нет.
+Выпущено: latest confirmed Render deploy #757; main includes #748 and later changes but is not LIVE.
+В разработке: #734 literature content prep; #761 main E2E repair; #762 docs/navigation audit.
+Заблокировано: main Bot checks E2E failure; production DB read-only via Render MCP blocked by PostgreSQL IP allowlist; real Telegram/iOS/Android acceptance blocked by unauthenticated Telegram Desktop QR.
+Текущая задача: установить причину остановки ежедневной литературы и не допустить небезопасного backfill/повторной отправки.
+Ветка / PR: docs/refresh-bot-miniapp-audit-20261202 / #762, HEAD 3035ffe303687c515f2f06475e710c683dd98a1f.
+Последнее действие: проверены текущие scheduler/service/editor источники, Render deploy history, main CI и открытые PR; сохранён аудит-комментарий в #649; обновлены README и карта кнопок в #762.
+Результат тестов: #762 Bot checks/Tests ещё pending на HEAD 3035ffe; Codex review подтверждён только на предыдущем HEAD 815060d, повторный запрос на 3035ffe ожидает ответа. #761 — 6/6 PR checks SUCCESS на HEAD 9e2bf1b, но Codex review finding о UTC task.deadline.date() был на более раннем HEAD 761b025 и требует повторной проверки/закрытия. #734 — 6/6 checks SUCCESS и чистый Codex review на HEAD b72368b, но ветка diverged: 3 ahead / 17 behind main; не редактировать и не restack без Cursor-исполнителя.
+Следующее конкретное действие: получить финальные CI и Codex review #762 на точном HEAD 3035ffe; затем удерживать merge до устранения main E2E blocker через #761, не обходя проверки.
+Активные блокеры:
+- Main Bot checks run 46522117592 FAILED (E2E); Render auto-deploy остаётся на checksPass, поэтому main SHA не выпущен. Production read-only smoke 46645573895 и backup 46702115752 успешны.
+- PR #761 head 9e2bf1b1a90e5324815b2c2d606e6d995cb2be58: 6/6 checks SUCCESS; finding о нормализации UTC task deadlines нужно проверить на актуальном HEAD до merge.
+- PR #734 head b72368bbaf5135d12e17e2edfc3559eaee61f9c8: 3 ahead / 17 behind main; активная Cursor-работа по литературе, не создавать конкурирующую реализацию.
+- PostgreSQL era-postgres read-only query отклонён из-за IP allowlist. Не менять allowlist и не использовать внешнее подключение; фактические AppSetting approvals, editorial config, topic binding, subscription count и NotificationDelivery receipts пока не подтверждены.
+- Telegram Desktop показывает QR вход; реальные ролевые/mobile сценарии не VERIFIED.
+Литература:
+- book-club-daily зарегистрирован в app/services/system_scheduler.py на 19:00 Asia/Yerevan; book-club-editorial-recovery — каждые 5 минут.
+- daily_job требует approval точных даты, чата и digest выпуска; missed days не догоняются. Если editorial queue enabled (включая paused/empty), она перехватывает daily slot.
+- #649 merged 2026-11-02 21:05 UTC. Следующий календарный слот был 2026-11-03 19:00 Asia/Yerevan (№25 при старте 2026-10-10); это первая возможная точка пропуска по коду, но факт пропуска/последний receipt не подтверждён из-за недоступности production DB и отсутствия бизнес-событий в выбранных Render log windows.
+- Main уже содержит /literature_admin, preview, точный approve/revoke и status. PR #734 добавляет отдельный preview следующего 48-law analysis и publish flag OFF; не включать и не публиковать без отдельного разрешения.
+- В этом запуске не менялись production settings, роли, подписки, баллы, очереди, сообщения или пользовательские данные.
+Навигация / кнопки:
+- Проверено: Mini App реально монтируется на /app/ в app/webapp.py; Vite base /app/; App.tsx поддерживает актуальные hash routes и query/startapp deep links.
+- Persistent reply keyboard — ровно «🔥 Открыть ЭРА» и «❓ Помощь»; роль-зависимые пункты находятся в inline Help/Admin hubs.
+- LEGACY_REPLY_BUTTON_TEXTS — инвентарь 32 старых подписей, не гарантия одного общего handler. persistent_navigation_router ловит только MENU_BUTTONS и Help aliases; полная матрица 32 подписей остаётся IN PROGRESS.
+- #762 обновляет README и docs/BOT_BUTTON_SURFACE_MAP.md; реальная Telegram/role/device приёмка остаётся BLOCKED.
+Незавершённые безопасные задачи: завершить #762 CI/review; затем статически сопоставить 32 legacy labels с handlers и продолжить аудит игровых callback/DM/group flow; отдельно проверить #734 после restack Cursor.
+Требуется решение владельца: предоставить авторизованную Telegram Desktop сессию и тестовые аккаунты нужных ролей для реальной приёмки; не требуется и не запрашивается изменение DB allowlist.
+
+---
 # ТЗ ЭРА — довести бота и Mini App до «ПОЛНОСТЬЮ ГОТОВ»
 Утверждено владельцем 15.11.2026. Работать по этому ТЗ и существующему реестру, без нового параллельного проекта.
 
