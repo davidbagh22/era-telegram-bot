@@ -354,6 +354,7 @@ class GeneralTopicsTests(IsolatedAsyncioTestCase):
             session.add(admin)
             await session.commit()
             stale_admin = await session.scalar(select(User).where(User.telegram_id == 100))
+            await session.commit()
 
             async with self.sessions() as other:
                 current = await other.scalar(select(User).where(User.telegram_id == 100))
