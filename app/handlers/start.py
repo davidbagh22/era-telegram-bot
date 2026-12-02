@@ -54,7 +54,7 @@ async def show_home(
             anniversary_registered=anniversary_registered,
         ),
     )
-    if featured:
+    if anniversary_visible:
         await message.answer(
             anniversary.MENU_REGISTERED_SHORTCUT if anniversary_registered else anniversary.MENU_SHORTCUT,
             reply_markup=anniversary_inline_keyboard(anniversary_registered),
