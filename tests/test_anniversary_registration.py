@@ -49,6 +49,109 @@ class AnniversaryTests(unittest.IsolatedAsyncioTestCase):
         finally:
             await engine.dispose()
 
+    async def test_cancelled_guest_rsvp_stays_in_history_but_releases_capacity(self):
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        data = dict(first_name="Анна", last_name="Иванова", organization="Без организации")
+        event = SimpleNamespace(id=7)
+        try:
+            with (
+                patch.object(service, "registration_open", return_value=True),
+                patch.object(service, "event_has_started", return_value=False),
+            ):
+                async with factory() as session:
+                    await service.register(session, 123456, data)
+                    self.assertEqual(await service.attendee_count(session, event), 1)
+                    cancelled = await service.cancel_registration(session, 123456)
+                    self.assertEqual(cancelled["status"], "cancelled")
+                    self.assertIsNotNone(cancelled["cancelled_at"])
+                    self.assertIsNone(await service.get_registration(session, 123456))
+                    self.assertEqual(await service.attendee_count(session, event), 0)
+                    self.assertEqual(await service.roster(session), [])
+                    stored = await session.scalar(
+                        select(AppSetting.value).where(AppSetting.key == service.PREFIX + "123456")
+                    )
+                    self.assertEqual(stored["status"], "cancelled")
+                    rejoined = await service.register(session, 123456, data)
+                    self.assertEqual(rejoined["status"], "active")
+                    self.assertEqual(len(rejoined["history"]), 1)
+                    self.assertEqual(await service.attendee_count(session, event), 1)
+        finally:
+            await engine.dispose()
+
+    async def test_cancel_guest_rsvp_is_idempotent_and_closed_after_event_start(self):
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            with patch.object(service, "event_has_started", return_value=False):
+                async with factory() as session:
+                    await service.register(session, 123456, {
+                        "first_name": "Анна", "last_name": "Иванова", "organization": "Без организации",
+                    })
+                    self.assertIsNotNone(await service.cancel_registration(session, 123456))
+                    self.assertIsNone(await service.cancel_registration(session, 123456))
+                    with patch.object(service, "event_has_started", return_value=True):
+                        with self.assertRaisesRegex(ValueError, "anniversary_cancel_closed"):
+                            await service.cancel_registration(session, 123456)
+        finally:
+            await engine.dispose()
+
+    async def test_menu_keeps_registered_ticket_after_registration_closes(self):
+        event = SimpleNamespace(id=7)
+        with (
+            patch.object(service, "featured_event", AsyncMock(return_value=event)),
+            patch.object(service, "user_already_registered", AsyncMock(return_value=True)),
+            patch.object(service, "menu_available", AsyncMock(return_value=False)),
+        ):
+            visible, registered = await service.menu_button_state(object(), 123456, None)
+        self.assertTrue(visible)
+        self.assertTrue(registered)
+
+    async def test_menu_hides_closed_registration_from_unregistered_guest(self):
+        with (
+            patch.object(service, "featured_event", AsyncMock(return_value=SimpleNamespace(id=7))),
+            patch.object(service, "user_already_registered", AsyncMock(return_value=False)),
+            patch.object(service, "menu_available", AsyncMock(return_value=False)),
+        ):
+            visible, registered = await service.menu_button_state(object(), 123456, None)
+        self.assertFalse(visible)
+        self.assertFalse(registered)
+
+    async def test_cancel_prompt_requires_active_guest_and_confirm_releases_it(self):
+        ticket_message = SimpleNamespace(
+            message_id=55, chat=SimpleNamespace(id=123),
+            answer=AsyncMock(), edit_text=AsyncMock(),
+        )
+        prompt_call = SimpleNamespace(
+            from_user=SimpleNamespace(id=123), answer=AsyncMock(), message=ticket_message,
+        )
+        with (
+            patch.object(service, "get_registration", AsyncMock(return_value={"telegram_id": 123})),
+            patch.object(service, "event_has_started", return_value=False),
+        ):
+            await handler.cancel_prompt(prompt_call, object(), None)
+        markup = ticket_message.answer.await_args.kwargs["reply_markup"]
+        self.assertEqual(markup.inline_keyboard[0][0].callback_data, "anniversary:cancel_confirm")
+
+        confirm_message = SimpleNamespace(edit_text=AsyncMock())
+        confirm_call = SimpleNamespace(
+            from_user=SimpleNamespace(id=123), answer=AsyncMock(), message=confirm_message,
+        )
+        with (
+            patch.object(service, "cancel_registration", AsyncMock(return_value={"status": "cancelled"})),
+            patch.object(service, "registration_open", return_value=True),
+        ):
+            await handler.cancel_confirm(confirm_call, object(), None)
+        self.assertIn("освобождено", confirm_message.edit_text.await_args.args[0])
+        self.assertEqual(
+            confirm_message.edit_text.await_args.kwargs["reply_markup"].inline_keyboard[0][0].callback_data,
+            "anniversary:menu",
+        )
+
     async def test_guest_entry_does_not_require_membership(self):
         message = SimpleNamespace(from_user=SimpleNamespace(id=123), answer=AsyncMock())
         state = AsyncMock()
