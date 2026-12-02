@@ -321,6 +321,80 @@ class SpyfallGroupFlowTests(IsolatedAsyncioTestCase):
         assert "Раунд уже начался" in message.answer.await_args.args[0]
         card_update.assert_not_awaited()
 
+    async def test_replayed_start_callback_does_not_resend_roles_or_reset_round(self):
+        self.room.update(
+            status="playing",
+            spy_id=4,
+            location=LOCATIONS[0],
+            votes={},
+        )
+        async with self.sessions() as session:
+            row = await session.scalar(
+                select(AppSetting).where(AppSetting.key == self.key)
+            )
+            row.value = json.dumps(self.room)
+            await session.commit()
+
+        query = self.group_query(4, f"spy:start:{self.token}")
+        card_update = AsyncMock()
+        with patch("app.handlers.era_spyfall._update", new=card_update):
+            async with self.sessions() as session:
+                await spy_callback(query, SimpleNamespace(), session)
+
+        saved = await self.load_room()
+        assert query.answer.await_args.args == ("Раунд уже начался.",)
+        assert query.answer.await_args.kwargs == {"show_alert": True}
+        self.bot.send_message.assert_not_awaited()
+        card_update.assert_not_awaited()
+        assert saved["status"] == "playing"
+        assert saved["spy_id"] == 4
+        assert saved["location"] == LOCATIONS[0]
+
+    async def test_negative_group_vote_index_is_rejected(self):
+        self.room.update(status="voting", spy_id=4, location=LOCATIONS[0], votes={})
+        async with self.sessions() as session:
+            row = await session.scalar(
+                select(AppSetting).where(AppSetting.key == self.key)
+            )
+            row.value = json.dumps(self.room)
+            await session.commit()
+
+        query = self.group_query(1, f"spy:pick:{self.token}:-1")
+        card_update = AsyncMock()
+        with patch("app.handlers.era_spyfall._update", new=card_update):
+            async with self.sessions() as session:
+                await spy_callback(query, SimpleNamespace(), session)
+
+        assert query.answer.await_args.args == ("Кнопка устарела.",)
+        assert query.answer.await_args.kwargs == {"show_alert": True}
+        saved = await self.load_room()
+        assert saved["votes"] == {}
+        card_update.assert_not_awaited()
+
+    async def test_stale_leave_button_does_not_claim_success_during_round(self):
+        self.room.update(status="playing", spy_id=4, location=LOCATIONS[0])
+        async with self.sessions() as session:
+            row = await session.scalar(
+                select(AppSetting).where(AppSetting.key == self.key)
+            )
+            row.value = json.dumps(self.room)
+            await session.commit()
+
+        query = self.group_query(4, f"spy:leave:{self.token}")
+        card_update = AsyncMock()
+        with patch("app.handlers.era_spyfall._update", new=card_update):
+            async with self.sessions() as session:
+                await spy_callback(query, SimpleNamespace(), session)
+
+        assert query.answer.await_args.args == (
+            "Раунд уже начался. Выйти из лобби уже нельзя.",
+        )
+        assert query.answer.await_args.kwargs == {"show_alert": True}
+        saved = await self.load_room()
+        assert saved["status"] == "playing"
+        assert saved["participants"] == [1, 2, 3, 4]
+        card_update.assert_not_awaited()
+
     async def test_group_votes_finish_round_with_team_result(self):
         self.room.update(status="voting", spy_id=4, location=LOCATIONS[0])
         async with self.sessions() as session:
