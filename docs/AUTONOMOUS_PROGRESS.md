@@ -1,3 +1,116 @@
+# CURRENT AUTONOMOUS STATE — 2026-12-02 18:34 Asia/Yerevan
+
+Run ID: 2026-12-02-literature-audit-771-merge
+Updated: 2026-12-02 18:34 Asia/Yerevan
+Main SHA: df0cc21a3a1722a6014963be63124823df73213b
+Main Bot checks: run 46904550863 — 2/5 SUCCESS, 3/5 IN_PROGRESS (test, e2e, postgres-migration); do not treat as green yet.
+Render LIVE SHA: cd207982091858dfdede46a180237a4c8722ee11, deploy dep-dc81q8ajnfac73b13e6g LIVE. Automatic checksPass deploy for df0cc is pending; no manual deploy.
+Готовность: 3/41 VERIFIED = 7,3%; человеческая и device-приёмка не добавлена.
+Ветка / PR: docs/refresh-bot-miniapp-audit-20261202 / #762. The live GitHub PR head is authoritative; this file deliberately does not repeat its own head SHA.
+
+## Последний подтверждённый результат
+- #771 merged with expected head 8fd6c7dd55eebbca4969754106b1cf2d80866819 → main df0cc21a3a1722a6014963be63124823df73213b. PR CI 6/6 SUCCESS; Codex review had no findings on the exact PR head. Participant Literature home now says «запланирован» only when `would_public_send` is true; otherwise it shows the exact blocker and archive fallback. No scheduler, approvals, deliveries, subscriptions, roles, DB rows or Telegram sends changed.
+- #771 main Bot checks are still running. Render continues serving cd207 until checksPass for df0cc completes.
+
+## Литература — причина и предел доказательств
+- Scheduler registration is present: `book-club-daily` at 19:00 Asia/Yerevan and `book-club-editorial-recovery` every 5 minutes. Bounded Render logs recorded `daily_job` invoked/completed at 19:00 on 26 Nov–1 Dec; this proves invocation, not a Telegram send.
+- With the default start date 2026-10-10, the 48-day series reaches issue 48 on 2026-11-26. From 2026-11-27, `publication_number()` returns `None`; the job intentionally does not catch up missed days. On 2026-12-02 the default calendar is day 54. This explains why no new daily-series issue is scheduled after 26 Nov.
+- Earlier gaps remain possible: each daily issue needs an exact date + general-chat + rendered-text digest approval. If the editorial queue is enabled (even paused or empty), `run_editorial_queue` takes precedence and skips the 48-issue job. Topic unavailability or an uncertain/conflicting delivery receipt also stops delivery. The production start-date override and editorial flag are not readable from the current connector.
+- Main already has `/literature_admin`: preview of date/text/chat/topic, active subscriber count and status; exact-version/day approval and revoke for the 48-issue series; separate exact date/chat/content/rendered-text approval for editorial posts. Editing a draft changes its revision and requires re-approval. This is source-level evidence, not live Telegram acceptance.
+- Actual production `book_club_start_date`, approval rows, editorial settings, general-chat/topic binding, eligible subscription count, last successful message ID and `NotificationDelivery` receipts remain BLOCKED by the existing PostgreSQL IP allowlist. Do not change it. No send, backfill, retry, approval, topic binding or production data mutation was attempted.
+- `series_status()` currently reports «Серия завершена» after issue 48, but that completed-series branch does not expose the issue-48 delivery receipt/message ID to the editor. Safe follow-up after the active literature PR settles: add a read-only last-issue receipt to the completed status and a regression test. Do not touch the overlapping literature service/editor files while #734 is active.
+
+## Активные PR и блокеры
+- #734: 48-laws content preparation, publish flag default OFF; overlaps `book_club_service.py` and `literature_editor.py`. Do not edit those files in parallel and do not enable/publish the new series.
+- #768: manual reconciliation of an existing `creating` general-topic claim; keep DRAFT until an authorized human supplies the real Literature thread ID from its Telegram link. The command has not been run in production.
+- Production DB read-only inspection remains blocked by the existing PostgreSQL IP allowlist. Telegram Desktop is not authenticated; distinct real roles and iOS/Android acceptance remain BLOCKED.
+- No test users, registrations, points, real messages, retries, queue edits, secret changes or database writes.
+
+## Следующее конкретное действие
+1. Wait for main run 46904550863 to finish. If all required checks succeed, confirm automatic Render LIVE on exact SHA df0cc21a3a1722a6014963be63124823df73213b and verify /health + /ready.
+2. Then re-read #734/#768 exact heads and CI/review. After #734 no longer owns the overlapping literature files, add the completed-series receipt display/test described above. Keep all real-delivery facts BLOCKED until a permitted read-only DB path or authenticated editor evidence exists.
+
+## Historical checkpoint — 2026-12-02 14:36 Asia/Yerevan (superseded)
+
+# CURRENT AUTONOMOUS STATE — 2026-12-02 14:36 Asia/Yerevan
+
+Run ID: 2026-12-02-spyfall-regression-and-literature-audit
+Updated: 2026-12-02 14:36 Asia/Yerevan
+Main SHA: c427f8732a2da4db800769cb3d873af87ef37661
+Main CI: run 46863420658 — in_progress; 3/5 jobs SUCCESS, 2 IN_PROGRESS.
+Render LIVE SHA: dad8d92b1bf24745aa4462ec070136e7b81a34be (deploy dep-dc7unh4ipgvc73e1mgq0, LIVE; this is the previous main, not c427f873).
+/ready: Render request logs show repeated GET /ready 200 OK from 2026-12-02 10:48:02Z through 10:48:42Z on instance srv-d91r1j7avr4c73fs8h00-hrglf, serving the prior LIVE SHA dad8d92. This does not verify /ready on c427f873 until its deploy is LIVE.
+Готовность: 3/41 VERIFIED = 7,3% (latest accepted registry baseline); this run adds no human/device acceptance.
+Ветка / PR: docs/refresh-bot-miniapp-audit-20261202 / #762. Latest surface-map content commit before this checkpoint was 30b92b5a902d3b7138a79e9843fe2e9d00c2de83; do not treat embedded SHA as the live PR head. Always re-read GitHub PR metadata before CI/review/merge gates.
+Кнопки: docs/BOT_BUTTON_SURFACE_MAP.md сверена с main c427f873. Реальный router name — emergency_navigation; 32 legacy labels имеют зарегистрированный handler по тесту, 11 точных соответствий закреплены отдельно. Полная семантическая матрица 32/32 и Telegram old-message acceptance остаются IN PROGRESS/BLOCKED.
+
+Последний результат: #767 merged with expected head 1deba314e642946c1d46340b373ec92d7d859249 -> main c427f8732a2da4db800769cb3d873af87ef37661. Test-only additions: host departure transfers lobby ownership, final player closes lobby, <4 players cannot start/DM roles, stale room token cannot mutate replacement room. PR Bot checks 5/5 SUCCESS, Tests 1/1 SUCCESS, Codex review clean on exact head. No production users/games/roles/points/messages changed.
+Литература:
+- main source registers book-club-daily at 19:00 Asia/Yerevan and book-club-editorial-recovery every 5 minutes.
+- The 48-day series from 2026-10-10 reaches issue 48 on 2026-11-26; from 2026-11-27 publication_number() returns None and no catch-up occurs. Before the end, each send also requires exact date + general chat + rendered-content digest approval; enabled editorial queue can take precedence even while paused/empty.
+- Exact last successful message_id, first actual missed issue, production start-date/approval/editorial settings, topic binding, subscribers and delivery receipts remain BLOCKED: read-only PostgreSQL access is denied by the existing IP allowlist. Fresh Render logs now confirm APScheduler invoked daily_job at 19:00 Asia/Yerevan on Nov 25–Dec 1 and reported "executed successfully"; that proves invocation only, not a Telegram send, because the function has no branch-specific business log. No allowlist, settings, subscriptions, receipts, queues or messages changed.
+- #734 remains open and overlaps the literature service/content. Do not edit those files in parallel; no new series/publication without explicit owner approval.
+Игры / навигация:
+- #763–#766 are merged on main; #767 adds regression coverage only. Static/source tests do not establish a completed real Telegram game.
+- Real Telegram roles and iOS/Android acceptance remain BLOCKED until an authenticated Telegram session and distinct real roles/devices are available.
+Безопасность:
+- #739 remains an existing open P0 authorization fix. Its branch is stale relative to current main and overlaps app/api/v1/leader.py and app/services/task_service.py; do not merge or overwrite. Reconcile that same branch with a three-way conflict-safe update, then rerun exact-head CI and independent review.
+Активные блокеры:
+- Main CI run 46863420658 must finish successfully before checksPass can deploy c427f873.
+- PostgreSQL allowlist and Render log retrieval block factual production literature receipts.
+- Telegram Desktop QR login blocks real role/device acceptance.
+Следующее конкретное действие: finish CI and Codex review on the live #762 HEAD returned by GitHub; in parallel verify main CI 46863420658 for c427f8732a2da4db800769cb3d873af87ef37661. If main checks pass, verify automatic Render LIVE on the same SHA and /health + /ready; then continue existing #739 with a three-way-safe restack.
+Неизменные ограничения: no production sends/backfill, no DB writes, no allowlist or secrets changes, no test users/points/registrations, no Mafia, no replays of uncertain deliveries.
+
+
+---
+
+## Historical audit snapshots
+
+The entries below are retained for traceability. Their embedded SHA values, statuses and next steps are point-in-time records, not current state. Always read live GitHub PR/main metadata and Render deploy history before acting.
+
+## Historical checkpoint — 2026-12-02 early run (superseded by the current block above)
+
+Run ID: 2026-12-02-literature-navigation-audit
+Updated: 2026-12-02
+Main SHA: ad435da80b966b2d5037b575c263f011572094c7
+Render LIVE SHA: 2ce6e86c9d9cf2ca7fc309b01569d62afb7fe070 (deploy dep-dc65qkoae00c73ff46bg, status LIVE; Render auto-deploy trigger checksPass)
+/ready: не перепроверен в этом запуске; LIVE SHA не совпадает с main.
+Готовность: 3/41 VERIFIED = 7,3% по последней синхронизации реестра ниже; в этом запуске новых VERIFIED нет.
+Выпущено: latest confirmed Render deploy #757; main includes #748 and later changes but is not LIVE.
+В разработке: #734 literature content prep; #761 main E2E repair; #762 docs/navigation/checkpoint audit; #763 Spyfall callback integrity.
+Заблокировано: main Bot checks E2E failure; production DB read-only via Render MCP blocked by PostgreSQL IP allowlist; real Telegram/iOS/Android acceptance blocked by unauthenticated Telegram Desktop QR.
+Текущая задача: установить причину остановки ежедневной литературы и не допустить небезопасного backfill/повторной отправки.
+Ветка / PR: docs/refresh-bot-miniapp-audit-20261202 / #762; последний наблюдавшийся до этой записи HEAD 59d73d05d34cf23ffa2b2d7820ebd9207574ec93 — ИСТОРИЧЕСКИЙ. Эта контрольная запись сама продвигает ветку; перед любым merge/check gate обязательно заново читать live head из GitHub PR metadata.
+Последнее действие: проверены текущие scheduler/service/editor источники, Render deploy history, main CI и открытые PR; сохранён аудит-комментарий в #649; обновлены README и карта кнопок в #762.
+Результат тестов: #762 Bot checks/Tests выполнялись на HEAD 59d73d0; Codex review завершён с P2 finding о self-reference SHA в checkpoint. Эта запись помечает SHA историческим; после commit требуется новый CI/review на live HEAD. #763 — 6 checks queued/in progress на HEAD 17fde309; Codex review summary пока показывает старый HEAD 8b8a718, хотя запрос на 17fde309 отправлен. #761 — 6/6 PR checks SUCCESS на HEAD 9e2bf1b, но Codex review finding о UTC task.deadline.date() был на более раннем HEAD 761b025 и требует повторной проверки/закрытия. #734 — 6/6 checks SUCCESS и чистый Codex review на HEAD b72368b, но ветка diverged: 3 ahead / 17 behind main; не редактировать и не restack без Cursor-исполнителя.
+Следующее конкретное действие: после commit этой контрольной записи заново получить live HEAD #762 из GitHub, дождаться CI и Codex review на этом exact SHA; merge не выполнять, пока main E2E blocker #761 не закрыт.
+Активные блокеры:
+- Main Bot checks run 46522117592 FAILED (E2E); Render auto-deploy остаётся на checksPass, поэтому main SHA не выпущен. Production read-only smoke 46645573895 и backup 46702115752 успешны.
+- PR #761 head 9e2bf1b1a90e5324815b2c2d606e6d995cb2be58: 6/6 checks SUCCESS; finding о нормализации UTC task deadlines нужно проверить на актуальном HEAD до merge.
+- PR #734 head b72368bbaf5135d12e17e2edfc3559eaee61f9c8: 3 ahead / 17 behind main; активная Cursor-работа по литературе, не создавать конкурирующую реализацию.
+- PostgreSQL era-postgres read-only query отклонён из-за IP allowlist. Не менять allowlist и не использовать внешнее подключение; фактические AppSetting approvals, editorial config, topic binding, subscription count и NotificationDelivery receipts пока не подтверждены.
+- Telegram Desktop показывает QR вход; реальные ролевые/mobile сценарии не VERIFIED.
+Литература:
+- book-club-daily зарегистрирован в app/services/system_scheduler.py на 19:00 Asia/Yerevan; book-club-editorial-recovery — каждые 5 минут.
+- daily_job требует approval точных даты, чата и digest выпуска; missed days не догоняются. Если editorial queue enabled (включая paused/empty), она перехватывает daily slot.
+- #649 merged 2026-11-02 21:05 UTC. Следующий календарный слот был 2026-11-03 19:00 Asia/Yerevan (№25 при старте 2026-10-10); это первая возможная точка пропуска по коду, но факт пропуска/последний receipt не подтверждён из-за недоступности production DB и отсутствия бизнес-событий в выбранных Render log windows.
+- Main уже содержит /literature_admin, preview, точный approve/revoke и status. PR #734 добавляет отдельный preview следующего 48-law analysis и publish flag OFF; не включать и не публиковать без отдельного разрешения.
+- В этом запуске не менялись production settings, роли, подписки, баллы, очереди, сообщения или пользовательские данные.
+Игры:
+- Статическая проверка Spyfall нашла дефект: private callback spy:answer не проверял status комнаты, поэтому старый DM-кнопочный callback мог переписать уже завершённый результат; также принимался отрицательный индекс. В PR #763 добавлены блокировка/refresh строки, active-state guard, проверка формы/index и регрессионные тесты.
+- GAME_CARDS показывал 3–8 игроков, при том что runtime MIN_PLAYERS/MAX_PLAYERS = 4–12; исправлено в #763.
+- PR #763 branch fix/spyfall-stale-guess-callback-20261202, HEAD 17fde3097257e92139b292aff7ccf82caf974916; CI и review ещё не завершены. Production не менялся; live Telegram flow остаётся BLOCKED.
+
+Навигация / кнопки:
+- Проверено: Mini App реально монтируется на /app/ в app/webapp.py; Vite base /app/; App.tsx поддерживает актуальные hash routes и query/startapp deep links.
+- Persistent reply keyboard — ровно «🔥 Открыть ЭРА» и «❓ Помощь»; роль-зависимые пункты находятся в inline Help/Admin hubs.
+- LEGACY_REPLY_BUTTON_TEXTS — инвентарь 32 старых подписей, не гарантия одного общего handler. persistent_navigation_router ловит только MENU_BUTTONS и Help aliases; полная матрица 32 подписей остаётся IN PROGRESS.
+- #762 обновляет README и docs/BOT_BUTTON_SURFACE_MAP.md; реальная Telegram/role/device приёмка остаётся BLOCKED.
+Незавершённые безопасные задачи: завершить #762 CI/review на live HEAD; завершить #763 CI/review и выпустить только после обязательных проверок; затем статически сопоставить 32 legacy labels с handlers и продолжить аудит игровых callback/DM/group flow; отдельно проверить #734 после restack Cursor.
+Требуется решение владельца: предоставить авторизованную Telegram Desktop сессию и тестовые аккаунты нужных ролей для реальной приёмки; не требуется и не запрашивается изменение DB allowlist.
+
+---
 # ТЗ ЭРА — довести бота и Mini App до «ПОЛНОСТЬЮ ГОТОВ»
 Утверждено владельцем 15.11.2026. Работать по этому ТЗ и существующему реестру, без нового параллельного проекта.
 
@@ -174,3 +287,16 @@ Evidenced VERIFIED/ПРОВЕРЕНО remains **3** (C01, C02, E12). Denominator
 - #729 anniversary + GCal OFF + #582 docs → F01/#669 DEPLOYED (channel receipts open).
 - E13 #364 remains BLOCKED (human legal). E14 remains NOT STARTED / BLOCKED without device roles.
 - No new VERIFIED invented; acceptance stays 3/41.
+
+
+---
+
+## Контрольная точка — 2026-12-02, после merge #769
+
+- **Main:** `cd207982091858dfdede46a180237a4c8722ee11` — guarded squash merge #769 (expected PR head `4dec81c5c9e1f8e480f4899fcf10504574ebcc8d`). #769: Tests 1/1 + Bot checks 5/5 SUCCESS; Codex review clean on exact head; no unresolved review threads.
+- **Main CI:** run `46888221514` на `cd207982091858dfdede46a180237a4c8722ee11` ещё IN_PROGRESS (на последней проверке test/e2e/PostgreSQL jobs выполнялись). Render `checksPass`; последний подтверждённый LIVE остаётся `c427f8732a2da4db800769cb3d873af87ef37661` / `dep-dc7vl1ijnfac73atkvcg`. Не объявлять `cd207982` LIVE до автоматического deploy того же SHA.
+- **#770:** существующая ветка restacked на новый main без конкурирующего PR; текущий HEAD `d6ca0adc2324f89aae6f02d2bdd016096d926dde`. Исправлено расхождение Mini App/API: истёкшая активность больше не получает submit deep link; общая функция deadline трактует legacy naive datetime как UTC. Регрессии покрывают aware и naive expired deadline. CI и повторный Codex review требуются на этом точном HEAD; PR не merged и не deployed.
+- **Литература:** #649 exact date/chat/rendered digest approval, #711 editor preview/approve/revoke/status и #736 Yerevan day/topic health остаются в исходниках main. APScheduler invocation `daily_job` не доказывает отправку Telegram. При start date 2026-10-10 выпуск #48 приходится на 26.11; с 27.11 конечная серия не имеет следующего номера и catch-up не предусмотрен. Реальная сохранённая дата старта, approvals, editorial settings, topic binding, eligible subscriptions и NotificationDelivery receipts не подтверждены.
+- **DB blocker:** read-only Render Postgres query отклонён существующим IP allowlist; allowlist, settings, очереди, receipts, подписки и Telegram не менялись. Не открывать БД наружу. Открытый Cursor PR #734 пересекает `book_club_service.py` и редактор литературы — не создавать параллельные изменения этих файлов.
+- **Приёмка:** Telegram Desktop не авторизован; реальные роли и iPhone/Android сценарии остаются BLOCKED. CI, source checks и HTTP health не заменяют пользовательскую приёмку.
+- **Следующий шаг:** дождаться полного CI и независимого review #770 на HEAD `d6ca0adc2324f89aae6f02d2bdd016096d926dde`; затем guarded merge с expected SHA только при всех обязательных зелёных проверках. Параллельно подтвердить main CI #769 и automatic Render LIVE `cd207982`.
