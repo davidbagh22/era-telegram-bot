@@ -660,3 +660,47 @@ def test_stale_confirm_after_dismiss_refuses_and_issues_nothing():
         finally:
             await engine.dispose()
     run(scenario())
+
+
+def test_attendance_survives_certificate_enqueue_failure():
+    from app.services import event_attendance_service
+
+    async def scenario():
+        engine, factory = await make_db()
+        try:
+            async with factory() as session:
+                manager = User(telegram_id=9301, first_name="Менеджер", role=Role.ADMIN,
+                               application_status=ApplicationStatus.APPROVED)
+                participant = User(telegram_id=9302, first_name="Участник", role=Role.PARTICIPANT,
+                                   application_status=ApplicationStatus.APPROVED)
+                session.add_all([manager, participant])
+                await session.flush()
+                event = Event(title="Сбой сертификата", description="Тест", event_date=date(2026, 11, 20),
+                              event_time=time(10), location="Ереван", format="offline", responsible_id=manager.id,
+                              participant_limit=30, points_for_visit=25, selfie_required=True,
+                              status=EventStatus.REGISTRATION_CLOSED, created_by=manager.id)
+                session.add(event)
+                await session.flush()
+                session.add(EventExperience(event_id=event.id, issue_certificate=True))
+                session.add(EventRegistration(event_id=event.id, user_id=participant.id,
+                                              status=RegistrationStatus.REGISTERED))
+                await session.commit()
+                await event_attendance_service.start_event(session, event.id, actor_user_id=manager.id,
+                                                           bot=None, miniapp_url="")
+                completed = await event_attendance_service.complete_event(session, event.id,
+                                                                          actor_user_id=manager.id, bot=None,
+                                                                          miniapp_url="")
+                code = completed.session.attendance_code
+                with patch("app.services.certificate_service.auto_issue_participation_certificate",
+                           AsyncMock(side_effect=RuntimeError("certificate boom"))):
+                    result = await event_attendance_service.confirm_attendance(
+                        session, event.id, participant.id, code)
+                await session.commit()
+                assert result.points_awarded == 25
+                registration = await session.scalar(select(EventRegistration).where(
+                    EventRegistration.event_id == event.id, EventRegistration.user_id == participant.id))
+                assert registration.status == RegistrationStatus.ATTENDED
+                assert await session.scalar(select(func.count()).select_from(CertificateIssue)) == 0
+        finally:
+            await engine.dispose()
+    run(scenario())
