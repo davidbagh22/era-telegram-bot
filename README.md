@@ -2,7 +2,7 @@
 
 Облачный продукт общественной организации «ЭРА» — Объединение лидеров и культурных инициатив.
 
-Работа идёт **в паре**: Telegram-бот (`@ERA_1bot`) для меню, уведомлений и быстрых действий; **Mini App** (`/app/`) для афиши, задач, проектов, возможностей, профиля, панелей лидера/админа и медиа. Точки входа в приложение: кнопка «🔥 Открыть ЭРА», deep links `#/events`, `#/tasks`, `#/opportunities`, `#/profile`, `#/admin…` (см. `docs/ERA_UX_SCREEN_MAP.md`, `docs/BOT_BUTTON_SURFACE_MAP.md`).
+Работа идёт **в паре**: Telegram-бот (`@ERA_1bot`) для меню, уведомлений и быстрых действий; **Mini App** для афиши, задач, проектов, возможностей, профиля, лидерской/административной работы и медиа. Приложение собирается из `frontend/` и обслуживается `app/webapp.py` по адресу `/app/` (Vite `base: "/app/"`). Основные вкладки: `#/home`, `#/projects`, `#/events`, `#/discover`, `#/profile`. Поддерживаются глубокие маршруты `#/projects/{id}`, `#/events/{id}`, `#/tasks[/id]`, `#/opportunities[/id]`, `#/literature[/number]`, `#/games`, `#/people`, `#/teams`, `#/ideas`, `#/discover/leisure`, `#/discover/points`, `#/admin` и `#/leader`. Telegram-ссылки могут передавать `eraPath` или `tgWebAppStartParam`; фронтенд нормализует их в hash-маршрут и отслеживает `hashchange`/`popstate`. Полная карта экранов и совместимых deep links — в `docs/ERA_UX_SCREEN_MAP.md` и `docs/BOT_BUTTON_SURFACE_MAP.md`.
 
 ## Возможности
 
