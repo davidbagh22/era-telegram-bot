@@ -607,3 +607,32 @@ def test_backfill_respects_flag_and_runs_only_once_even_with_new_old_events():
         finally:
             await engine.dispose()
     run(scenario())
+
+
+def test_no_show_is_labeled_and_excluded_from_select_all():
+    async def scenario():
+        engine, factory = await make_db()
+        try:
+            async with factory() as session:
+                d = await seed(session)
+                registration = await session.scalar(
+                    select(EventRegistration).where(EventRegistration.event_id == d.ended.id,
+                                                    EventRegistration.user_id == d.boris.id))
+                registration.status = RegistrationStatus.NO_SHOW
+                await session.commit()
+                await service.ensure_review(session, d.ended, source="test")
+                await service.change_selection(session, d.owner, d.settings, d.ended.id, "all")
+                selected = set((await service.load_review(session, d.ended.id)).value["selected"])
+                assert d.boris.id not in selected
+                assert d.ann.id in selected
+                text, markup = await handlers.render_review(session, d.ended)
+                assert "не были: 1" in text
+                assert "«не был(а)»" in text
+                labels = [row[0].text for row in markup.inline_keyboard if row and "pec:t:" in row[0].callback_data]
+                assert any("не был(а)" in label and "Борис" in label for label in labels)
+                assert any("был(а)" in label and "Анна" in label for label in labels)
+                await service.change_selection(session, d.owner, d.settings, d.ended.id, "toggle", d.boris.id)
+                assert d.boris.id in set((await service.load_review(session, d.ended.id)).value["selected"])
+        finally:
+            await engine.dispose()
+    run(scenario())

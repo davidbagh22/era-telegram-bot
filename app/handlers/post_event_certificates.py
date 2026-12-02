@@ -36,7 +36,13 @@ def _label(person: service.Candidate, selected: bool) -> str:
     elif not person.eligible:
         mark, suffix = "🚫", " · недоступен"
     else:
-        mark, suffix = ("☑️" if selected else "⬜"), (" · был(а)" if person.attended else "")
+        if person.attended:
+            suffix = " · был(а)"
+        elif person.no_show:
+            suffix = " · не был(а)"
+        else:
+            suffix = ""
+        mark = "☑️" if selected else "⬜"
     return f"{mark} {person.name[:40]}{suffix}"
 
 
@@ -48,14 +54,19 @@ async def render_review(session, event: Event, page: int = 0):
     selectable = [p for p in people if p.selectable]
     chosen = [p for p in selectable if p.user_id in selected]
     attended = sum(1 for p in people if p.attended)
+    no_shows = sum(1 for p in people if p.no_show)
     issued = sum(1 for p in people if p.certificate_status == "issued")
     lines = [f"🎓 {event.title[:200]}", f"{event.event_date:%d.%m.%Y}",
-             f"Зарегистрировались: {len(people)} · отметили присутствие: {attended}",
-             f"Сертификат уже выдан: {issued} · выбрано сейчас: {len(chosen)}"]
+             f"Зарегистрировались: {len(people)} · отметили присутствие: {attended}"]
+    if no_shows:
+        lines[-1] += f" · не были: {no_shows}"
+    lines.append(f"Сертификат уже выдан: {issued} · выбрано сейчас: {len(chosen)}")
     if value.get("state") == "dismissed":
         lines.append("\nЗапрос скрыт из списка. Его можно вернуть.")
     lines.append("\nНажмите на участника, чтобы отметить или снять отметку. "
-                 "«был(а)» — присутствие подтверждено. Участникам ничего не отправится до подтверждения.")
+                 "«был(а)» — присутствие подтверждено, «не был(а)» — отмечено отсутствие. "
+                 "«Выбрать всех» не включает отсутствующих. "
+                 "Участникам ничего не отправится до подтверждения.")
     pages = max(1, (len(people) + PAGE_SIZE - 1) // PAGE_SIZE)
     page = min(max(page, 0), pages - 1)
     rows = [[_button(_label(p, p.user_id in selected), f"pec:t:{event.id}:{p.user_id}:{page}")]

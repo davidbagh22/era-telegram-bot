@@ -66,6 +66,10 @@ class Candidate:
         return self.status == RegistrationStatus.ATTENDED
 
     @property
+    def no_show(self) -> bool:
+        return self.status == RegistrationStatus.NO_SHOW
+
+    @property
     def selectable(self) -> bool:
         return self.eligible and self.certificate_id is None
 
@@ -251,7 +255,9 @@ async def change_selection(session, actor, settings, event_id: int, mode: str, u
             raise ReviewError("Этого участника нельзя отметить: сертификат уже есть или участник недоступен.")
         selected ^= {user_id}
     elif mode == "all":
-        selected = selectable
+        # Recorded no-shows stay selectable one-by-one, but bulk "all" must not
+        # quietly include people marked absent.
+        selected = {c.user_id for c in people if c.selectable and not c.no_show}
     elif mode == "none":
         selected = set()
     elif mode == "attended":
