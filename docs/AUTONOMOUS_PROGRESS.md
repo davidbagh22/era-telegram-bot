@@ -1,3 +1,34 @@
+# CURRENT AUTONOMOUS STATE — 2026-12-02 16:35 Asia/Yerevan
+
+Run ID: 2026-12-02-literature-audit-and-739-restack
+Updated: 2026-12-02 16:35 Asia/Yerevan
+Main SHA: c427f8732a2da4db800769cb3d873af87ef37661
+Main CI: run 46863420658 — 5/5 jobs SUCCESS. Production read-only smoke run 46869550152 — exact-SHA check + 8 anonymous HTTP gates SUCCESS.
+Render LIVE SHA: c427f8732a2da4db800769cb3d873af87ef37661 (deploy dep-dc7vl1ijnfac73atkvcg, status LIVE; auto-deploy checksPass).
+Готовность: 3/41 VERIFIED = 7,3%; новых человеческих/device-подтверждений нет.
+Ветка / PR: docs/refresh-bot-miniapp-audit-20261202 / #762. Previous head 4383eb4341e1446155a55da5bc365d8377ed2e56; branch was 11 ahead / 21 behind main before this checkpoint write. Re-read live PR head and exact CI/review before any merge.
+
+## Результаты этого запуска
+- #739 P0 authorization fix safely restacked on current main. New merge commit ca7810f4570e0940a8c47f7392f862630643d90f has parents c427f873 (first) and previous PR head cfaa15d (second). Five PR files were applied with context-checked hunks to current main; compare now reports 3 ahead / 0 behind. Exact-head CI runs 46884711400 (Tests) and 46884711385 (Bot checks) are IN_PROGRESS. Exact-head Codex code + security review requested. No merge yet.
+- #768 topic reconciliation: current head 9bb444862ab9dfba6a4533c5f34e387a5bfdef98; per-chat PostgreSQL advisory transaction lock serializes bindings across topic keys. Added race regression asserts one bound and one duplicate_thread when two keys compete for the same thread. Bot checks 5/5 and Tests 1/1 SUCCESS (46871273557, 46871273581). Clean review exists on earlier code commit 0916985; exact-head code/security review requested. Keep DRAFT and unmerged until an authorized human confirms the actual Telegram thread ID. No production command run.
+- #762 navigation map: actual router is emergency_navigation; 32 legacy labels have handler-presence assertions, but semantic 32/32 and live Telegram old-message acceptance remain IN PROGRESS/BLOCKED.
+
+## Литература — причина и предел доказательств
+- book-club-daily is scheduled at 19:00 Asia/Yerevan; editorial recovery is separate. The 48-day default series starts 2026-10-10: issue 48 falls on 2026-11-26; from 2026-11-27 publication_number() returns None. Missed dates are not caught up. The actual configured start date is still unknown.
+- Before the finite series ended, the code could return without sending when exact date + general chat + rendered-text digest approval was absent, the editorial queue was enabled (including paused/empty), the chat/topic was unavailable, or a prior delivery receipt was uncertain/conflicting. A scheduler log saying executed successfully proves invocation only, not Telegram delivery.
+- Prior bounded Render logs recorded daily_job invocations on Nov 25–Dec 1; the latest log retrieval was intermittently unavailable (503). Production AppSetting, editorial flag, topic binding, eligible subscriptions, last message_id and NotificationDelivery receipts remain BLOCKED by the existing PostgreSQL IP allowlist. Do not open it.
+- Main already has /literature_admin with preview, exact-version/date approval and revoke, topic status, and editor status (#711/#736). This is source-level evidence, not live Telegram acceptance.
+- #734 remains open, 3 ahead / 38 behind current main and not mergeable. Its preview code/tests cover editorial-queue, uncertain/conflict and already-sent blockers; do not edit its overlapping literature files or enable its publish flag in parallel.
+
+## Активные блокеры и следующее действие
+- Production literature receipts/settings cannot be verified without the existing DB access path; no DB allowlist/settings/queues/data/messages were changed.
+- Telegram Desktop authenticated session and distinct real roles/devices remain unavailable; E14 is not VERIFIED.
+- Next: poll exact-head #739 CI and code/security review. If all required checks and reviews are clean on ca7810f, perform guarded merge with that expected head; then verify main CI and automatic Render LIVE on the same SHA. Keep real role acceptance blocked until authenticated devices/accounts are available.
+- Ограничения: no production sends/backfill, DB writes, allowlist or secret changes, test users/points/registrations, uncertain retries, Mafia, or restoration of «Траектория открытий».
+---
+
+## Historical checkpoint — 2026-12-02 14:36 Asia/Yerevan (superseded)
+
 # CURRENT AUTONOMOUS STATE — 2026-12-02 14:36 Asia/Yerevan
 
 Run ID: 2026-12-02-spyfall-regression-and-literature-audit
@@ -27,6 +58,7 @@ Render LIVE SHA: dad8d92b1bf24745aa4462ec070136e7b81a34be (deploy dep-dc7unh4ipg
 - Telegram Desktop QR login blocks real role/device acceptance.
 Следующее конкретное действие: finish CI and Codex review on the live #762 HEAD returned by GitHub; in parallel verify main CI 46863420658 for c427f8732a2da4db800769cb3d873af87ef37661. If main checks pass, verify automatic Render LIVE on the same SHA and /health + /ready; then continue existing #739 with a three-way-safe restack.
 Неизменные ограничения: no production sends/backfill, no DB writes, no allowlist or secrets changes, no test users/points/registrations, no Mafia, no replays of uncertain deliveries.
+
 
 ---
 
