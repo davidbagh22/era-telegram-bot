@@ -9,7 +9,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.database.models import Event, EventActivity, EventActivitySubmission, EventRegistration, User
-from app.services.event_activity_service import REVIEWABLE_STATUSES
+from app.services.event_activity_service import (
+    REVIEWABLE_STATUSES,
+    activity_deadline_expired as _activity_expired,
+)
 from app.services.notification_service import (
     notify_admins,
     safe_send_document,
@@ -228,6 +231,9 @@ async def proof_start(
     if not activity or not activity.is_active:
         await call.message.answer("Активность недоступна")
         return
+    if _activity_expired(getattr(activity, "deadline", None)):
+        await call.message.answer("Эта активность уже закрыта.")
+        return
     if not await _registration(session, activity.event_id, user.id):
         await call.message.answer(
             "Активность доступна только зарегистрированным участникам."
@@ -302,10 +308,32 @@ async def proof_finish(
         await state.clear()
         await message.answer("Активность недоступна. Откройте список активностей заново.")
         return
+    if not _approved(user):
+        await state.clear()
+        await message.answer(texts.APPLICATION_PENDING)
+        return
     activity = await session.get(EventActivity, activity_id)
     if not activity or not activity.is_active:
         await state.clear()
         await message.answer("Активность недоступна")
+        return
+    if _activity_expired(getattr(activity, "deadline", None)):
+        await state.clear()
+        await message.answer("Эта активность уже закрыта.")
+        return
+    if not await _registration(session, activity.event_id, user.id):
+        await state.clear()
+        await message.answer("Активность доступна только зарегистрированным участникам.")
+        return
+    existing = await session.scalar(
+        select(EventActivitySubmission).where(
+            EventActivitySubmission.activity_id == activity.id,
+            EventActivitySubmission.user_id == user.id,
+        )
+    )
+    if existing and (existing.status in REVIEWABLE_STATUSES or existing.status == "approved"):
+        await state.clear()
+        await message.answer("Ваш результат уже сохранён.")
         return
     proof_type = data["proof_type"]
     text = clean_text(message.text or message.caption or "", 3000) or None
@@ -347,12 +375,6 @@ async def proof_finish(
             return
         file_id = message.document.file_id
         file_type = "file"
-    existing = await session.scalar(
-        select(EventActivitySubmission).where(
-            EventActivitySubmission.activity_id == activity.id,
-            EventActivitySubmission.user_id == user.id,
-        )
-    )
     submission = existing or EventActivitySubmission(
         activity_id=activity.id, user_id=user.id
     )

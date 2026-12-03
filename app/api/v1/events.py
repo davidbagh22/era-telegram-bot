@@ -562,7 +562,10 @@ async def read_event_activities(
     result: list[EventActivityOut] = []
     for activity in activities:
         submission = await event_activity_service.get_submission(session, activity.id, user.id)
-        can_submit = submission is None or submission.status not in {"approved", "pending"}
+        can_submit = (
+            (submission is None or submission.status not in {"approved", "pending"})
+            and not event_activity_service.activity_deadline_expired(getattr(activity, "deadline", None))
+        )
         result.append(
             EventActivityOut(
                 id=activity.id,

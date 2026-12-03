@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -41,7 +42,14 @@ def _event(**overrides) -> SimpleNamespace:
 
 def _activity(**overrides) -> SimpleNamespace:
     defaults = dict(
-        id=1, event_id=10, title="Активность", description="d", submission_type="text", points=20, is_active=True
+        id=1,
+        event_id=10,
+        title="Активность",
+        description="d",
+        submission_type="text",
+        points=20,
+        is_active=True,
+        deadline=None,
     )
     defaults.update(overrides)
     return SimpleNamespace(**defaults)
@@ -134,6 +142,38 @@ class ParticipantEventActivitiesApiTests(unittest.TestCase):
         body = response.json()
         self.assertEqual(body[0]["title"], "Активность")
         self.assertIsNotNone(body[0]["submit_deep_link"])
+
+    def test_expired_activity_does_not_advertise_submit_deep_link(self) -> None:
+        expired_deadlines = (
+            datetime.now(timezone.utc) - timedelta(minutes=1),
+            datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=1),
+        )
+        for deadline in expired_deadlines:
+            with self.subTest(deadline=deadline):
+                event = _event()
+                activity = _activity(deadline=deadline)
+                session = SimpleNamespace(
+                    get=AsyncMock(return_value=event),
+                    scalar=AsyncMock(return_value=None),
+                )
+                app = _build_app(_participant(), session)
+                app.dependency_overrides[get_settings] = lambda: Settings(
+                    bot_token="1234567890:test-token", bot_username="era_test_bot"
+                )
+                client = TestClient(app)
+                with (
+                    patch(
+                        "app.api.v1.events.event_activity_service.list_activities_for_participant",
+                        new=AsyncMock(return_value=[activity]),
+                    ),
+                    patch(
+                        "app.api.v1.events.event_activity_service.get_submission",
+                        new=AsyncMock(return_value=None),
+                    ),
+                ):
+                    response = client.get("/api/v1/events/10/activities")
+                self.assertEqual(response.status_code, 200)
+                self.assertIsNone(response.json()[0]["submit_deep_link"])
 
 
 class LeaderEventActivitiesApiTests(unittest.TestCase):
