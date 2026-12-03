@@ -1,113 +1,268 @@
-from datetime import date
-from html import escape
+"""Landscape participation certificate PDF.
+
+Layout matches the owner-approved cream certificate: textured paper, thin dark
+double border, transparent ERA mark, centered body copy, footer with signatory
+on the left (seal beside it) and certificate id / issue date on the right.
+"""
+from __future__ import annotations
+
+from datetime import date, datetime
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 
 from app.services.career_pdf_service import LOGO_PATH, _register_font
 
-SEAL_PATH = Path(__file__).resolve().parents[1] / "assets" / "era_seal_signature.png"
-BRAND_LOGO_PATH = Path(__file__).resolve().parents[1] / "assets" / "era_logo_brand.jpg"
+ASSETS = Path(__file__).resolve().parents[1] / "assets"
+SEAL_PATH = ASSETS / "era_seal_signature.png"
+BRAND_LOGO_PATH = ASSETS / "era_logo_brand.png"
+_LEGACY_BRAND_JPEG = ASSETS / "era_logo_brand.jpg"
+
+CREAM = "#F4EFE4"
+INK = "#1A1520"
+MUTED = "#5A534A"
+ORG = "#6B3A1F"
+BORDER = "#2A241C"
+
+_MONTHS_RU = (
+    "",
+    "января",
+    "февраля",
+    "марта",
+    "апреля",
+    "мая",
+    "июня",
+    "июля",
+    "августа",
+    "сентября",
+    "октября",
+    "ноября",
+    "декабря",
+)
+
+
+def _logo_path() -> Path | None:
+    for candidate in (BRAND_LOGO_PATH, _LEGACY_BRAND_JPEG, LOGO_PATH):
+        if candidate.exists():
+            return candidate
+    return None
+
+
+def format_event_date_ru(value: date | str) -> str:
+    """Render an event day as «28 ноября 2026 года»."""
+    day = date.fromisoformat(value) if isinstance(value, str) else value
+    return f"{day.day} {_MONTHS_RU[day.month]} {day.year} года"
+
+
+def _register_certificate_fonts() -> tuple[str, str, str]:
+    """Body uses the shared ERA Unicode sans; headings prefer DejaVu Serif when present."""
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    _register_font()
+    serif = Path("/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf")
+    serif_bold = Path("/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf")
+    if serif.exists() and "ERASerif" not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont("ERASerif", str(serif)))
+    if serif_bold.exists() and "ERASerif-Bold" not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont("ERASerif-Bold", str(serif_bold)))
+    body = "ERAUnicode"
+    heading = "ERASerif-Bold" if "ERASerif-Bold" in pdfmetrics.getRegisteredFontNames() else "ERAUnicode"
+    org = "ERASerif" if "ERASerif" in pdfmetrics.getRegisteredFontNames() else "ERAUnicode"
+    return body, heading, org
+
+
+@lru_cache(maxsize=1)
+def _paper_texture_jpeg() -> bytes:
+    """Soft cream parchment noise, cached so each certificate reuses one tile."""
+    from PIL import Image
+    import random
+
+    width, height = 1200, 850
+    base = (244, 239, 228)
+    img = Image.new("RGB", (width, height), base)
+    pixels = img.load()
+    rng = random.Random(20261202)
+    for _ in range(width * height // 12):
+        x = rng.randrange(width)
+        y = rng.randrange(height)
+        delta = rng.randint(-10, 8)
+        r = max(0, min(255, base[0] + delta))
+        g = max(0, min(255, base[1] + delta - 1))
+        b = max(0, min(255, base[2] + delta - 2))
+        pixels[x, y] = (r, g, b)
+    # Mild blur keeps the grain printable without looking speckled.
+    img = img.resize((width // 2, height // 2), Image.Resampling.BILINEAR)
+    img = img.resize((width, height), Image.Resampling.BILINEAR)
+    out = BytesIO()
+    img.save(out, format="JPEG", quality=85, optimize=True)
+    return out.getvalue()
+
+
+def _draw_tracked_string(canvas, text: str, x: float, y: float, *, font: str, size: float, tracking: float):
+    """Draw centered text with extra letter spacing (org line in the liked layout)."""
+    canvas.setFont(font, size)
+    width = sum(canvas.stringWidth(ch, font, size) + tracking for ch in text) - tracking
+    cursor = x - width / 2
+    for ch in text:
+        canvas.drawString(cursor, y, ch)
+        cursor += canvas.stringWidth(ch, font, size) + tracking
 
 
 def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=False):
-    """Landscape participation certificate with brand mark + baked seal/signature."""
+    """Landscape cream certificate with transparent brand mark and crisp seal."""
     from reportlab.lib import colors
-    from reportlab.lib.enums import TA_CENTER
     from reportlab.lib.pagesizes import A4, landscape
-    from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
-    from reportlab.platypus import Image, KeepInFrame, Paragraph, SimpleDocTemplate, Spacer
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas as pdfcanvas
 
-    _register_font()
+    body_font, heading_font, org_font = _register_certificate_fonts()
     output = BytesIO()
     width, height = landscape(A4)
-    document = SimpleDocTemplate(
-        output,
-        pagesize=(width, height),
-        topMargin=28 * mm,
-        bottomMargin=22 * mm,
-        leftMargin=28 * mm,
-        rightMargin=28 * mm,
-        title="Сертификат участника ЭРА",
-        author="ЭРА",
-    )
+    c = pdfcanvas.Canvas(output, pagesize=(width, height))
+    c.setTitle("Сертификат участника ЭРА")
+    c.setAuthor("ЭРА")
 
-    def style(size, color="#1A1520", gap=6, leading=None):
-        return ParagraphStyle(
-            f"Cert{size}{color}{gap}",
-            fontName="ERAUnicode",
-            fontSize=size,
-            leading=leading or size * 1.35,
-            alignment=TA_CENTER,
-            textColor=colors.HexColor(color),
-            spaceAfter=gap,
+    # Cream textured paper.
+    c.drawImage(ImageReader(BytesIO(_paper_texture_jpeg())), 0, 0, width=width, height=height, mask="auto")
+
+    # Thin dark double border.
+    c.setStrokeColor(colors.HexColor(BORDER))
+    c.setLineWidth(1.1)
+    c.rect(11 * mm, 11 * mm, width - 22 * mm, height - 22 * mm)
+    c.setLineWidth(0.45)
+    c.rect(13 * mm, 13 * mm, width - 26 * mm, height - 26 * mm)
+
+    cx = width / 2
+    y = height - 28 * mm
+
+    logo_file = _logo_path()
+    if logo_file is not None:
+        # Transparent PNG mark — never the opaque JPEG box.
+        logo_w, logo_h = 48 * mm, 22 * mm
+        c.drawImage(
+            ImageReader(str(logo_file)),
+            cx - logo_w / 2,
+            y - logo_h,
+            width=logo_w,
+            height=logo_h,
+            mask="auto",
+            preserveAspectRatio=True,
+            anchor="c",
         )
+        y -= logo_h + 6 * mm
 
-    def paragraph(text, size, color="#1A1520", gap=6):
-        return Paragraph(escape(str(text)), style(size, color, gap))
-
-    event_date = date.fromisoformat(snapshot["event_date"]).strftime("%d.%m.%Y")
-    logo_file = BRAND_LOGO_PATH if BRAND_LOGO_PATH.exists() else LOGO_PATH
-    story = []
-    if logo_file.exists():
-        story.append(Image(str(logo_file), width=42 * mm, height=14 * mm, kind="proportional"))
-        story.append(Spacer(1, 4 * mm))
-    story.extend(
-        [
-            paragraph("ОБЪЕДИНЕНИЕ ЛИДЕРОВ И КУЛЬТУРНЫХ ИНИЦИАТИВ", 8, "#9222A6", gap=3),
-            paragraph("СЕРТИФИКАТ УЧАСТНИКА", 26, "#E32731", gap=10),
-            paragraph("Настоящим подтверждается, что", 11, "#625C67", gap=4),
-            paragraph(snapshot["full_name"], 22, gap=8),
-            paragraph("принял(а) участие в мероприятии", 11, "#625C67", gap=4),
-            paragraph(snapshot["event_title"], 15, gap=6),
-            paragraph(event_date, 12, "#625C67", gap=8),
-        ]
+    c.setFillColor(colors.HexColor(ORG))
+    _draw_tracked_string(
+        c,
+        "ОБЪЕДИНЕНИЕ ЛИДЕРОВ И КУЛЬТУРНЫХ ИНИЦИАТИВ",
+        cx,
+        y,
+        font=org_font,
+        size=8.5,
+        tracking=1.15,
     )
-    # Baked seal/signature is only for auto participation certs (v2 + chair
-    # signatory). Manual /issue_certificate and older v1 docs keep the typed name.
+    y -= 14 * mm
+
+    c.setFillColor(colors.HexColor(INK))
+    c.setFont(heading_font, 28)
+    c.drawCentredString(cx, y, "Сертификат участника")
+    y -= 18 * mm
+
+    # Dynamic recipient — must come from snapshot, never a hardcoded name.
+    full_name = str(snapshot.get("full_name") or "").strip() or "участник"
+    c.setFont(heading_font, 26)
+    c.drawCentredString(cx, y, full_name)
+    y -= 12 * mm
+
+    c.setFillColor(colors.HexColor(MUTED))
+    c.setFont(body_font, 12)
+    c.drawCentredString(cx, y, "принял участие в мероприятии")
+    y -= 11 * mm
+
+    event_title = str(snapshot.get("event_title") or "").strip() or "мероприятие ЭРА"
+    c.setFillColor(colors.HexColor(INK))
+    c.setFont(heading_font, 16)
+    # Wrap long titles manually around the center band.
+    max_title_width = width - 60 * mm
+    if c.stringWidth(event_title, heading_font, 16) <= max_title_width:
+        c.drawCentredString(cx, y, event_title)
+        y -= 10 * mm
+    else:
+        words = event_title.split()
+        line = ""
+        lines = []
+        for word in words:
+            trial = f"{line} {word}".strip()
+            if c.stringWidth(trial, heading_font, 16) <= max_title_width:
+                line = trial
+            else:
+                if line:
+                    lines.append(line)
+                line = word
+        if line:
+            lines.append(line)
+        for row in lines[:3]:
+            c.drawCentredString(cx, y, row)
+            y -= 7.5 * mm
+        y -= 2 * mm
+
+    c.setFillColor(colors.HexColor(MUTED))
+    c.setFont(body_font, 12)
+    c.drawCentredString(cx, y, format_event_date_ru(snapshot["event_date"]))
+
+    # Footer: seal + signatory on the left, id / issued on the right.
+    footer_y = 22 * mm
+    signatory = str(snapshot.get("signatory") or "").strip()
     use_seal = (
         SEAL_PATH.exists()
         and str(snapshot.get("template_version") or "") == "era-event-v2"
-        and str(snapshot.get("signatory") or "").strip() == "Багдасарян Д.С."
+        and signatory == "Багдасарян Д.С."
     )
+    left_x = 24 * mm
     if use_seal:
-        story.append(Image(str(SEAL_PATH), width=48 * mm, height=40 * mm, kind="proportional"))
-        story.append(Spacer(1, 2 * mm))
-        story.append(paragraph(f"Подписант: {snapshot['signatory']}", 9, "#625C67", gap=4))
-    else:
-        story.append(paragraph(f"Подписант: {snapshot['signatory']}", 10, "#625C67"))
-        story.append(paragraph("Место для подписи и печати", 8, "#8A8490", gap=4))
-    story.append(
-        paragraph(
-            f"{number or 'ПРЕДПРОСМОТР — номер не присвоен'}"
-            + (f" · Выдан {issued_at:%d.%m.%Y}" if issued_at else ""),
-            9,
-            "#8A8490",
-            gap=2,
+        seal_size = 32 * mm
+        c.drawImage(
+            ImageReader(str(SEAL_PATH)),
+            left_x,
+            footer_y + 6 * mm,
+            width=seal_size,
+            height=seal_size,
+            mask="auto",
+            preserveAspectRatio=True,
+            anchor="sw",
         )
-    )
+        text_x = left_x + seal_size + 4 * mm
+    else:
+        text_x = left_x
 
-    def page(canvas, doc):
-        canvas.setStrokeColor(colors.HexColor("#E32731"))
-        canvas.setLineWidth(1.4)
-        canvas.rect(12 * mm, 12 * mm, width - 24 * mm, height - 24 * mm)
-        canvas.setStrokeColor(colors.HexColor("#9222A6"))
-        canvas.setLineWidth(0.5)
-        canvas.rect(14 * mm, 14 * mm, width - 28 * mm, height - 28 * mm)
-        if revoked or not number:
-            canvas.saveState()
-            canvas.setFont("ERAUnicode", 11)
-            canvas.setFillColor(colors.HexColor("#B12222"))
-            canvas.drawCentredString(
-                width / 2,
-                height - 20 * mm,
-                "ОТОЗВАН — документ недействителен" if revoked else "ПРЕДПРОСМОТР — документ не выдан",
-            )
-            canvas.restoreState()
+    c.setFillColor(colors.HexColor(MUTED))
+    c.setFont(body_font, 9)
+    if signatory:
+        c.drawString(text_x, footer_y + 14 * mm, f"Подписант · {signatory}")
+    else:
+        c.drawString(text_x, footer_y + 14 * mm, "Место для подписи и печати")
 
-    document.build(
-        [KeepInFrame(width - 56 * mm, height - 50 * mm, story, mode="shrink")],
-        onFirstPage=page,
-        onLaterPages=page,
-    )
+    right_x = width - 24 * mm
+    c.setFont(body_font, 9)
+    id_line = number or "ПРЕДПРОСМОТР — номер не присвоен"
+    c.drawRightString(right_x, footer_y + 18 * mm, id_line)
+    if issued_at is not None:
+        issued = issued_at if isinstance(issued_at, datetime) else datetime.combine(issued_at, datetime.min.time())
+        c.drawRightString(right_x, footer_y + 10 * mm, f"Выдан {issued:%d.%m.%Y}")
+
+    if revoked or not number:
+        c.saveState()
+        c.setFont(body_font, 11)
+        c.setFillColor(colors.HexColor("#B12222"))
+        c.drawCentredString(
+            cx,
+            height - 18 * mm,
+            "ОТОЗВАН — документ недействителен" if revoked else "ПРЕДПРОСМОТР — документ не выдан",
+        )
+        c.restoreState()
+
+    c.showPage()
+    c.save()
     return output.getvalue()

@@ -10,8 +10,15 @@ from app.database.models import User
 from app.services.portfolio_service import PortfolioData, PortfolioEntry
 
 _ASSETS = Path(__file__).resolve().parents[1] / "assets"
-_BRAND = _ASSETS / "era_logo_brand.jpg"
-LOGO_PATH = _BRAND if _BRAND.exists() else _ASSETS / "era_logo.jpg"
+_BRAND_PNG = _ASSETS / "era_logo_brand.png"
+_BRAND_JPEG = _ASSETS / "era_logo_brand.jpg"
+LOGO_PATH = (
+    _BRAND_PNG
+    if _BRAND_PNG.exists()
+    else _BRAND_JPEG
+    if _BRAND_JPEG.exists()
+    else _ASSETS / "era_logo.jpg"
+)
 
 # Visual TZ: docs/TZ_PORTFOLIO_VISUAL_2026_11_18.md
 INK = "#0B1F1C"
