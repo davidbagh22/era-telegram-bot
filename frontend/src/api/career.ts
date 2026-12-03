@@ -247,3 +247,31 @@ export const reviewAdminRecommendation = (
 
 export const downloadAdminCareerEvidence = (itemId: number) =>
   requestBlob(`/api/v1/admin/career/items/${itemId}/file`);
+
+export type ManualCertificateFile = {
+  full_name: string;
+  filename: string;
+  document_number: string;
+  pdf_base64: string;
+};
+
+export type ManualCertificateRenderResult = {
+  event_title: string;
+  event_date: string;
+  signatory: string;
+  count: number;
+  persisted: boolean;
+  delivered: boolean;
+  files: ManualCertificateFile[];
+};
+
+export const renderAdminManualCertificates = (payload: {
+  event_title: string;
+  event_date: string;
+  recipients: string[];
+  signatory?: string;
+}) =>
+  request<ManualCertificateRenderResult>("/api/v1/admin/certificates/render", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });

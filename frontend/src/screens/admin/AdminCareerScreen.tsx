@@ -3,8 +3,10 @@ import {
   downloadAdminCareerEvidence,
   fetchAdminCareerItems,
   fetchAdminRecommendations,
+  renderAdminManualCertificates,
   reviewAdminCareerItem,
   reviewAdminRecommendation,
+  type ManualCertificateFile,
 } from "../../api/career";
 import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
@@ -27,6 +29,27 @@ function openBlob(blob: Blob, filename: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function downloadBase64Pdf(file: ManualCertificateFile) {
+  const binary = atob(file.pdf_base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  openBlob(new Blob([bytes], { type: "application/pdf" }), file.filename);
+}
+
+function parseRecipientLines(raw: string): string[] {
+  const seen = new Set<string>();
+  const names: string[] = [];
+  for (const line of raw.split(/\n|;/)) {
+    const name = line.trim().replace(/\s+/g, " ");
+    if (!name) continue;
+    const key = name.toLocaleLowerCase("ru-RU");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    names.push(name);
+  }
+  return names;
+}
+
 function SafeEvidenceLink({ url }: { url: string | null }) {
   const href = safeEvidenceUrl(url);
   return href ? <a href={href} target="_blank" rel="noopener noreferrer">Открыть источник ↗</a> : null;
@@ -40,6 +63,10 @@ export function AdminCareerScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [comments, setComments] = useState<Record<number, string>>({});
   const [drafts, setDrafts] = useState<Record<number, string>>({});
+  const [reason, setReason] = useState("");
+  const [eventDate, setEventDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [recipientsRaw, setRecipientsRaw] = useState("");
+  const [manualFiles, setManualFiles] = useState<ManualCertificateFile[]>([]);
   const toast = useToast();
 
   const refresh = useCallback(async () => {
@@ -95,11 +122,111 @@ export function AdminCareerScreen() {
     }
   };
 
+  const generateManual = async () => {
+    const recipients = parseRecipientLines(recipientsRaw);
+    if (reason.trim().length < 2) {
+      toast.show("Укажите, за что выдаётся сертификат", "error");
+      return;
+    }
+    if (!eventDate) {
+      toast.show("Укажите дату", "error");
+      return;
+    }
+    if (recipients.length === 0) {
+      toast.show("Добавьте хотя бы одно ФИО", "error");
+      return;
+    }
+    if (recipients.length > 20) {
+      toast.show("За один раз — не больше 20 получателей", "error");
+      return;
+    }
+    setBusy("manual-certs");
+    try {
+      const result = await renderAdminManualCertificates({
+        event_title: reason.trim(),
+        event_date: eventDate,
+        recipients,
+      });
+      setManualFiles(result.files);
+      for (const file of result.files) downloadBase64Pdf(file);
+      toast.show(
+        result.count === 1 ? "Сертификат скачан" : `Скачано сертификатов: ${result.count}`,
+        "success",
+      );
+    } catch {
+      toast.show("Не удалось сформировать PDF", "error");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   if (loading) return <div style={{ display: "grid", gap: "0.75rem" }}><SkeletonCard /><SkeletonCard /></div>;
   if (error) return <StatusBanner title="Не удалось загрузить проверки" description="Проверьте права на проверку портфолио и обновите страницу." />;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+      <section>
+        <div style={{ marginBottom: "0.75rem" }}>
+          <h2 style={{ margin: 0, fontSize: "var(--era-text-xl)" }}>Сертификат вручную</h2>
+          <p style={{ margin: "0.35rem 0 0", color: "var(--era-text-muted)" }}>
+            Сформируйте PDF на кремовом бланке для одного или нескольких ФИО. Файлы скачиваются здесь; в базу и Telegram ничего не уходит.
+          </p>
+        </div>
+        <Card>
+          <label style={{ display: "grid", gap: "0.35rem" }}>
+            <span style={{ fontWeight: 700 }}>За что</span>
+            <input
+              type="text"
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              placeholder="Название мероприятия или формулировка"
+              maxLength={240}
+            />
+          </label>
+          <label style={{ display: "grid", gap: "0.35rem", marginTop: "0.75rem" }}>
+            <span style={{ fontWeight: 700 }}>Дата</span>
+            <input type="date" value={eventDate} onChange={(event) => setEventDate(event.target.value)} />
+          </label>
+          <label style={{ display: "grid", gap: "0.35rem", marginTop: "0.75rem" }}>
+            <span style={{ fontWeight: 700 }}>Получатели (ФИО)</span>
+            <textarea
+              rows={5}
+              value={recipientsRaw}
+              onChange={(event) => setRecipientsRaw(event.target.value)}
+              placeholder={"По одному ФИО на строку\nБагдасарян Давид Саргисович"}
+              style={{ width: "100%" }}
+            />
+          </label>
+          <button
+            type="button"
+            className="era-btn-primary"
+            disabled={busy !== null}
+            onClick={() => void generateManual()}
+            style={{ marginTop: "0.85rem" }}
+          >
+            {busy === "manual-certs" ? "Формируем…" : "Сформировать и скачать PDF"}
+          </button>
+          {manualFiles.length > 0 && (
+            <div style={{ marginTop: "0.85rem", display: "grid", gap: "0.4rem" }}>
+              <p style={{ margin: 0, color: "var(--era-text-muted)", fontSize: "var(--era-text-xs)" }}>
+                Готово: {manualFiles.length}. Можно скачать снова:
+              </p>
+              {manualFiles.map((file) => (
+                <button
+                  key={file.document_number}
+                  type="button"
+                  disabled={busy !== null}
+                  onClick={() => downloadBase64Pdf(file)}
+                  style={{ textAlign: "left" }}
+                >
+                  {file.full_name} · {file.document_number}
+                </button>
+              ))}
+            </div>
+          )}
+        </Card>
+      </section>
+
       <section>
         <div style={{ marginBottom: "0.75rem" }}>
           <h2 style={{ margin: 0, fontSize: "var(--era-text-xl)" }}>Достижения на проверке</h2>

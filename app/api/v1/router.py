@@ -15,6 +15,7 @@ from app.api.v1 import (
     admin_autocontent,
     admin_channel_approval,
     admin_career,
+    admin_certificates,
     admin_decision_queue,
     admin_development,
     admin_drilldown,
@@ -110,6 +111,7 @@ api_router.include_router(admin_application_decisions.router)
 api_router.include_router(admin_autocontent.router)
 api_router.include_router(admin_channel_approval.router)
 api_router.include_router(admin_career.router)
+api_router.include_router(admin_certificates.router)
 api_router.include_router(admin_development.router)
 api_router.include_router(admin_analytics_details.router)
 api_router.include_router(admin_drilldown.router)
