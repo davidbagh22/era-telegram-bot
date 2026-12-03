@@ -102,7 +102,7 @@ def test_cream_layout_uses_dynamic_fields_not_hardcoded_owner_name():
     assert "Лаборатория городских инициатив" in text
     assert "принял участие в мероприятии" in text
     assert "28 ноября 2026 года" in text
-    assert "Подписант · Багдасарян Д.С." in text
+    assert "Подписант · Багдасарян Д. С." in text
     assert "ERA-CERT-LAYOUT-9" in text
     assert "Выдан 02.12.2026" in text
     # Must not bake David's live-certificate identity into the template.
@@ -129,6 +129,13 @@ def test_cream_layout_uses_dynamic_fields_not_hardcoded_owner_name():
 def test_format_event_date_ru():
     assert format_event_date_ru("2026-11-28") == "28 ноября 2026 года"
     assert format_event_date_ru(date(2026, 3, 1)) == "1 марта 2026 года"
+
+
+def test_signatory_initials_get_thin_spaces_in_footer():
+    from app.services.certificate_pdf_service import format_signatory_display
+
+    assert format_signatory_display("Багдасарян Д.С.") == "Багдасарян Д. С."
+    assert format_signatory_display("Багдасарян Д. С.") == "Багдасарян Д. С."
 
 
 def test_build_certificate_pdf_returns_pdf_bytes():
