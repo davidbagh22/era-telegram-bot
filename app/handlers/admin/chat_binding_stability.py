@@ -4,14 +4,17 @@ from typing import Any
 
 from aiogram import Bot, Router
 from aiogram.exceptions import TelegramAPIError
+from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.types import Message
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
-from app.handlers.chat_binding import _binding_conflict, _leaders_permission_error
 from app.database.models import AppSetting, ChatGreeting, User
+from app.handlers.chat_binding import _binding_conflict, _leaders_permission_error
+from app.services.authorization_service import is_full_admin
+from app.services.general_topics_service import bind_general_topic as persist_general_topic_binding
 from app.states.admin import AdminSettingsStates
 from app.utils import texts
 from app.utils.constants import Role
@@ -50,6 +53,108 @@ async def _guard(message: Message, user: User | None, settings: Settings) -> boo
         await message.answer(texts.NO_ACCESS)
         return False
     return True
+
+
+
+@router.message(Command("bind_general_topic"))
+async def bind_general_topic_command(
+    message: Message,
+    user: User | None,
+    settings: Settings,
+    session: AsyncSession,
+    bot: Bot,
+) -> None:
+    """Bind a known real topic ID to a stuck general-forum creation claim."""
+    if (
+        not message.from_user
+        or getattr(message.chat, "type", None) != "private"
+        or user is None
+    ):
+        await message.answer(texts.NO_ACCESS)
+        return
+    actor = await session.scalar(
+        select(User)
+        .where(User.id == user.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if not is_full_admin(actor, settings, message.from_user.id):
+        await message.answer(texts.NO_ACCESS)
+        return
+
+    parts = (message.text or "").split()
+    if len(parts) != 3 or parts[1].lower() not in {"literature", "notifications", "games"}:
+        await message.answer(
+            "Использование: /bind_general_topic literature 26216\n"
+            "Допустимые темы: literature, notifications, games. "
+            "Укажите ID только из ссылки реальной темы общего чата."
+        )
+        return
+    key = parts[1].lower()
+    try:
+        thread_id = int(parts[2])
+    except ValueError:
+        await message.answer("ID темы должен быть положительным целым числом.")
+        return
+    if thread_id <= 0:
+        await message.answer("ID темы должен быть положительным целым числом.")
+        return
+    chat_id = settings.general_chat_id
+    if not chat_id:
+        await message.answer("Общий чат не настроен. Привязка не изменена.")
+        return
+
+    try:
+        chat = await bot.get_chat(chat_id)
+        if not getattr(chat, "is_forum", False):
+            await message.answer("Настроенный общий чат не является форумом. Привязка не изменена.")
+            return
+        me = await bot.get_me()
+        member = await bot.get_chat_member(chat_id, me.id)
+        status = getattr(member, "status", None)
+        member_can_send = status in {"creator", "administrator", "member"} or (
+            status == "restricted"
+            and getattr(member, "is_member", False)
+            and getattr(member, "can_send_messages", False)
+        )
+        if not member_can_send:
+            await message.answer("У бота нет активного доступа к общему чату. Привязка не изменена.")
+            return
+    except TelegramAPIError:
+        await message.answer("Не удалось проверить общий чат и присутствие бота. Привязка не изменена.")
+        return
+
+    try:
+        value = await persist_general_topic_binding(
+            session,
+            chat_id=chat_id,
+            key=key,
+            thread_id=thread_id,
+            actor_id=actor.id,
+        )
+        await session.commit()
+    except ValueError as exc:
+        await session.rollback()
+        messages = {
+            "unsupported_general_topic": "Эта тема не поддерживается для ручной привязки.",
+            "invalid_chat": "Общий чат не настроен.",
+            "invalid_thread_id": "Некорректный ID темы.",
+            "topic_claim_missing": "Нет сохранённой заявки на создание темы. Команда не создаёт новые темы.",
+            "topic_claim_not_reconcilable": "Запись темы не находится в состоянии «creating». Нужна отдельная сверка.",
+            "topic_already_bound": "У темы уже есть другой действующий ID. Автоматическая замена запрещена.",
+            "duplicate_thread": "Этот ID уже привязан к другой теме общего чата.",
+        }
+        await message.answer(messages.get(str(exc), "Привязка отклонена; настройки не изменены."))
+        return
+
+    title = {"literature": "Литература", "notifications": "Оповещения", "games": "Интерактив"}[key]
+    await message.answer(
+        f"✅ Ручная привязка сохранена: {title} · thread_id={value['thread_id']}.\n\n"
+        "Используйте только ID из реальной ссылки темы именно этого общего чата. "
+        "Bot API не позволяет проверить существование темы по одному ID.\n"
+        "Команда не создаёт тему и не отправляет публичные сообщения."
+        + ("\nПроверьте статус через /literature_admin." if key == "literature" else "")
+    )
 
 
 def _forwarded_chat(message: Message) -> Any | None:
