@@ -6,6 +6,7 @@ on the left (seal beside it) and certificate id / issue date on the right.
 """
 from __future__ import annotations
 
+import re
 from datetime import date, datetime
 from functools import lru_cache
 from io import BytesIO
@@ -23,6 +24,17 @@ INK = "#1A1520"
 MUTED = "#5A534A"
 ORG = "#6B3A1F"
 BORDER = "#2A241C"
+
+# Owner-approved cream copy. Keep these short and formal; name/event stay dynamic.
+ORG_LINE = "ОБЪЕДИНЕНИЕ ЛИДЕРОВ И КУЛЬТУРНЫХ ИНИЦИАТИВ"
+CERTIFICATE_TITLE = "Сертификат участника"
+PARTICIPATION_PHRASE = "принял участие в мероприятии"
+SIGNATORY_PREFIX = "Подписант"
+ISSUED_PREFIX = "Выдан"
+PLACEHOLDER_SIGN = "Место для подписи"
+PREVIEW_BANNER = "ПРЕДПРОСМОТР — сертификат ещё не выдан"
+REVOKED_BANNER = "ОТОЗВАН — сертификат недействителен"
+CHAIR_SIGNATORY = "Багдасарян Д.С."
 
 _MONTHS_RU = (
     "",
@@ -52,6 +64,17 @@ def format_event_date_ru(value: date | str) -> str:
     """Render an event day as «28 ноября 2026 года»."""
     day = date.fromisoformat(value) if isinstance(value, str) else value
     return f"{day.day} {_MONTHS_RU[day.month]} {day.year} года"
+
+
+def format_signatory_display(value: str) -> str:
+    """Normalize initials for the footer: «Д.С.» → «Д. С.»."""
+    text = " ".join(str(value or "").split())
+    return re.sub(r"\.(?=\S)", ". ", text)
+
+
+def _is_chair_signatory(value: str) -> bool:
+    compact = "".join(str(value or "").split())
+    return compact == "".join(CHAIR_SIGNATORY.split())
 
 
 def _register_certificate_fonts() -> tuple[str, str, str]:
@@ -156,7 +179,7 @@ def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=Fals
     c.setFillColor(colors.HexColor(ORG))
     _draw_tracked_string(
         c,
-        "ОБЪЕДИНЕНИЕ ЛИДЕРОВ И КУЛЬТУРНЫХ ИНИЦИАТИВ",
+        ORG_LINE,
         cx,
         y,
         font=org_font,
@@ -167,7 +190,7 @@ def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=Fals
 
     c.setFillColor(colors.HexColor(INK))
     c.setFont(heading_font, 28)
-    c.drawCentredString(cx, y, "Сертификат участника")
+    c.drawCentredString(cx, y, CERTIFICATE_TITLE)
     y -= 18 * mm
 
     # Dynamic recipient — must come from snapshot, never a hardcoded name.
@@ -178,7 +201,7 @@ def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=Fals
 
     c.setFillColor(colors.HexColor(MUTED))
     c.setFont(body_font, 12)
-    c.drawCentredString(cx, y, "принял участие в мероприятии")
+    c.drawCentredString(cx, y, PARTICIPATION_PHRASE)
     y -= 11 * mm
 
     event_title = str(snapshot.get("event_title") or "").strip() or "мероприятие ЭРА"
@@ -218,7 +241,7 @@ def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=Fals
     use_seal = (
         SEAL_PATH.exists()
         and str(snapshot.get("template_version") or "") == "era-event-v2"
-        and signatory == "Багдасарян Д.С."
+        and _is_chair_signatory(signatory)
     )
     left_x = 24 * mm
     if use_seal:
@@ -240,9 +263,9 @@ def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=Fals
     c.setFillColor(colors.HexColor(MUTED))
     c.setFont(body_font, 9)
     if signatory:
-        c.drawString(text_x, footer_y + 14 * mm, f"Подписант · {signatory}")
+        c.drawString(text_x, footer_y + 14 * mm, f"{SIGNATORY_PREFIX} · {format_signatory_display(signatory)}")
     else:
-        c.drawString(text_x, footer_y + 14 * mm, "Место для подписи и печати")
+        c.drawString(text_x, footer_y + 14 * mm, PLACEHOLDER_SIGN)
 
     right_x = width - 24 * mm
     c.setFont(body_font, 9)
@@ -250,17 +273,13 @@ def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=Fals
     c.drawRightString(right_x, footer_y + 18 * mm, id_line)
     if issued_at is not None:
         issued = issued_at if isinstance(issued_at, datetime) else datetime.combine(issued_at, datetime.min.time())
-        c.drawRightString(right_x, footer_y + 10 * mm, f"Выдан {issued:%d.%m.%Y}")
+        c.drawRightString(right_x, footer_y + 10 * mm, f"{ISSUED_PREFIX} {issued:%d.%m.%Y}")
 
     if revoked or not number:
         c.saveState()
         c.setFont(body_font, 11)
         c.setFillColor(colors.HexColor("#B12222"))
-        c.drawCentredString(
-            cx,
-            height - 18 * mm,
-            "ОТОЗВАН — документ недействителен" if revoked else "ПРЕДПРОСМОТР — документ не выдан",
-        )
+        c.drawCentredString(cx, height - 18 * mm, REVOKED_BANNER if revoked else PREVIEW_BANNER)
         c.restoreState()
 
     c.showPage()
