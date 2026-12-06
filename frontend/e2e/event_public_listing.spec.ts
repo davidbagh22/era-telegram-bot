@@ -29,17 +29,13 @@ test("manager hides and restores an event without deleting registrations or repu
     .getByRole("button", { name: "Я", exact: true }).click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: /Мероприятия и участники/ }).click();
   await expect(page.getByText(/Записано: 3/)).toBeVisible();
+  await page.getByTestId("event-card-4242").click();
 
-  page.once("dialog", (dialog) => dialog.dismiss());
-  await page.getByRole("button", { name: "Скрыть из общей афиши" }).click();
-  expect(writes).toHaveLength(0);
-  page.once("dialog", (dialog) => dialog.accept());
+  // Hide/restore from the manage page — no extra confirm dialog (only send/delete need one).
   await page.getByRole("button", { name: "Скрыть из общей афиши" }).click();
   await expect(page.getByRole("button", { name: "Вернуть в общую афишу" })).toBeVisible();
   expect(writes).toEqual([{ visible: false }]);
-  await expect(page.getByText(/Записано: 3/)).toBeVisible();
 
   await page.getByRole("button", { name: "Вернуть в общую афишу" }).click();
   await expect(page.getByRole("button", { name: "Скрыть из общей афиши" })).toBeVisible();

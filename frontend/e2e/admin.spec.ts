@@ -197,7 +197,7 @@ test("each section's primary action jumps directly to broadcast, task creation, 
     await page.setViewportSize({ width, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).first().click();
+  await page.getByRole("button", { name: "＋ Создать" }).first().click();
   await expect(page.getByRole("heading", { name: "Создать мероприятие" }).first()).toBeVisible();
 });
 
@@ -277,8 +277,8 @@ test("«Нужно внимание» opens event and project resolvers, not sec
 
   await adminTab(page, "Аналитика").click();
   await page.getByRole("button", { name: /Лист ожидания на событиях.*4/ }).click();
-  await expect(page.getByRole("heading", { name: "Мероприятия и участники" })).toBeVisible();
-  await expect(page.getByText("Создать мероприятие", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "События" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "＋ Создать" })).toBeVisible();
   await expect(page.getByText("На согласовании", { exact: true })).toHaveCount(0);
 
   await adminTab(page, "Аналитика").click();

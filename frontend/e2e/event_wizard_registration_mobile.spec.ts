@@ -8,8 +8,9 @@ test("registration deadline fits a 320px Telegram viewport", async ({ page }) =>
     .getByRole("button", { name: "Я", exact: true }).click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).first().click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).click();
+  await page.getByRole("button", { name: "＋ Создать" }).first().click();
+  await page.getByTestId("event-editor-form").locator("summary").filter({ hasText: "Ещё" }).click();
+  await page.getByRole("button", { name: "Открыть подробный конструктор" }).click();
   for (let step = 2; step <= 4; step += 1) {
     await page.getByRole("button", { name: "Продолжить" }).click();
     await expect(page.getByText(`ШАГ ${step} ИЗ 10`)).toBeVisible();

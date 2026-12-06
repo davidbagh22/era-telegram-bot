@@ -2,8 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   describeActionError,
   fetchEventParticipants,
+  fetchOperationalEvents,
 } from "../../../api/client";
-import { downloadEventParticipants, fetchEventShareText } from "../../../api/adminEvents";
+import {
+  cancelAdminEvent,
+  downloadEventParticipants,
+  fetchEventShareText,
+  restoreAdminEvent,
+  setEventPublicListing,
+} from "../../../api/adminEvents";
+import { downloadEventParticipantsExcel } from "../../../api/adminEnriched";
+import { BottomSheet } from "../../../components/BottomSheet";
 import { Card } from "../../../components/Card";
 import { EmptyState } from "../../../components/EmptyState";
 import { StatusBadge } from "../../../components/StatusBadge";
@@ -44,8 +53,11 @@ const GROUP_CHIPS: { value: FilterValue; label: string }[] = [
 interface EventParticipantsPanelProps {
   eventId: number;
   onBack: () => void;
-  /** Opened from «Участники · N»: scroll straight to the list. */
   focusParticipants?: boolean;
+  onMessageRegistrants?: (eventId: number, title: string) => void;
+  onOpenAttendanceProofs?: () => void;
+  onOpenCertificates?: () => void;
+  onOpenActivities?: () => void;
 }
 
 function formatRegisteredAt(value?: string | null): string {
@@ -62,17 +74,35 @@ function matchesFilter(status: string, filter: FilterValue): boolean {
   return status === filter;
 }
 
-export function EventParticipantsPanel({ eventId, onBack, focusParticipants = false }: EventParticipantsPanelProps) {
+/** One tap from the list → one management page with clear blocks. */
+export function EventParticipantsPanel({
+  eventId,
+  onBack,
+  focusParticipants = false,
+  onMessageRegistrants,
+  onOpenAttendanceProofs,
+  onOpenCertificates,
+  onOpenActivities,
+}: EventParticipantsPanelProps) {
   const [refreshKey, setRefreshKey] = useState(0);
   const state = useAsync(() => fetchEventParticipants(eventId), [eventId, refreshKey]);
-  const [exporting, setExporting] = useState<"xlsx" | "csv" | null>(null);
+  const meta = useAsync(async () => {
+    const events = await fetchOperationalEvents();
+    return events.find((item) => item.id === eventId) ?? null;
+  }, [eventId, refreshKey]);
+  const [exporting, setExporting] = useState<"xlsx" | "csv" | "excel" | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [editor, setEditor] = useState<"details" | "poster" | null>(null);
+  const [block, setBlock] = useState<"data" | "poster" | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
   const [shareText, setShareText] = useState<string | null>(null);
   const [shareStatus, setShareStatus] = useState("");
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<FilterValue>("all");
+  const [busyListing, setBusyListing] = useState(false);
+  const [listedOverride, setListedOverride] = useState<boolean | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [busyRemove, setBusyRemove] = useState(false);
+  const [removed, setRemoved] = useState(false);
 
   const listRef = useRef<HTMLDivElement | null>(null);
   const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
@@ -92,12 +122,30 @@ export function EventParticipantsPanel({ eventId, onBack, focusParticipants = fa
     }
   };
 
+  const handleExcel = async () => {
+    setExporting("excel");
+    setActionError(null);
+    try {
+      const blob = await downloadEventParticipantsExcel(eventId);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `ERA_event_${eventId}_participants.xlsx`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setActionError(describeActionError(error));
+    } finally {
+      setExporting(null);
+    }
+  };
+
   const copyAnnouncement = async () => {
     setShareBusy(true);
     setShareStatus("");
     try {
-      // Fetch on every click: the text must reflect the latest published edit,
-      // topic link and registration deep link.
       const { text } = await fetchEventShareText(eventId);
       setShareText(text);
       if (!navigator.clipboard?.writeText) {
@@ -114,6 +162,53 @@ export function EventParticipantsPanel({ eventId, onBack, focusParticipants = fa
       setShareStatus(describeActionError(error));
     } finally {
       setShareBusy(false);
+    }
+  };
+
+  const isListed = listedOverride ?? (meta.status === "ready" ? meta.data?.show_in_public_listing !== false : true);
+
+  const toggleListing = async () => {
+    if (busyListing) return;
+    setBusyListing(true);
+    setActionError(null);
+    try {
+      const updated = await setEventPublicListing(eventId, !isListed);
+      setListedOverride(updated.show_in_public_listing);
+    } catch (error) {
+      setActionError(describeActionError(error));
+    } finally {
+      setBusyListing(false);
+    }
+  };
+
+  const removeEvent = async () => {
+    if (busyRemove) return;
+    setBusyRemove(true);
+    setActionError(null);
+    try {
+      await cancelAdminEvent(eventId);
+      setConfirmRemove(false);
+      setRemoved(true);
+    } catch (error) {
+      setActionError(describeActionError(error));
+      setConfirmRemove(false);
+    } finally {
+      setBusyRemove(false);
+    }
+  };
+
+  const undoRemove = async () => {
+    if (busyRemove) return;
+    setBusyRemove(true);
+    setActionError(null);
+    try {
+      await restoreAdminEvent(eventId);
+      setRemoved(false);
+      refresh();
+    } catch (error) {
+      setActionError(describeActionError(error));
+    } finally {
+      setBusyRemove(false);
     }
   };
 
@@ -144,42 +239,149 @@ export function EventParticipantsPanel({ eventId, onBack, focusParticipants = fa
     [participants],
   );
 
+  const title = meta.status === "ready" ? meta.data?.title ?? "Мероприятие" : "Мероприятие";
+  const eventStatus = meta.status === "ready" ? meta.data?.status ?? "" : "";
+  const past = ["completed", "report_submitted"].includes(eventStatus);
+
+  if (block === "data") {
+    return (
+      <EventDetailsEditor
+        eventId={eventId}
+        onClose={() => { setBlock(null); refresh(); }}
+        onMessageRegistrants={onMessageRegistrants}
+      />
+    );
+  }
+  if (block === "poster") {
+    return <EventPosterEditor eventId={eventId} onBack={() => { setBlock(null); refresh(); }} />;
+  }
+
+  if (removed) {
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+        <Card data-testid="event-remove-undo-banner">
+          <strong>Мероприятие убрано</strong>
+          <p style={{ margin: "0.35rem 0 0", color: "var(--era-text-muted)" }}>{title} · записано в аудит</p>
+          <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.75rem" }}>
+            <button type="button" disabled={busyRemove} onClick={() => void undoRemove()}>
+              {busyRemove ? "Возвращаем…" : "Вернуть"}
+            </button>
+            <button type="button" className="era-btn-primary" onClick={onBack}>К списку</button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
       <button type="button" onClick={onBack} style={{ alignSelf: "flex-start" }}>← К мероприятиям</button>
+      <h1 style={{ margin: 0, fontSize: "1.35rem" }}>{title}</h1>
+      <p style={{ margin: 0, color: "var(--era-text-muted)", fontSize: "0.875rem" }}>
+        Одна страница управления: данные, афиша, участники и итоги.
+      </p>
+
+      {actionError && <p role="alert" style={{ color: "var(--era-error)", fontSize: "0.8125rem", margin: 0 }}>{actionError}</p>}
 
       <Card>
-        <strong>Управление карточкой</strong>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: ".5rem", marginTop: ".75rem" }}>
-          <button type="button" className="era-btn-primary" onClick={() => setEditor(editor === "details" ? null : "details")}>✎ Данные и ссылки</button>
-          <button type="button" onClick={() => setEditor(editor === "poster" ? null : "poster")}>▧ Афиша</button>
-        </div>
-        {editor === "details" && <EventDetailsEditor eventId={eventId} onClose={() => { setEditor(null); refresh(); }} />}
-        {editor === "poster" && <EventPosterEditor eventId={eventId} onBack={() => { setEditor(null); refresh(); }} />}
-      </Card>
-
-      <Card gradient>
-        <p style={{ margin: "0 0 .3rem", fontSize: ".75rem", fontWeight: 800, color: "var(--era-text-secondary)" }}>УЧАСТНИКИ СОБЫТИЯ</p>
-        <h2 style={{ margin: 0 }}>Присутствие подтверждает участник</h2>
-        <p style={{ margin: ".4rem 0 0", color: "var(--era-text-secondary)" }}>
-          Запустите событие, а в конце передайте присутствующим уникальный код. После ввода баллы начислятся автоматически.
+        <strong>Данные</strong>
+        <p style={{ margin: "0.35rem 0 0.75rem", color: "var(--era-text-muted)", fontSize: "0.82rem" }}>
+          Тот же экран, что при создании: текст, дата, место и настройки.
         </p>
+        <button type="button" className="era-btn-primary" onClick={() => setBlock("data")}>Открыть данные</button>
       </Card>
 
       <Card>
-        <strong>Поделиться мероприятием</strong>
-        <p style={{ margin: ".3rem 0 .7rem", color: "var(--era-text-muted)", fontSize: ".82rem" }}>
+        <strong>Афиша</strong>
+        <p style={{ margin: "0.35rem 0 0.75rem", color: "var(--era-text-muted)", fontSize: "0.82rem" }}>
+          Главное фото карточки и страницы события.
+        </p>
+        <button type="button" onClick={() => setBlock("poster")}>Изменить афишу</button>
+      </Card>
+
+      <Card>
+        <strong>Участники</strong>
+        <p style={{ margin: "0.35rem 0 0.75rem", color: "var(--era-text-muted)", fontSize: "0.82rem" }}>
+          Регистрации, Excel, сообщение записанным и код присутствия.
+        </p>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem" }}>
+          <button type="button" disabled={exporting !== null} onClick={() => void handleExcel()}>
+            {exporting === "excel" ? "Формируем Excel…" : "Скачать Excel"}
+          </button>
+          {onMessageRegistrants && (
+            <button type="button" onClick={() => onMessageRegistrants(eventId, title)}>Написать участникам</button>
+          )}
+        </div>
+        <div style={{ marginTop: "0.75rem" }}>
+          <RegistrantMessagePanel key={eventId} eventId={eventId} />
+        </div>
+        <div style={{ marginTop: "0.75rem" }}>
+          <EventLifecyclePanel eventId={eventId} onChanged={refresh} />
+        </div>
+      </Card>
+
+      <Card>
+        <strong>После события</strong>
+        <p style={{ margin: "0.35rem 0 0.75rem", color: "var(--era-text-muted)", fontSize: "0.82rem" }}>
+          {past ? "Что сделать дальше:" : "Когда мероприятие завершится:"}
+        </p>
+        <ol style={{ margin: "0 0 0.75rem", paddingLeft: "1.2rem", color: "var(--era-text-secondary)", fontSize: "0.875rem", lineHeight: 1.5 }}>
+          <li>Проверить явку</li>
+          <li>Фото-подтверждения</li>
+          <li>Сертификаты</li>
+          <li>Активности</li>
+        </ol>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem" }}>
+          {onOpenAttendanceProofs && (
+            <button type="button" onClick={onOpenAttendanceProofs}>Фото</button>
+          )}
+          {onOpenCertificates && (
+            <button type="button" onClick={onOpenCertificates}>Сертификаты</button>
+          )}
+          {onOpenActivities && (
+            <button type="button" onClick={onOpenActivities} style={{ gridColumn: "1 / -1" }}>Активности</button>
+          )}
+        </div>
+      </Card>
+
+      <Card>
+        <strong>Поделиться</strong>
+        <p style={{ margin: "0.3rem 0 0.7rem", color: "var(--era-text-muted)", fontSize: "0.82rem" }}>
           Актуальные дата, место, ссылка на тему и прямая регистрация. Ничего не отправляется автоматически.
         </p>
         <button type="button" onClick={() => void copyAnnouncement()} disabled={shareBusy}>
           {shareBusy ? "Подготавливаем…" : "Скопировать анонс"}
         </button>
         {shareStatus && <p role="status">{shareStatus}</p>}
-        {shareText && <textarea aria-label="Готовый анонс для копирования" readOnly value={shareText} rows={7} onFocus={(e) => e.currentTarget.select()}
-          style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: ".65rem" }} />}
+        {shareText && (
+          <textarea
+            aria-label="Готовый анонс для копирования"
+            readOnly
+            value={shareText}
+            rows={7}
+            onFocus={(e) => e.currentTarget.select()}
+            style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: "0.65rem" }}
+          />
+        )}
       </Card>
-      <RegistrantMessagePanel key={eventId} eventId={eventId} />
-      <EventLifecyclePanel eventId={eventId} onChanged={refresh} />
+
+      <Card>
+        <strong>Афиша и удаление</strong>
+        <div style={{ display: "grid", gap: "0.5rem", marginTop: "0.75rem" }}>
+          <button type="button" disabled={busyListing || meta.status !== "ready"} onClick={() => void toggleListing()}>
+            {isListed ? "Скрыть из общей афиши" : "Вернуть в общую афишу"}
+          </button>
+          <button
+            type="button"
+            data-testid={`event-remove-${eventId}`}
+            disabled={busyRemove}
+            onClick={() => setConfirmRemove(true)}
+            style={{ color: "var(--era-error, var(--era-red))", borderColor: "var(--era-error, var(--era-red))" }}
+          >
+            Убрать
+          </button>
+        </div>
+      </Card>
 
       {state.status === "ready" && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: ".5rem" }}>
@@ -193,16 +395,24 @@ export function EventParticipantsPanel({ eventId, onBack, focusParticipants = fa
 
       <Card>
         <strong>Скачать список</strong>
-        <p style={{ margin: ".3rem 0 .7rem", color: "var(--era-text-muted)", fontSize: ".82rem" }}>ФИО, телефон и организация из регистрационной формы. Доступно только организаторам.</p>
+        <p style={{ margin: ".3rem 0 .7rem", color: "var(--era-text-muted)", fontSize: ".82rem" }}>
+          ФИО, телефон и организация из регистрационной формы. Доступно только организаторам.
+        </p>
         <div style={{ display: "grid", gridTemplateColumns: "1.2fr .8fr", gap: ".5rem" }}>
-          <button type="button" className="era-btn-primary" disabled={exporting !== null} onClick={() => void handleExport("xlsx")}>{exporting === "xlsx" ? "Готовим…" : "↓ XLSX"}</button>
-          <button type="button" disabled={exporting !== null} onClick={() => void handleExport("csv")}>{exporting === "csv" ? "Готовим…" : "↓ CSV"}</button>
+          <button type="button" className="era-btn-primary" disabled={exporting !== null} onClick={() => void handleExport("xlsx")}>
+            {exporting === "xlsx" ? "Готовим…" : "↓ XLSX"}
+          </button>
+          <button type="button" disabled={exporting !== null} onClick={() => void handleExport("csv")}>
+            {exporting === "csv" ? "Готовим…" : "↓ CSV"}
+          </button>
         </div>
       </Card>
 
       <div ref={listRef} style={{ scrollMarginTop: ".5rem" }}>
         <strong>Участники · {stats.registrations}</strong>
-        <p style={{ margin: ".25rem 0 .5rem", color: "var(--era-text-muted)", fontSize: ".8rem" }}>Сначала новые регистрации. Список в Excel автоматически приходит владельцу в Telegram после каждой новой регистрации.</p>
+        <p style={{ margin: ".25rem 0 .5rem", color: "var(--era-text-muted)", fontSize: ".8rem" }}>
+          Сначала новые регистрации. Список в Excel автоматически приходит владельцу в Telegram после каждой новой регистрации.
+        </p>
         <div
           role="group"
           aria-label="Группы участников"
@@ -237,13 +447,22 @@ export function EventParticipantsPanel({ eventId, onBack, focusParticipants = fa
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 180px), 1fr))", gap: ".5rem", minWidth: 0 }}>
-        <input aria-label="Поиск участника" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Поиск участника" style={{ width: "100%", minWidth: 0, boxSizing: "border-box" }} />
-        <select aria-label="Фильтр участников" value={filter} onChange={(event) => setFilter(event.target.value as FilterValue)} style={{ width: "100%", minWidth: 0, boxSizing: "border-box" }}>
+        <input
+          aria-label="Поиск участника"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Поиск участника"
+          style={{ width: "100%", minWidth: 0, boxSizing: "border-box" }}
+        />
+        <select
+          aria-label="Фильтр участников"
+          value={filter}
+          onChange={(event) => setFilter(event.target.value as FilterValue)}
+          style={{ width: "100%", minWidth: 0, boxSizing: "border-box" }}
+        >
           {FILTERS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
         </select>
       </div>
-
-      {actionError && <p style={{ color: "var(--era-error)", fontSize: "0.8125rem", margin: 0 }}>{actionError}</p>}
 
       {state.status === "loading" && <p style={{ color: "var(--era-text-muted)" }}>Загрузка участников…</p>}
       {state.status === "error" && (
@@ -255,8 +474,12 @@ export function EventParticipantsPanel({ eventId, onBack, focusParticipants = fa
       {state.status === "ready" && (
         <button type="button" onClick={refresh} style={{ alignSelf: "flex-start" }}>Обновить участников</button>
       )}
-      {state.status === "ready" && participants.length === 0 && <EmptyState text="Пока никто не зарегистрирован. Как только появится первая регистрация, участник будет здесь." />}
-      {state.status === "ready" && participants.length > 0 && filtered.length === 0 && <EmptyState text="По этому поиску участников нет. Измените имя или фильтр." />}
+      {state.status === "ready" && participants.length === 0 && (
+        <EmptyState text="Пока никто не зарегистрирован. Как только появится первая регистрация, участник будет здесь." />
+      )}
+      {state.status === "ready" && participants.length > 0 && filtered.length === 0 && (
+        <EmptyState text="По этому поиску участников нет. Измените имя или фильтр." />
+      )}
 
       {filtered.map((participant) => {
         const contactParts = [participant.organization, participant.phone]
@@ -294,10 +517,34 @@ export function EventParticipantsPanel({ eventId, onBack, focusParticipants = fa
           </Card>
         );
       })}
+
+      <BottomSheet open={confirmRemove} onClose={() => { if (!busyRemove) setConfirmRemove(false); }} title="Убрать мероприятие?">
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+          <strong style={{ overflowWrap: "anywhere" }}>{title}</strong>
+          <p data-testid="event-remove-registrations-note" style={{ margin: 0, fontSize: "0.875rem", fontWeight: 600 }}>
+            {stats.registrations > 0
+              ? past
+                ? `Зарегистрировано участников: ${stats.registrations}. Мероприятие уже завершено, повторное уведомление об отмене не отправится.`
+                : `Зарегистрировано участников: ${stats.registrations}. Им придёт уведомление «Мероприятие отменено».`
+              : "Регистраций пока нет."}
+          </p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem" }}>
+            <button type="button" disabled={busyRemove} onClick={() => setConfirmRemove(false)}>Отмена</button>
+            <button type="button" className="era-btn-primary" disabled={busyRemove} onClick={() => void removeEvent()}>
+              {busyRemove ? "Убираем…" : "Убрать мероприятие"}
+            </button>
+          </div>
+        </div>
+      </BottomSheet>
     </div>
   );
 }
 
 function Metric({ value, label }: { value: number; label: string }) {
-  return <Card style={{ padding: ".8rem" }}><div style={{ fontSize: "1.6rem", fontWeight: 900 }}>{value}</div><div style={{ color: "var(--era-text-muted)", fontSize: ".8rem" }}>{label}</div></Card>;
+  return (
+    <Card style={{ padding: ".8rem" }}>
+      <div style={{ fontSize: "1.6rem", fontWeight: 900 }}>{value}</div>
+      <div style={{ color: "var(--era-text-muted)", fontSize: ".8rem" }}>{label}</div>
+    </Card>
+  );
 }

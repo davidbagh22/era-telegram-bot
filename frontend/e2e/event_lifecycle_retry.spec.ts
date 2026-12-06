@@ -51,8 +51,7 @@ test("admin retries a failed lifecycle read and refreshes status without writes"
     .getByRole("button", { name: "Я", exact: true }).click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: /Мероприятия и участники/ }).click();
-  await page.getByText("E2E состояние мероприятия").click();
+    await page.getByText("E2E состояние мероприятия").click();
 
   await expect(page.getByText("Не удалось загрузить управление мероприятием.")).toBeVisible();
   await page.getByRole("button", { name: "Повторить загрузку управления" }).click();

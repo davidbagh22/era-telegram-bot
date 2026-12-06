@@ -9,8 +9,9 @@ test("wizard task deadline persists an absolute instant and reopens in editor lo
     .getByRole("button", { name: "Я", exact: true }).click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).first().click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).click();
+  await page.getByRole("button", { name: "＋ Создать" }).first().click();
+  await page.getByTestId("event-editor-form").locator("summary").filter({ hasText: "Ещё" }).click();
+  await page.getByRole("button", { name: "Открыть подробный конструктор" }).click();
   await page.getByLabel("Название", { exact: true }).fill("E2E срок задания, только черновик");
   for (let step = 1; step < 7; step += 1) {
     await page.getByRole("button", { name: "Продолжить" }).click();
@@ -53,8 +54,9 @@ test("wizard program time and presenter remain usable at 320px", async ({ page }
     .getByRole("button", { name: "Я", exact: true }).click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).first().click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).click();
+  await page.getByRole("button", { name: "＋ Создать" }).first().click();
+  await page.getByTestId("event-editor-form").locator("summary").filter({ hasText: "Ещё" }).click();
+  await page.getByRole("button", { name: "Открыть подробный конструктор" }).click();
   await page.getByLabel("Название", { exact: true }).fill("E2E мобильная программа, только черновик");
   for (let step = 1; step < 6; step += 1) {
     await page.getByRole("button", { name: "Продолжить" }).click();
@@ -85,8 +87,9 @@ test("wizard navigation preserves newer edits while a save response is pending",
     .getByRole("button", { name: "Я", exact: true }).click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).first().click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).click();
+  await page.getByRole("button", { name: "＋ Создать" }).first().click();
+  await page.getByTestId("event-editor-form").locator("summary").filter({ hasText: "Ещё" }).click();
+  await page.getByRole("button", { name: "Открыть подробный конструктор" }).click();
 
   let unblock: () => void = () => {};
   let notifyIntercepted: () => void = () => {};
@@ -128,8 +131,9 @@ test("wizard stays open when newer edits arrive during save-and-exit", async ({ 
     .getByRole("button", { name: "Я", exact: true }).click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).first().click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).click();
+  await page.getByRole("button", { name: "＋ Создать" }).first().click();
+  await page.getByTestId("event-editor-form").locator("summary").filter({ hasText: "Ещё" }).click();
+  await page.getByRole("button", { name: "Открыть подробный конструктор" }).click();
 
   let unblock: () => void = () => {};
   let notifyIntercepted: () => void = () => {};
@@ -170,8 +174,9 @@ test("wizard keeps edits typed while the exit draft-list refresh is pending", as
     .getByRole("button", { name: "Я", exact: true }).click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).first().click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).click();
+  await page.getByRole("button", { name: "＋ Создать" }).first().click();
+  await page.getByTestId("event-editor-form").locator("summary").filter({ hasText: "Ещё" }).click();
+  await page.getByRole("button", { name: "Открыть подробный конструктор" }).click();
 
   let unblock: () => void = () => {};
   let notifyIntercepted: () => void = () => {};

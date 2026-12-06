@@ -19,7 +19,7 @@ import type {
 import { describeActionError, fetchProjects } from "../../../api/client";
 import { Card } from "../../../components/Card";
 import { useAsync } from "../../../hooks/useAsync";
-import { QuickEventCreateDialog } from "./QuickEventCreateDialog";
+import { EventEditorForm } from "./EventEditorForm";
 
 const STEP_TITLES = [
   "Основное",
@@ -183,7 +183,23 @@ export function AdminEventCreatePanel() {
   useEffect(() => {
     let active = true;
     listEventDrafts()
-      .then((items) => { if (active) setDrafts(items); })
+      .then((items) => {
+        if (!active) return;
+        setDrafts(items);
+        // One-screen create: skip the fast/constructor fork and open a blank form.
+        if (items.length === 0) {
+          void createEventDraft("quick")
+            .then((item) => {
+              if (!active) return;
+              baselineRef.current = item;
+              setDraft(item);
+              setSaveLabel("Черновик создан ✓");
+            })
+            .catch((reason) => {
+              if (active) setError(describeActionError(reason));
+            });
+        }
+      })
       .catch(() => { if (active) setDrafts([]); });
     return () => { active = false; };
   }, []);
@@ -334,40 +350,60 @@ export function AdminEventCreatePanel() {
   if (!draft) {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-        <Card gradient>
-          <p style={{ margin: "0 0 .3rem", fontSize: "var(--era-text-xs)", fontWeight: 800, textTransform: "uppercase", color: "var(--era-text-secondary)" }}>Конструктор события</p>
-          <h2 style={{ margin: 0, fontSize: "var(--era-text-2xl)" }}>Как создаём мероприятие?</h2>
-          <p style={{ margin: ".5rem 0 0", color: "var(--era-text-secondary)" }}>Можно вставить готовый анонс и прикрепить фото или заполнить подробный конструктор.</p>
+        <Card>
+          <h2 style={{ margin: 0, fontSize: "var(--era-text-2xl)" }}>Новое мероприятие</h2>
+          <p style={{ margin: ".5rem 0 0", color: "var(--era-text-secondary)" }}>
+            Один экран: текст, дата, место и фото. Редкие настройки — в блоке «Ещё».
+          </p>
         </Card>
         <button type="button" className="era-btn-primary" disabled={busy} onClick={() => void begin("quick")} style={{ width: "100%" }}>
-          {busy ? "Создаём…" : "⚡ Быстро: текст и фото"}
-        </button>
-        <button type="button" disabled={busy} onClick={() => void begin()} style={{ width: "100%" }}>
           {busy ? "Создаём…" : "＋ Создать мероприятие"}
         </button>
         {(drafts ?? []).length > 0 && (
           <section>
-            <h3 style={{ margin: "0 0 .55rem" }}>Продолжить создание</h3>
+            <h3 style={{ margin: "0 0 .55rem" }}>Продолжить черновик</h3>
             <div style={{ display: "flex", flexDirection: "column", gap: ".5rem" }}>
               {(drafts ?? []).map((item) => (
                 <button key={item.id} type="button" onClick={() => { baselineRef.current = item; setDraft(item); setSaveLabel("Черновик восстановлен ✓"); }} style={{ textAlign: "left", padding: ".85rem" }}>
                   <strong>{item.title || "Новое мероприятие"}</strong>
-                  <span style={{ display: "block", marginTop: 3, color: "var(--era-text-muted)", fontSize: ".8rem" }}>{item.creation_mode === "quick" ? "Быстрый ввод · текст и фото" : `Шаг ${item.wizard_step} из 10 · ${STEP_TITLES[item.wizard_step - 1]}`}</span>
+                  <span style={{ display: "block", marginTop: 3, color: "var(--era-text-muted)", fontSize: ".8rem" }}>
+                    {item.creation_mode === "quick"
+                      ? "Черновик · один экран"
+                      : `Конструктор · шаг ${item.wizard_step} из 10 · ${STEP_TITLES[item.wizard_step - 1]}`}
+                  </span>
                 </button>
               ))}
             </div>
           </section>
         )}
+        <details>
+          <summary>Ещё</summary>
+          <button type="button" disabled={busy} onClick={() => void begin("wizard")} style={{ width: "100%", marginTop: "0.5rem" }}>
+            {busy ? "Создаём…" : "Открыть подробный конструктор"}
+          </button>
+        </details>
         {error && <p role="alert" style={{ color: "var(--era-error)" }}>{error}</p>}
-
       </div>
     );
   }
 
   if (draft.creation_mode === "quick") {
-    return <QuickEventCreateDialog draft={draft} posterUrl={posterUrl} busy={busy} saving={saving} saveLabel={saveLabel} error={error}
-      onChange={mutate} onClose={leaveDraft} onPublish={publish} onPoster={changePoster}
-      onWizard={() => mutate((current) => ({ ...current, creation_mode: "wizard" }))} />;
+    return (
+      <EventEditorForm
+        mode="create"
+        draft={draft}
+        posterUrl={posterUrl}
+        busy={busy}
+        saving={saving}
+        saveLabel={saveLabel}
+        error={error}
+        onChange={mutate}
+        onClose={leaveDraft}
+        onSubmit={publish}
+        onPoster={changePoster}
+        onOpenWizard={() => mutate((current) => ({ ...current, creation_mode: "wizard" }))}
+      />
+    );
   }
 
   if (draft.is_complete && draft.status !== "draft") {

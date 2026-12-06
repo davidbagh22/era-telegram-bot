@@ -10,7 +10,7 @@ export function AdminRecentRegistrations({ onOpen }: { onOpen: () => void }) {
       <h2>Последние записи</h2>
       {recent.status === "loading" && <p className="era-admin-attention-clear">Загружаем записи…</p>}
       {recent.status === "error" && (
-        <p role="status" className="era-admin-attention-clear">Не удалось загрузить последние записи. Списки есть в «Мероприятия и участники».</p>
+        <p role="status" className="era-admin-attention-clear">Не удалось загрузить последние записи. Откройте список мероприятий выше.</p>
       )}
       {recent.status === "ready" && recent.data.length === 0 && (
         <p className="era-admin-attention-clear">Пока никто не записался на мероприятия.</p>

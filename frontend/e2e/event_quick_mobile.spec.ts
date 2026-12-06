@@ -8,13 +8,12 @@ test("quick event date and time fit a 320px Telegram viewport", async ({ page })
     .getByRole("button", { name: "Я", exact: true }).click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).first().click();
-  await page.getByRole("button", { name: /Быстро: текст и фото/ }).click();
+  await page.getByRole("button", { name: "＋ Создать" }).first().click();
 
-  const dialog = page.getByRole("dialog", { name: "Быстрое создание" });
-  await expect(dialog).toBeVisible();
-  const date = dialog.getByLabel("Дата", { exact: true });
-  const time = dialog.getByLabel("Время", { exact: true });
+  const form = page.getByTestId("event-editor-form");
+  await expect(form).toBeVisible();
+  const date = form.getByLabel("Дата", { exact: true });
+  const time = form.getByLabel("Время", { exact: true });
   await expect(date).toBeVisible();
   await expect(time).toBeVisible();
   await date.fill("2026-11-20");
@@ -23,7 +22,7 @@ test("quick event date and time fit a 320px Telegram viewport", async ({ page })
   await expect(time).toHaveValue("18:30");
 
   const [outer, dateBox, timeBox] = await Promise.all([
-    dialog.boundingBox(), date.boundingBox(), time.boundingBox(),
+    form.boundingBox(), date.boundingBox(), time.boundingBox(),
   ]);
   expect(outer).not.toBeNull();
   expect(dateBox).not.toBeNull();
