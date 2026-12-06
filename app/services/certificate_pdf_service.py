@@ -1,8 +1,9 @@
 """Landscape participation certificate PDF.
 
 Layout matches the owner-approved cream certificate: textured paper, thin dark
-double border, transparent ERA mark, centered body copy, footer with signatory
-on the left (seal beside it) and certificate id / issue date on the right.
+double border, transparent ERA mark, centered body copy, seal in the lower
+middle of the page, footer with signatory on the left and certificate id /
+issue date on the right.
 """
 from __future__ import annotations
 
@@ -24,6 +25,12 @@ INK = "#1A1520"
 MUTED = "#5A534A"
 ORG = "#6B3A1F"
 BORDER = "#2A241C"
+
+# Seal sits in the lower-middle band (horizontally centered), not bottom-left.
+SEAL_SIZE_MM = 38.0
+SEAL_BOTTOM_MM = 42.0
+# Gap between the date baseline and the top of the seal (avoids overlap on wrapped titles).
+SEAL_BELOW_TEXT_CLEARANCE_MM = 8.0
 
 # Owner-approved cream copy. Keep these short and formal; name/event stay dynamic.
 ORG_LINE = "ОБЪЕДИНЕНИЕ ЛИДЕРОВ И КУЛЬТУРНЫХ ИНИЦИАТИВ"
@@ -132,6 +139,34 @@ def _draw_tracked_string(canvas, text: str, x: float, y: float, *, font: str, si
         cursor += canvas.stringWidth(ch, font, size) + tracking
 
 
+def seal_placement(
+    page_width: float,
+    page_height: float,
+    *,
+    below_y: float | None = None,
+) -> tuple[float, float, float]:
+    """Return (x, y, size) for the seal: horizontally centered, lower-middle band.
+
+    Coordinates are PDF points with origin at the bottom-left. Size is the
+    drawn square edge. When ``below_y`` is the body-text baseline (event date),
+    the seal top stays under that line so wrapped titles cannot collide with it.
+    """
+    from reportlab.lib.units import mm
+
+    size = SEAL_SIZE_MM * mm
+    x = (page_width - size) / 2
+    preferred_y = SEAL_BOTTOM_MM * mm
+    min_y = 18 * mm
+    # Prefer the designed lower-middle band; never climb into the upper half.
+    max_y = page_height / 2 - size / 2
+    if below_y is not None:
+        # seal top = y + size; keep clearance under the date baseline.
+        max_from_text = below_y - SEAL_BELOW_TEXT_CLEARANCE_MM * mm - size
+        preferred_y = min(preferred_y, max_from_text)
+    y = max(min_y, min(preferred_y, max_y))
+    return x, y, size
+
+
 def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=False):
     """Landscape cream certificate with transparent brand mark and crisp seal."""
     from reportlab.lib import colors
@@ -234,8 +269,9 @@ def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=Fals
     c.setFillColor(colors.HexColor(MUTED))
     c.setFont(body_font, 12)
     c.drawCentredString(cx, y, format_event_date_ru(snapshot["event_date"]))
+    date_baseline_y = y
 
-    # Footer: seal + signatory on the left, id / issued on the right.
+    # Seal in the lower-middle (page center horizontally); footer text stays split.
     footer_y = 22 * mm
     signatory = str(snapshot.get("signatory") or "").strip()
     use_seal = (
@@ -245,27 +281,24 @@ def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=Fals
     )
     left_x = 24 * mm
     if use_seal:
-        seal_size = 32 * mm
+        seal_x, seal_y, seal_size = seal_placement(width, height, below_y=date_baseline_y)
         c.drawImage(
             ImageReader(str(SEAL_PATH)),
-            left_x,
-            footer_y + 6 * mm,
+            seal_x,
+            seal_y,
             width=seal_size,
             height=seal_size,
             mask="auto",
             preserveAspectRatio=True,
             anchor="sw",
         )
-        text_x = left_x + seal_size + 4 * mm
-    else:
-        text_x = left_x
 
     c.setFillColor(colors.HexColor(MUTED))
     c.setFont(body_font, 9)
     if signatory:
-        c.drawString(text_x, footer_y + 14 * mm, f"{SIGNATORY_PREFIX} · {format_signatory_display(signatory)}")
+        c.drawString(left_x, footer_y + 14 * mm, f"{SIGNATORY_PREFIX} · {format_signatory_display(signatory)}")
     else:
-        c.drawString(text_x, footer_y + 14 * mm, PLACEHOLDER_SIGN)
+        c.drawString(left_x, footer_y + 14 * mm, PLACEHOLDER_SIGN)
 
     right_x = width - 24 * mm
     c.setFont(body_font, 9)
