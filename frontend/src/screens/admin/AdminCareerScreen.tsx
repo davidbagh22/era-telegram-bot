@@ -14,6 +14,7 @@ import { SkeletonCard } from "../../components/Skeleton";
 import { StatusBanner } from "../../components/StatusBanner";
 import { useToast } from "../../components/Toast";
 import type { AdminCareerItem, AdminRecommendation } from "../../types/career";
+import { yerevanTodayIso } from "../../utils/feedDate";
 import { safeEvidenceUrl } from "../../utils/safeEvidenceUrl";
 
 function openBlob(blob: Blob, filename: string) {
@@ -64,7 +65,7 @@ export function AdminCareerScreen() {
   const [comments, setComments] = useState<Record<number, string>>({});
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [reason, setReason] = useState("");
-  const [eventDate, setEventDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [eventDate, setEventDate] = useState(() => yerevanTodayIso());
   const [recipientsRaw, setRecipientsRaw] = useState("");
   const [manualFiles, setManualFiles] = useState<ManualCertificateFile[]>([]);
   const toast = useToast();

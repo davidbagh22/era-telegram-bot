@@ -1,6 +1,7 @@
 """Admin manual certificate PDF rendering (no DB issue, no Telegram delivery)."""
 from __future__ import annotations
 
+import asyncio
 import base64
 import re
 from datetime import UTC, date, datetime
@@ -100,7 +101,14 @@ async def render_manual_certificates(
         }
         # Cosmetic local id only — not a persisted CertificateIssue number.
         number = f"ERA-CERT-ADMIN-{index:03d}"
-        pdf = build_certificate_pdf(snapshot, number=number, issued_at=issued_at, revoked=False)
+        # PDF render is CPU-bound; keep the event loop free for webhooks/ready.
+        pdf = await asyncio.to_thread(
+            build_certificate_pdf,
+            snapshot,
+            number=number,
+            issued_at=issued_at,
+            revoked=False,
+        )
         filename = f"certificate-{_safe_filename(full_name)}.pdf"
         files.append(
             {
