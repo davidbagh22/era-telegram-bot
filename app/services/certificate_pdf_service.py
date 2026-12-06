@@ -1,8 +1,9 @@
 """Landscape participation certificate PDF.
 
 Layout matches the owner-approved cream certificate: textured paper, thin dark
-double border, transparent ERA mark, centered body copy, footer with signatory
-on the left (seal beside it) and certificate id / issue date on the right.
+double border, transparent ERA mark, centered body copy, seal in the lower
+middle of the page, footer with signatory on the left and certificate id /
+issue date on the right.
 """
 from __future__ import annotations
 
@@ -24,6 +25,10 @@ INK = "#1A1520"
 MUTED = "#5A534A"
 ORG = "#6B3A1F"
 BORDER = "#2A241C"
+
+# Seal sits in the lower-middle band (horizontally centered), not bottom-left.
+SEAL_SIZE_MM = 38.0
+SEAL_BOTTOM_MM = 42.0
 
 # Owner-approved cream copy. Keep these short and formal; name/event stay dynamic.
 ORG_LINE = "ОБЪЕДИНЕНИЕ ЛИДЕРОВ И КУЛЬТУРНЫХ ИНИЦИАТИВ"
@@ -132,6 +137,25 @@ def _draw_tracked_string(canvas, text: str, x: float, y: float, *, font: str, si
         cursor += canvas.stringWidth(ch, font, size) + tracking
 
 
+def seal_placement(page_width: float, page_height: float) -> tuple[float, float, float]:
+    """Return (x, y, size) for the seal: horizontally centered, lower-middle band.
+
+    Coordinates are PDF points with origin at the bottom-left. Size is the
+    drawn square edge. Kept as a helper so tests can assert the seal is not
+    pinned to the bottom-left corner.
+    """
+    from reportlab.lib.units import mm
+
+    size = SEAL_SIZE_MM * mm
+    x = (page_width - size) / 2
+    y = SEAL_BOTTOM_MM * mm
+    # Keep the stamp inside the inner border with a small margin.
+    min_y = 18 * mm
+    max_y = page_height / 2 - size / 2
+    y = max(min_y, min(y, max_y))
+    return x, y, size
+
+
 def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=False):
     """Landscape cream certificate with transparent brand mark and crisp seal."""
     from reportlab.lib import colors
@@ -235,7 +259,7 @@ def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=Fals
     c.setFont(body_font, 12)
     c.drawCentredString(cx, y, format_event_date_ru(snapshot["event_date"]))
 
-    # Footer: seal + signatory on the left, id / issued on the right.
+    # Seal in the lower-middle (page center horizontally); footer text stays split.
     footer_y = 22 * mm
     signatory = str(snapshot.get("signatory") or "").strip()
     use_seal = (
@@ -245,27 +269,24 @@ def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=Fals
     )
     left_x = 24 * mm
     if use_seal:
-        seal_size = 32 * mm
+        seal_x, seal_y, seal_size = seal_placement(width, height)
         c.drawImage(
             ImageReader(str(SEAL_PATH)),
-            left_x,
-            footer_y + 6 * mm,
+            seal_x,
+            seal_y,
             width=seal_size,
             height=seal_size,
             mask="auto",
             preserveAspectRatio=True,
             anchor="sw",
         )
-        text_x = left_x + seal_size + 4 * mm
-    else:
-        text_x = left_x
 
     c.setFillColor(colors.HexColor(MUTED))
     c.setFont(body_font, 9)
     if signatory:
-        c.drawString(text_x, footer_y + 14 * mm, f"{SIGNATORY_PREFIX} · {format_signatory_display(signatory)}")
+        c.drawString(left_x, footer_y + 14 * mm, f"{SIGNATORY_PREFIX} · {format_signatory_display(signatory)}")
     else:
-        c.drawString(text_x, footer_y + 14 * mm, PLACEHOLDER_SIGN)
+        c.drawString(left_x, footer_y + 14 * mm, PLACEHOLDER_SIGN)
 
     right_x = width - 24 * mm
     c.setFont(body_font, 9)

@@ -9,9 +9,12 @@ from pypdf import PdfReader
 from app.services import certificate_pdf_service as service
 from app.services.certificate_pdf_service import (
     BRAND_LOGO_PATH,
+    SEAL_BOTTOM_MM,
     SEAL_PATH,
+    SEAL_SIZE_MM,
     build_certificate_pdf,
     format_event_date_ru,
+    seal_placement,
 )
 
 
@@ -124,6 +127,26 @@ def test_cream_layout_uses_dynamic_fields_not_hardcoded_owner_name():
         image.image is not None and image.image.mode == "RGBA" and min(image.image.size) >= 1600
         for image in images
     ), "crisp seal must ship with this layout"
+
+
+def test_seal_placement_is_horizontally_centered_lower_middle():
+    """David: seal belongs toward the middle of the page, not bottom-left only."""
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.units import mm
+
+    width, height = landscape(A4)
+    x, y, size = seal_placement(width, height)
+
+    assert abs(size - SEAL_SIZE_MM * mm) < 0.01
+    # Center of the seal must sit near the page horizontal midpoint.
+    seal_center_x = x + size / 2
+    assert abs(seal_center_x - width / 2) < 0.5
+    # Not pinned to the former bottom-left corner (24mm / ~28mm).
+    assert x > width * 0.35
+    assert y >= 30 * mm
+    assert abs(y - SEAL_BOTTOM_MM * mm) < 0.5
+    # Stay in the lower half so body copy stays readable.
+    assert y + size < height * 0.55
 
 
 def test_format_event_date_ru():
