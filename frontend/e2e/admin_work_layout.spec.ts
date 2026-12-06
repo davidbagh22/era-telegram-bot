@@ -84,7 +84,7 @@ test("admin Люди → Задания участникам collapses boilerpla
   }
 });
 
-test("admin События → Мероприятия formats date cleanly, keeps status pill single-line, and aligns action grid across 320–430px", async ({ page }) => {
+test("admin События formats date cleanly, keeps status pill single-line, and opens manage page on tap across 320–430px", async ({ page }) => {
   await page.route("**/api/v1/admin/events/operational", (route) =>
     route.fulfill({
       status: 200,
@@ -120,8 +120,7 @@ test("admin События → Мероприятия formats date cleanly, keep
 
   await enterAdminWorkspace(page);
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: /Мероприятия и участники/ }).click();
-
+  
   await expect(page.getByText("12 декабря, 18:00")).toBeVisible();
   await expect(page.getByText("29 ноября, 14:00")).toBeVisible();
   await expect(page.getByText("2026-12-12")).toHaveCount(0);
@@ -141,33 +140,24 @@ test("admin События → Мероприятия formats date cleanly, keep
     expect(pillBox!.height).toBeLessThanOrEqual(32);
     expect(pillBox!.y + pillBox!.height).toBeLessThanOrEqual(titleBox!.y + 2);
 
-    // Full-width action buttons align cleanly to the exact same left edge & width.
-    const actions1 = page.getByTestId("event-actions-601");
-    const participantsBtn1 = await actions1.getByRole("button", { name: "Участники · 8" }).boundingBox();
-    const hideBtn1 = await actions1.getByRole("button", { name: "Скрыть из общей афиши" }).boundingBox();
-    const editBtn1 = await actions1.getByRole("button", { name: "Редактировать мероприятие" }).boundingBox();
-    const posterBtn1 = await actions1.getByRole("button", { name: "Изменить афишу" }).boundingBox();
-    const removeBtn1 = await actions1.getByRole("button", { name: "Убрать", exact: true }).boundingBox();
-    expect(participantsBtn1).not.toBeNull();
-    expect(hideBtn1).not.toBeNull();
-    expect(editBtn1).not.toBeNull();
-    expect(posterBtn1).not.toBeNull();
-    expect(removeBtn1).not.toBeNull();
-
-    expect(Math.abs(participantsBtn1!.x - hideBtn1!.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(participantsBtn1!.width - hideBtn1!.width)).toBeLessThanOrEqual(1);
-    expect(Math.abs(participantsBtn1!.x - removeBtn1!.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(participantsBtn1!.width - removeBtn1!.width)).toBeLessThanOrEqual(1);
-    expect(Math.abs(participantsBtn1!.x - editBtn1!.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(editBtn1!.width - posterBtn1!.width)).toBeLessThanOrEqual(2);
-
-    // Second card («Вернуть в общую афишу») also shares the exact left alignment.
-    const actions2 = page.getByTestId("event-actions-602");
-    const participantsBtn2 = await actions2.getByRole("button", { name: "Участники · 5" }).boundingBox();
-    const showBtn2 = await actions2.getByRole("button", { name: "Вернуть в общую афишу" }).boundingBox();
-    expect(Math.abs(participantsBtn2!.x - showBtn2!.x)).toBeLessThanOrEqual(1);
-    expect(Math.abs(participantsBtn2!.width - showBtn2!.width)).toBeLessThanOrEqual(1);
+    // List cards are tappable; remove stays on the card, management opens on tap.
+    const card1 = page.getByTestId("event-card-601");
+    const remove1 = page.getByTestId("event-remove-601");
+    await expect(card1).toBeVisible();
+    await expect(remove1).toBeVisible();
+    const cardBox = await card1.boundingBox();
+    const removeBox = await remove1.boundingBox();
+    expect(cardBox).not.toBeNull();
+    expect(removeBox).not.toBeNull();
+    expect(Math.abs(cardBox!.x - removeBox!.x)).toBeLessThanOrEqual(8);
+    await expect(page.getByTestId("event-card-602")).toBeVisible();
+    await expect(page.getByText("Скрыто из общей афиши")).toBeVisible();
   }
+
+  await page.getByTestId("event-card-601").click();
+  await expect(page.getByRole("button", { name: "Открыть данные" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Изменить афишу" })).toBeVisible();
+  await expect(page.getByText("Участники", { exact: true }).first()).toBeVisible();
 });
 
 test("admin События → Мероприятия → Участники renders even filter chips and clean rows across 320–430px", async ({ page }) => {
@@ -234,8 +224,7 @@ test("admin События → Мероприятия → Участники ren
 
   await enterAdminWorkspace(page);
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: /Мероприятия и участники/ }).click();
-  await page.getByRole("button", { name: "Участники · 2" }).click();
+  await page.getByTestId("event-card-701").click();
 
   await expect(page.getByText("Aneta Martirosyan")).toBeVisible();
   await expect(page.getByText("@aneet.m · +37477554442")).toBeVisible();

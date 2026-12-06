@@ -49,7 +49,7 @@ class AdminEventPosterPreviewTests(unittest.IsolatedAsyncioTestCase):
     def test_editor_components_do_not_use_public_poster_urls(self):
         root = Path(__file__).resolve().parents[1]
         components = [
-            root / "frontend/src/screens/admin/events/QuickEventCreateDialog.tsx",
+            root / "frontend/src/screens/admin/events/EventEditorForm.tsx",
             root / "frontend/src/screens/admin/events/AdminEventCreatePanel.tsx",
         ]
         for component in components:

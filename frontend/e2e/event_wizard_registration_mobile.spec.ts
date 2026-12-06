@@ -1,15 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { openEventWizard } from "./admin_event_create";
 
 // Disposable CI admin fixture only: no event publication, registration or Telegram delivery.
 test("registration deadline fits a 320px Telegram viewport", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
-  await page.goto("/app/?devTelegramId=900003");
-  await page.getByRole("navigation", { name: "Основная навигация" })
-    .getByRole("button", { name: "Я", exact: true }).click();
-  await page.getByRole("button", { name: /Управление ЭРА/ }).click();
-  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).first().click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).click();
+  await openEventWizard(page);
   for (let step = 2; step <= 4; step += 1) {
     await page.getByRole("button", { name: "Продолжить" }).click();
     await expect(page.getByText(`ШАГ ${step} ИЗ 10`)).toBeVisible();

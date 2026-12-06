@@ -189,7 +189,12 @@ class AdminHomeContractTests(unittest.TestCase):
         self.assertIn("Создать мероприятие", self.events)
         self.assertIn('"events-create": "create"', self.admin)
         self.assertIn('"events-operations": "operations"', self.admin)
-        self.assertLess(self.events.index('value: "operations"'), self.events.index('value: "moderation"'))
+        # List-first hub: default operations list + Создать / Ещё (moderation under Ещё).
+        self.assertIn('initialSection ?? "operations"', self.events)
+        self.assertIn("＋ Создать", self.events)
+        self.assertLess(self.events.index('setSection("create")'), self.events.index('setSection("more")'))
+        self.assertIn("На согласовании", self.events)
+        self.assertIn('setSection("moderation")', self.events)
 
     def test_bot_admin_deep_links_keep_landing_on_the_same_function(self) -> None:
         for section in (

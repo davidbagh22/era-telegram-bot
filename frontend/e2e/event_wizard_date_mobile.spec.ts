@@ -1,15 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { openEventWizard } from "./admin_event_create";
 
 // CI-only admin fixture: creates a disposable draft and never publishes it.
 test("wizard date and start time fit a 320px Telegram viewport", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
-  await page.goto("/app/?devTelegramId=900003");
-  await page.getByRole("navigation", { name: "Основная навигация" })
-    .getByRole("button", { name: "Я", exact: true }).click();
-  await page.getByRole("button", { name: /Управление ЭРА/ }).click();
-  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).first().click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).click();
+  await openEventWizard(page);
   await page.getByRole("button", { name: "Продолжить" }).click();
   await expect(page.getByText("ШАГ 2 ИЗ 10")).toBeVisible();
 

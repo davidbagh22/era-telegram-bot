@@ -47,7 +47,7 @@ test("published poster editor recovers from draft and image GET failures", async
     .getByRole("button", { name: "Я", exact: true }).click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: /Мероприятия и участники/ }).click();
+  await page.getByTestId("event-card-4244").click();
   await page.getByRole("button", { name: "Изменить афишу" }).click();
 
   await expect(page.getByRole("alert")).toContainText("Не удалось открыть мероприятие");

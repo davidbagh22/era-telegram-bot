@@ -1,16 +1,11 @@
 import { expect, test } from "@playwright/test";
+import { openEventWizard } from "./admin_event_create";
 
 // Browser-only isolated CI fixture: never publishes an event or sends Telegram messages.
 test.use({ timezoneId: "Asia/Yerevan" });
 
 test("wizard task deadline persists an absolute instant and reopens in editor local time", async ({ page }) => {
-  await page.goto("/app/?devTelegramId=900003");
-  await page.getByRole("navigation", { name: "Основная навигация" })
-    .getByRole("button", { name: "Я", exact: true }).click();
-  await page.getByRole("button", { name: /Управление ЭРА/ }).click();
-  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).first().click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).click();
+  await openEventWizard(page);
   await page.getByLabel("Название", { exact: true }).fill("E2E срок задания, только черновик");
   for (let step = 1; step < 7; step += 1) {
     await page.getByRole("button", { name: "Продолжить" }).click();
@@ -30,7 +25,7 @@ test("wizard task deadline persists an absolute instant and reopens in editor lo
   await expect(page.getByText("Сохранено ✓", { exact: true })).toBeVisible();
   // A persisted UTC timestamp must round-trip to the same local wall-clock time.
   await page.getByRole("button", { name: "Сохранить черновик и выйти" }).click();
-  await page.getByRole("button", { name: /E2E срок задания, только черновик.*Шаг 7/ }).click();
+  await page.getByRole("button", { name: /E2E срок задания, только черновик.*шаг 7/i }).click();
   await expect(page.getByLabel("Срок")).toHaveValue("2026-11-07T18:00");
 
   // A narrow Telegram viewport must not clip the date picker or points field.
@@ -48,13 +43,7 @@ test("wizard task deadline persists an absolute instant and reopens in editor lo
 
 
 test("wizard program time and presenter remain usable at 320px", async ({ page }) => {
-  await page.goto("/app/?devTelegramId=900003");
-  await page.getByRole("navigation", { name: "Основная навигация" })
-    .getByRole("button", { name: "Я", exact: true }).click();
-  await page.getByRole("button", { name: /Управление ЭРА/ }).click();
-  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).first().click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).click();
+  await openEventWizard(page);
   await page.getByLabel("Название", { exact: true }).fill("E2E мобильная программа, только черновик");
   for (let step = 1; step < 6; step += 1) {
     await page.getByRole("button", { name: "Продолжить" }).click();
@@ -80,13 +69,7 @@ test("wizard program time and presenter remain usable at 320px", async ({ page }
 
 test("wizard navigation preserves newer edits while a save response is pending", async ({ page }) => {
   // Isolated CI draft only: no event publication, participant changes or Telegram send.
-  await page.goto("/app/?devTelegramId=900003");
-  await page.getByRole("navigation", { name: "Основная навигация" })
-    .getByRole("button", { name: "Я", exact: true }).click();
-  await page.getByRole("button", { name: /Управление ЭРА/ }).click();
-  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).first().click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).click();
+  await openEventWizard(page);
 
   let unblock: () => void = () => {};
   let notifyIntercepted: () => void = () => {};
@@ -123,13 +106,7 @@ test("wizard navigation preserves newer edits while a save response is pending",
 
 test("wizard stays open when newer edits arrive during save-and-exit", async ({ page }) => {
   // Isolated CI draft only; never publishes or touches production participants.
-  await page.goto("/app/?devTelegramId=900003");
-  await page.getByRole("navigation", { name: "Основная навигация" })
-    .getByRole("button", { name: "Я", exact: true }).click();
-  await page.getByRole("button", { name: /Управление ЭРА/ }).click();
-  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).first().click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).click();
+  await openEventWizard(page);
 
   let unblock: () => void = () => {};
   let notifyIntercepted: () => void = () => {};
@@ -165,13 +142,7 @@ test("wizard stays open when newer edits arrive during save-and-exit", async ({ 
 
 test("wizard keeps edits typed while the exit draft-list refresh is pending", async ({ page }) => {
   // Isolated CI draft only; never calls event publish or Telegram delivery.
-  await page.goto("/app/?devTelegramId=900003");
-  await page.getByRole("navigation", { name: "Основная навигация" })
-    .getByRole("button", { name: "Я", exact: true }).click();
-  await page.getByRole("button", { name: /Управление ЭРА/ }).click();
-  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).first().click();
-  await page.getByRole("button", { name: "＋ Создать мероприятие" }).click();
+  await openEventWizard(page);
 
   let unblock: () => void = () => {};
   let notifyIntercepted: () => void = () => {};

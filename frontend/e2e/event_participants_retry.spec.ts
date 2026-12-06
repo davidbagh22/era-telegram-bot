@@ -39,8 +39,7 @@ test("admin can retry failed participant list and refresh it without writes", as
     .getByRole("button", { name: "Я", exact: true }).click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: /Мероприятия и участники/ }).click();
-  await page.getByText("E2E список участников").click();
+    await page.getByText("E2E список участников").click();
 
   await expect(page.getByText("Не удалось загрузить участников.")).toBeVisible();
   await page.getByRole("button", { name: "Повторить загрузку участников" }).click();

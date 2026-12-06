@@ -45,7 +45,7 @@ test("manager replaces a published poster without republishing or touching regis
     .getByRole("button", { name: "Я", exact: true }).click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: /Мероприятия и участники/ }).click();
+  await page.getByTestId("event-card-4242").click();
   await page.getByRole("button", { name: "Изменить афишу" }).click();
 
   await expect(page.getByRole("heading", { name: "Редактировать афишу" })).toBeVisible();

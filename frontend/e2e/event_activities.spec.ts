@@ -33,6 +33,7 @@ test("leader pre-approves an activity submission, then the admin does the final 
     await enterWorkspace(adminPage, ADMIN_TELEGRAM_ID);
     await expect(adminPage.getByText("Управление", { exact: true })).toBeVisible();
     await adminPage.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
+    await adminPage.getByRole("button", { name: "Ещё", exact: true }).click();
     await adminPage.getByRole("button", { name: /Активности после события/ }).click();
     await adminPage.getByRole("button", { name: /Проверить результаты/ }).click();
 
