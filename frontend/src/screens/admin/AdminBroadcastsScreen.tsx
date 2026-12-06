@@ -31,7 +31,10 @@ export function AdminBroadcastsScreen({
   onClearEventTarget?: () => void;
   onOpenTool?: (tool: BroadcastsTool) => void;
 }) {
-  const [view, setView] = useState<"menu" | "compose" | "history">(initialEventId ? "compose" : initialView ?? "menu");
+  // Form-first: the tab opens the compose form, not a menu.
+  const [view, setView] = useState<"compose" | "history" | "more">(
+    initialView === "history" ? "history" : "compose",
+  );
   const [refreshHistory, setRefreshHistory] = useState(0);
   const history = useAsync(() => fetchBroadcastHistory(), [refreshHistory]);
 
@@ -40,13 +43,39 @@ export function AdminBroadcastsScreen({
     setRefreshHistory((k) => k + 1);
   };
 
-  if (view === "menu") {
+  if (view === "history") {
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: "1rem", minWidth: 0 }}>
+        <AdminBackButton label="К рассылке" onClick={() => setView("compose")} />
+        <AdminSectionHeader title="История и запланированные" description="Последние 30 рассылок: аудитория, доставка и ошибки." />
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+          {history.status === "loading" && <EmptyState text="Загружаем историю рассылок…" />}
+          {history.status === "error" && <EmptyState text="Не удалось загрузить историю рассылок." />}
+          {history.status === "ready" && history.data.length === 0 && <EmptyState text="Рассылок пока не было." />}
+          {history.status === "ready" &&
+            history.data.map((item) => (
+              <Card key={item.id}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem" }}>
+                  <strong style={{ minWidth: 0, overflowWrap: "anywhere" }}>{item.title}</strong>
+                  <span style={{ flexShrink: 0, fontSize: "0.78rem", color: "var(--era-text-muted)" }}>{statusLabel(item.status)}</span>
+                </div>
+                <p style={{ margin: "0.5rem 0", whiteSpace: "pre-wrap", fontSize: "0.85rem" }}>{item.text.slice(0, 220)}</p>
+                <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--era-text-muted)" }}>
+                  Аудитория: {item.audience_count} · Отправлено: {item.sent} · Ошибок: {item.errors}
+                  {item.scheduled_at ? ` · Запланировано на ${formatYerevanDateTime(item.scheduled_at)}` : ""}
+                </p>
+              </Card>
+            ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (view === "more") {
     return (
       <div className="era-admin-hub">
-        <AdminSectionHeader title="Рассылки" description="Сообщения участникам, объявления в чатах и голос ЭРА.">
-          <button type="button" className="era-btn-primary" onClick={() => setView("compose")}>Написать рассылку</button>
-          <button type="button" onClick={openHistory}>История и запланированные</button>
-        </AdminSectionHeader>
+        <AdminBackButton label="К рассылке" onClick={() => setView("compose")} />
+        <AdminSectionHeader title="Ещё по рассылкам" description="Чаты, канал и опросы." />
         {onOpenTool && (
           <>
             <AdminGroup title="Чаты и канал">
@@ -65,51 +94,24 @@ export function AdminBroadcastsScreen({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1rem", minWidth: 0 }}>
-      <AdminBackButton label="К рассылкам" onClick={() => setView("menu")} />
-      {view === "compose" && (
-        <>
-          <AdminSectionHeader title="Написать рассылку" description="Черновик сохраняется автоматически. Перед отправкой проверьте аудиторию." />
-          {initialEventId && (
-            <Card>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
-                <strong>Аудитория: зарегистрированные на «{initialEventTitle || `Мероприятие #${initialEventId}`}»</strong>
-                {onClearEventTarget && (
-                  <button type="button" onClick={onClearEventTarget}>Сбросить</button>
-                )}
-              </div>
-              <div style={{ marginTop: "0.75rem" }}>
-                <RegistrantMessagePanel eventId={initialEventId} />
-              </div>
-            </Card>
-          )}
-          <BroadcastPanel persistDraft />
-        </>
-      )}
-
-      {view === "history" && (
-        <>
-          <AdminSectionHeader title="История и запланированные" description="Последние 30 рассылок: аудитория, доставка и ошибки." />
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-            {history.status === "loading" && <EmptyState text="Загружаем историю рассылок…" />}
-            {history.status === "error" && <EmptyState text="Не удалось загрузить историю рассылок." />}
-            {history.status === "ready" && history.data.length === 0 && <EmptyState text="Рассылок пока не было." />}
-            {history.status === "ready" &&
-              history.data.map((item) => (
-                <Card key={item.id}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem" }}>
-                    <strong style={{ minWidth: 0, overflowWrap: "anywhere" }}>{item.title}</strong>
-                    <span style={{ flexShrink: 0, fontSize: "0.78rem", color: "var(--era-text-muted)" }}>{statusLabel(item.status)}</span>
-                  </div>
-                  <p style={{ margin: "0.5rem 0", whiteSpace: "pre-wrap", fontSize: "0.85rem" }}>{item.text.slice(0, 220)}</p>
-                  <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--era-text-muted)" }}>
-                    Аудитория: {item.audience_count} · Отправлено: {item.sent} · Ошибок: {item.errors}
-                    {item.scheduled_at ? ` · Запланировано на ${formatYerevanDateTime(item.scheduled_at)}` : ""}
-                  </p>
-                </Card>
-              ))}
+      <AdminSectionHeader title="Написать рассылку" description="Одна форма: текст, кому или куда, затем проверка перед отправкой.">
+        <button type="button" onClick={openHistory}>История</button>
+        {onOpenTool && <button type="button" onClick={() => setView("more")}>Ещё</button>}
+      </AdminSectionHeader>
+      {initialEventId && (
+        <Card>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem" }}>
+            <strong>Аудитория: зарегистрированные на «{initialEventTitle || `Мероприятие #${initialEventId}`}»</strong>
+            {onClearEventTarget && (
+              <button type="button" onClick={onClearEventTarget}>Сбросить</button>
+            )}
           </div>
-        </>
+          <div style={{ marginTop: "0.75rem" }}>
+            <RegistrantMessagePanel eventId={initialEventId} />
+          </div>
+        </Card>
       )}
+      <BroadcastPanel persistDraft />
     </div>
   );
 }

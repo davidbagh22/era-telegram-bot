@@ -57,7 +57,7 @@ export const ALL_ADMIN_TOOLS: AdminToolItem[] = [
   { key: "tasks-review", label: "Проверить результаты заданий", group: "Люди", description: "Принять, вернуть на доработку или отклонить", keywords: "задачи проверка результаты" },
   { key: "tasks-missions", label: "Задачи сообщества", group: "Люди", description: "Авторские задания как реальные задачи", keywords: "миссии задачи сообщества шаблоны" },
   { key: "leaders-chat", label: "Лидеры и Пульс", group: "Люди", description: "Команда чата лидеров, поручения и Пульс недели", keywords: "чат лидеров пульс штаб" },
-  { key: "appoint-leader", label: "Назначить руководителя", group: "Люди", description: "Человек → пакеты функций → права открываются сразу", keywords: "права полномочия делегировать" },
+  { key: "appoint-leader", label: "Команда и права", group: "Люди", description: "Человек → роль → что может делать", keywords: "права полномочия делегировать руководитель команда" },
   { key: "offices", label: "Должности", group: "Люди", description: "Роли, набор, заявки, назначения и ответственность", keywords: "офисы должности вакансии роли" },
   { key: "team-structure", label: "Структура", group: "Люди", description: "Департаменты, направления и устройство команды", keywords: "структура департаменты направления" },
   { key: "team-goals", label: "Цели месяца", group: "Люди", description: "Что команда должна довести до результата", keywords: "цели месяц фокус" },

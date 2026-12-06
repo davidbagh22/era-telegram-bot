@@ -79,7 +79,6 @@ for (const width of WIDTHS) {
     await expectClear(page, `События @${width}`);
 
     await nav.getByRole("button", { name: "Рассылки", exact: true }).click();
-    await page.getByRole("button", { name: "Написать рассылку", exact: true }).click();
     await expectClear(page, `Рассылки → Написать @${width}`);
 
     await nav.getByRole("button", { name: "Люди", exact: true }).click();

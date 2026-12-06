@@ -67,44 +67,31 @@ const CHAT_LABELS: Record<ChatBroadcastKey, string> = {
   leaders: "Чат лидеров",
 };
 
-// Mini App equivalent of the bot's "📨 Рассылка в личные сообщения" and
-// "📣 Сообщение в выбранные чаты" flows (app/handlers/admin/panel.py,
-// app/handlers/admin/management_ready.py) — see
-// app/services/admin_broadcast_service.py. Both send real messages to real
-// people, so both go through an explicit review step before anything is
-// sent, mirroring the bot's own "Проверьте рассылку" confirmation screen.
-// 2026-08 master spec section 33: audience/destination pickers use the same
-// BottomSheet chip pattern as OpenTasksTab's chat-destination picker, and
-// the confirm step shows a live recipient count fetched from
-// /broadcast/preview-count before anything actually sends.
+type DestinationKind = "personal" | "chat";
+
+/** One compose form: text + кому/куда + «Проверить и отправить». */
 export function BroadcastPanel({ persistDraft = false }: { persistDraft?: boolean } = {}) {
   const options = useAsync(() => fetchBroadcastAudienceOptions(), []);
 
+  const [kind, setKind] = useState<DestinationKind>("personal");
   const [audience, setAudience] = useState<BroadcastAudience>("all");
   const [filterValue, setFilterValue] = useState("");
-  const [personalText, setPersonalText] = useState("");
+  const [chatKey, setChatKey] = useState<ChatBroadcastKey>("general");
+  const [text, setText] = useState("");
   const [showAudienceSheet, setShowAudienceSheet] = useState(false);
-  const [personalConfirming, setPersonalConfirming] = useState(false);
-  const [personalSending, setPersonalSending] = useState(false);
+  const [showChatSheet, setShowChatSheet] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [sending, setSending] = useState(false);
   const [personalResult, setPersonalResult] = useState<{
     total: number;
     sent: number;
     failed: number;
     duplicates: number;
   } | null>(null);
-  const [personalError, setPersonalError] = useState<string | null>(null);
+  const [chatResult, setChatResult] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [recipientCount, setRecipientCount] = useState<number | null>(null);
   const [countLoading, setCountLoading] = useState(false);
-
-  const [chatKey, setChatKey] = useState<ChatBroadcastKey>("general");
-  const [showChatSheet, setShowChatSheet] = useState(false);
-  const [chatText, setChatText] = useState("");
-  const [chatConfirming, setChatConfirming] = useState(false);
-  const [chatSending, setChatSending] = useState(false);
-  const [chatResult, setChatResult] = useState<string | null>(null);
-  const [chatError, setChatError] = useState<string | null>(null);
-
-  const [draftMode, setDraftMode] = useState<"personal" | "chat">("personal");
   const [draftReady, setDraftReady] = useState(!persistDraft);
 
   useEffect(() => {
@@ -114,13 +101,14 @@ export function BroadcastPanel({ persistDraft = false }: { persistDraft?: boolea
       .then(({ draft }) => {
         if (cancelled || !draft) return;
         if (draft.mode === "chat") {
-          setDraftMode("chat");
+          setKind("chat");
           setChatKey((draft.chat_key as ChatBroadcastKey) || "general");
-          setChatText(draft.text || "");
+          setText(draft.text || "");
         } else {
+          setKind("personal");
           setAudience((draft.audience as BroadcastAudience) || "all");
           setFilterValue(draft.filter_value || "");
-          setPersonalText(draft.text || "");
+          setText(draft.text || "");
         }
       })
       .catch(() => undefined)
@@ -134,10 +122,9 @@ export function BroadcastPanel({ persistDraft = false }: { persistDraft?: boolea
 
   useEffect(() => {
     if (!persistDraft || !draftReady) return;
-    const text = draftMode === "chat" ? chatText : personalText;
     const timer = window.setTimeout(() => {
       void saveBroadcastDraft({
-        mode: draftMode,
+        mode: kind === "chat" ? "chat" : "personal",
         audience,
         filter_value: filterValue,
         chat_key: chatKey,
@@ -147,9 +134,9 @@ export function BroadcastPanel({ persistDraft = false }: { persistDraft?: boolea
       }).catch(() => undefined);
     }, 800);
     return () => window.clearTimeout(timer);
-  }, [persistDraft, draftReady, draftMode, audience, filterValue, chatKey, chatText, personalText]);
+  }, [persistDraft, draftReady, kind, audience, filterValue, chatKey, text]);
 
-  const needsFilter = audience !== "all";
+  const needsFilter = kind === "personal" && audience !== "all";
   const filterOptions =
     audience === "role" ? options.status === "ready" ? options.data.roles : []
     : audience === "department" ? options.status === "ready" ? options.data.departments : []
@@ -157,10 +144,11 @@ export function BroadcastPanel({ persistDraft = false }: { persistDraft?: boolea
     : audience === "age" ? options.status === "ready" ? options.data.ages : []
     : [];
 
-  // Live recipient count -- refetches whenever the audience or its filter
-  // changes, so the admin sees "Получателей: N" while still picking rather
-  // than only after committing to send.
   useEffect(() => {
+    if (kind !== "personal") {
+      setRecipientCount(null);
+      return;
+    }
     if (needsFilter && !filterValue) {
       setRecipientCount(null);
       return;
@@ -180,63 +168,61 @@ export function BroadcastPanel({ persistDraft = false }: { persistDraft?: boolea
     return () => {
       cancelled = true;
     };
-  }, [audience, needsFilter, filterValue]);
+  }, [kind, audience, needsFilter, filterValue]);
 
   const filterValueLabel =
     audience === "city"
       ? filterValue
       : filterOptions.find((option) => option.value === filterValue)?.label ?? filterValue;
 
+  const destinationLabel = kind === "chat"
+    ? CHAT_LABELS[chatKey]
+    : `${AUDIENCE_LABELS[audience]}${needsFilter && filterValueLabel ? ` · ${filterValueLabel}` : ""}`;
+
+  const canReview = Boolean(text.trim()) && !(needsFilter && !filterValue.trim());
+
   const personalCampaign = useRef<{ signature: string; key: string } | null>(null);
 
-  const handlePersonalSend = useCallback(async () => {
-    const signature = JSON.stringify([audience, filterValue, personalText.trim()]);
-    if (!personalCampaign.current || personalCampaign.current.signature !== signature) {
-      personalCampaign.current = { signature, key: crypto.randomUUID() };
-    }
-    setPersonalSending(true);
-    setPersonalError(null);
+  const handleSend = useCallback(async () => {
+    setSending(true);
+    setError(null);
     try {
-      const result = await sendPersonalBroadcast({
-        campaign_key: personalCampaign.current.key,
-        audience,
-        filter_value: needsFilter ? filterValue || null : null,
-        text: personalText.trim(),
-      });
-      setPersonalResult(result);
-      setPersonalText("");
-      setPersonalConfirming(false);
-    } catch (error) {
-      setPersonalError(describeActionError(error));
+      if (kind === "chat") {
+        await sendChatBroadcast(chatKey, text.trim());
+        setChatResult("Сообщение отправлено ✅");
+        setPersonalResult(null);
+      } else {
+        const signature = JSON.stringify([audience, filterValue, text.trim()]);
+        if (!personalCampaign.current || personalCampaign.current.signature !== signature) {
+          personalCampaign.current = { signature, key: crypto.randomUUID() };
+        }
+        const result = await sendPersonalBroadcast({
+          campaign_key: personalCampaign.current.key,
+          audience,
+          filter_value: needsFilter ? filterValue || null : null,
+          text: text.trim(),
+        });
+        setPersonalResult(result);
+        setChatResult(null);
+      }
+      setText("");
+      setConfirming(false);
+    } catch (sendError) {
+      setError(describeActionError(sendError));
     } finally {
-      setPersonalSending(false);
+      setSending(false);
     }
-  }, [audience, needsFilter, filterValue, personalText]);
-
-  const handleChatSend = useCallback(async () => {
-    setChatSending(true);
-    setChatError(null);
-    try {
-      await sendChatBroadcast(chatKey, chatText.trim());
-      setChatResult("Сообщение отправлено ✅");
-      setChatText("");
-      setChatConfirming(false);
-    } catch (error) {
-      setChatError(describeActionError(error));
-    } finally {
-      setChatSending(false);
-    }
-  }, [chatKey, chatText]);
+  }, [kind, chatKey, text, audience, filterValue, needsFilter]);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
       <Card>
-        <strong>Личные сообщения</strong>
+        <strong>Рассылка</strong>
         <p style={{ margin: "0.25rem 0 0.5rem", color: "var(--era-text-muted)", fontSize: "0.8125rem" }}>
-          Рассылка придёт в личные сообщения выбранной аудитории от имени бота.
+          Текст, кому или куда отправить, затем один шаг проверки.
         </p>
-        {personalError && (
-          <p style={{ color: "var(--era-error)", fontSize: "0.8125rem", margin: "0 0 0.5rem" }}>{personalError}</p>
+        {error && (
+          <p style={{ color: "var(--era-error)", fontSize: "0.8125rem", margin: "0 0 0.5rem" }}>{error}</p>
         )}
         {personalResult && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.375rem", margin: "0 0 0.5rem" }}>
@@ -250,53 +236,87 @@ export function BroadcastPanel({ persistDraft = false }: { persistDraft?: boolea
             )}
           </div>
         )}
-        {!personalConfirming ? (
+        {chatResult && (
+          <p style={{ color: "var(--era-text-muted)", fontSize: "0.8125rem", margin: "0 0 0.5rem" }}>{chatResult}</p>
+        )}
+
+        {!confirming ? (
           <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-            <button type="button" style={pickerButtonStyle} onClick={() => setShowAudienceSheet(true)}>
-              {AUDIENCE_LABELS[audience]}
-              {needsFilter && filterValueLabel ? ` · ${filterValueLabel}` : ""}
-            </button>
-            <p style={{ margin: 0, fontSize: "0.8125rem", color: "var(--era-text-muted)" }}>
-              {countLoading
-                ? "Считаем получателей…"
-                : recipientCount !== null
-                  ? `Получателей: ${recipientCount}`
-                  : needsFilter
-                    ? "Выберите значение фильтра, чтобы увидеть число получателей."
-                    : ""}
-            </p>
-            <textarea
-              placeholder="Текст рассылки"
-              value={personalText}
-              onChange={(e) => {
-                setDraftMode("personal");
-                setPersonalText(e.target.value);
-              }}
-              rows={3}
-              style={inputStyle}
-            />
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
+              <button
+                type="button"
+                className={kind === "personal" ? "era-btn-primary" : undefined}
+                aria-pressed={kind === "personal"}
+                onClick={() => setKind("personal")}
+                style={{ minHeight: "2.5rem" }}
+              >
+                Личные сообщения
+              </button>
+              <button
+                type="button"
+                className={kind === "chat" ? "era-btn-primary" : undefined}
+                aria-pressed={kind === "chat"}
+                onClick={() => setKind("chat")}
+                style={{ minHeight: "2.5rem" }}
+              >
+                В чат
+              </button>
+            </div>
+
+            {kind === "personal" ? (
+              <>
+                <button type="button" style={pickerButtonStyle} onClick={() => setShowAudienceSheet(true)}>
+                  Кому: {destinationLabel}
+                </button>
+                <p style={{ margin: 0, fontSize: "0.8125rem", color: "var(--era-text-muted)" }}>
+                  {countLoading
+                    ? "Считаем получателей…"
+                    : recipientCount !== null
+                      ? `Получателей: ${recipientCount}`
+                      : needsFilter
+                        ? "Выберите значение фильтра, чтобы увидеть число получателей."
+                        : ""}
+                </p>
+              </>
+            ) : (
+              <button type="button" style={pickerButtonStyle} onClick={() => setShowChatSheet(true)}>
+                Куда: {CHAT_LABELS[chatKey]}
+              </button>
+            )}
+
+            <label style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+              <strong>Текст</strong>
+              <textarea
+                placeholder="Текст рассылки"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                rows={5}
+                style={inputStyle}
+              />
+            </label>
             <button
               type="button"
               className="era-btn-primary"
-              disabled={!personalText.trim() || (needsFilter && !filterValue.trim())}
-              onClick={() => setPersonalConfirming(true)}
+              disabled={!canReview}
+              onClick={() => setConfirming(true)}
             >
-              Далее
+              Проверить и отправить
             </button>
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
-              <strong>{AUDIENCE_LABELS[audience]}</strong>
-              {needsFilter && filterValueLabel ? <span>· {filterValueLabel}</span> : null}
-              {recipientCount !== null && <StatusBadge label={`Получателей: ${recipientCount}`} tone="violet" />}
+              <strong>{destinationLabel}</strong>
+              {kind === "personal" && recipientCount !== null && (
+                <StatusBadge label={`Получателей: ${recipientCount}`} tone="violet" />
+              )}
             </div>
-            <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{personalText}</p>
+            <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{text}</p>
             <div style={{ display: "flex", gap: "0.5rem" }}>
-              <button type="button" className="era-btn-primary" disabled={personalSending} onClick={handlePersonalSend}>
-                Подтвердить отправку
+              <button type="button" className="era-btn-primary" disabled={sending} onClick={() => void handleSend()}>
+                {sending ? "Отправляем…" : "Подтвердить отправку"}
               </button>
-              <button type="button" disabled={personalSending} onClick={() => setPersonalConfirming(false)}>
+              <button type="button" disabled={sending} onClick={() => setConfirming(false)}>
                 Назад
               </button>
             </div>
@@ -304,7 +324,7 @@ export function BroadcastPanel({ persistDraft = false }: { persistDraft?: boolea
         )}
       </Card>
 
-      <BottomSheet open={showAudienceSheet} onClose={() => setShowAudienceSheet(false)} title="Выберите аудиторию">
+      <BottomSheet open={showAudienceSheet} onClose={() => setShowAudienceSheet(false)} title="Кому отправить">
         <div style={{ display: "flex", flexDirection: "column" }}>
           {Object.entries(AUDIENCE_LABELS).map(([value, label]) => (
             <button
@@ -352,60 +372,7 @@ export function BroadcastPanel({ persistDraft = false }: { persistDraft?: boolea
         </div>
       </BottomSheet>
 
-      <Card>
-        <strong>Сообщение в чат</strong>
-        <p style={{ margin: "0.25rem 0 0.5rem", color: "var(--era-text-muted)", fontSize: "0.8125rem" }}>
-          Отправляется только в чаты, уже привязанные к боту через /bind.
-        </p>
-        {chatError && (
-          <p style={{ color: "var(--era-error)", fontSize: "0.8125rem", margin: "0 0 0.5rem" }}>{chatError}</p>
-        )}
-        {chatResult && (
-          <p style={{ color: "var(--era-text-muted)", fontSize: "0.8125rem", margin: "0 0 0.5rem" }}>{chatResult}</p>
-        )}
-        {!chatConfirming ? (
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-            <button type="button" style={pickerButtonStyle} onClick={() => setShowChatSheet(true)}>
-              {CHAT_LABELS[chatKey]}
-            </button>
-            <textarea
-              placeholder="Текст сообщения"
-              value={chatText}
-              onChange={(e) => {
-                setDraftMode("chat");
-                setChatText(e.target.value);
-              }}
-              rows={3}
-              style={inputStyle}
-            />
-            <button
-              type="button"
-              className="era-btn-primary"
-              disabled={!chatText.trim()}
-              onClick={() => setChatConfirming(true)}
-            >
-              Далее
-            </button>
-          </div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-            <p style={{ margin: 0 }}>
-              <strong>{CHAT_LABELS[chatKey]}</strong>
-            </p>
-            <p style={{ margin: 0, whiteSpace: "pre-wrap" }}>{chatText}</p>
-            <div style={{ display: "flex", gap: "0.5rem" }}>
-              <button type="button" className="era-btn-primary" disabled={chatSending} onClick={handleChatSend}>
-                Подтвердить отправку
-              </button>
-              <button type="button" disabled={chatSending} onClick={() => setChatConfirming(false)}>
-                Назад
-              </button>
-            </div>
-          </div>
-        )}
-      </Card>
-
-      <BottomSheet open={showChatSheet} onClose={() => setShowChatSheet(false)} title="Выберите чат">
+      <BottomSheet open={showChatSheet} onClose={() => setShowChatSheet(false)} title="Куда отправить">
         <div style={{ display: "flex", flexDirection: "column" }}>
           {Object.entries(CHAT_LABELS).map(([value, label]) => (
             <button
