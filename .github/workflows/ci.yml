@@ -28,7 +28,9 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Full suite is ~3k tests; wall time varies ~19–29m on GitHub runners.
+    # 30m cancelled mid-suite (~96%) on main after #781 with no hung test.
+    timeout-minutes: 45
     env:
       BOT_TOKEN: "0000000000:CITESTTOKEN"
     steps:
@@ -57,7 +59,7 @@ jobs:
           /tmp/era-pip-audit/bin/python -m pip install --disable-pip-version-check --no-input pip-audit
           /tmp/era-pip-audit/bin/pip-audit -r requirements.txt --strict
       - name: Run tests against application environment
-        run: python -m pytest -q
+        run: python -m pytest -q --durations=25
 
   postgres-migration:
     runs-on: ubuntu-latest
