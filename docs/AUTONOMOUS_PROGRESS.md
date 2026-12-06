@@ -128,7 +128,7 @@ Evidenced VERIFIED/ПРОВЕРЕНО remains **3** (C01, C02, E12). Denominator
 | E13 | Legal/content organizational acceptance | BLOCKED | #364 draft requires responsible human legal approval — do not invent acceptance. |
 | E14 | Final multi-role production acceptance | NOT STARTED | BLOCKED without authenticated Telegram/Mini App device sessions and distinct real roles. Do not invent VERIFIED. |
 | F01 | Anniversary guest RSVP (#669/#670) | DEPLOYED | LIVE af43751; VERIFIED only with channel receipts + owner activation evidence |
-| G01 | Expert platform (#616) | CODE COMPLETE | First vertical slice: schema/invites/suggestions/published list + Mini App «Эксперты» + `experts_platform_enabled=False`. Remaining: articles library, feed cards, OTP web cabinet, auto emails, admin analytics, real multi-role acceptance. |
+| G01 | Expert platform (#616) | CODE COMPLETE | First vertical slice: schema/invites/suggestions/published list + Mini App expert feed (tabs + suggest) + `experts_platform_enabled=False`. Remaining: articles library, editorial feed cards, OTP web cabinet, auto emails, admin analytics, real multi-role acceptance. |
 
 ## Human blockers and non-negotiable constraints
 
