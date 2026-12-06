@@ -55,6 +55,7 @@ test("admin Люди → Задания участникам collapses boilerpla
 
   await enterAdminWorkspace(page);
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Люди", exact: true }).click();
+  await page.locator("details").filter({ hasText: "Ещё" }).locator("summary").click();
   await page.getByRole("button", { name: /^Задания участникам/ }).click();
 
   const activeSection = page.getByTestId("active-tasks-section");

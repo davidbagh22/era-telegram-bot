@@ -101,8 +101,8 @@ test("admin opens on Аналитика with «Нужно внимание» fir
   await expect(page.getByRole("heading", { level: 1, name: "Написать рассылку" })).toBeVisible();
   await adminTab(page, "Люди").click();
   await expect(page.getByRole("heading", { level: 1, name: "Люди" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Участники", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Команда и права", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Участники/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Команда и права/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Контроль" })).toHaveCount(0);
 });
 
