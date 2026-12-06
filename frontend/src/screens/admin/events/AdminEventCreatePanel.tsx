@@ -186,7 +186,7 @@ export function AdminEventCreatePanel() {
       .then((items) => {
         if (!active) return;
         setDrafts(items);
-        // One-screen create: skip the fast/constructor fork and open a blank form.
+        // One-screen create when there is nothing to resume; otherwise show drafts.
         if (items.length === 0) {
           void createEventDraft("quick")
             .then((item) => {
