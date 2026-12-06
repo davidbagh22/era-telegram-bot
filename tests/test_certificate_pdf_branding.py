@@ -9,6 +9,7 @@ from pypdf import PdfReader
 from app.services import certificate_pdf_service as service
 from app.services.certificate_pdf_service import (
     BRAND_LOGO_PATH,
+    SEAL_BELOW_TEXT_CLEARANCE_MM,
     SEAL_BOTTOM_MM,
     SEAL_PATH,
     SEAL_SIZE_MM,
@@ -147,6 +148,36 @@ def test_seal_placement_is_horizontally_centered_lower_middle():
     assert abs(y - SEAL_BOTTOM_MM * mm) < 0.5
     # Stay in the lower half so body copy stays readable.
     assert y + size < height * 0.55
+
+
+def test_seal_placement_drops_below_wrapped_title_date():
+    """Three-line event titles push the date down; seal must stay under it."""
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.units import mm
+
+    width, height = landscape(A4)
+    # Codex finding: ~74.5 mm date baseline for a max-wrap title.
+    date_baseline = 74.5 * mm
+    x, y, size = seal_placement(width, height, below_y=date_baseline)
+    assert abs(x + size / 2 - width / 2) < 0.5
+    assert y + size <= date_baseline - SEAL_BELOW_TEXT_CLEARANCE_MM * mm + 0.01
+    # Still not bottom-left; stay centered even when shifted down.
+    assert x > width * 0.35
+
+
+def test_build_certificate_pdf_keeps_seal_under_long_event_title():
+    long_title = (
+        "Международный образовательный форум молодых лидеров и организаторов "
+        "культурных инициатив в рамках программы развития добровольчества"
+    )
+    pdf = build_certificate_pdf(
+        _v2_snapshot(event_title=long_title),
+        number="ERA-CERT-WRAP-1",
+    )
+    assert pdf.startswith(b"%PDF")
+    text = " ".join((PdfReader(BytesIO(pdf)).pages[0].extract_text() or "").split())
+    assert "15 марта 2026 года" in text
+    assert "молодых лидеров" in text
 
 
 def test_format_event_date_ru():

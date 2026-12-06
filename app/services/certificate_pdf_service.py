@@ -29,6 +29,8 @@ BORDER = "#2A241C"
 # Seal sits in the lower-middle band (horizontally centered), not bottom-left.
 SEAL_SIZE_MM = 38.0
 SEAL_BOTTOM_MM = 42.0
+# Gap between the date baseline and the top of the seal (avoids overlap on wrapped titles).
+SEAL_BELOW_TEXT_CLEARANCE_MM = 8.0
 
 # Owner-approved cream copy. Keep these short and formal; name/event stay dynamic.
 ORG_LINE = "ОБЪЕДИНЕНИЕ ЛИДЕРОВ И КУЛЬТУРНЫХ ИНИЦИАТИВ"
@@ -137,22 +139,31 @@ def _draw_tracked_string(canvas, text: str, x: float, y: float, *, font: str, si
         cursor += canvas.stringWidth(ch, font, size) + tracking
 
 
-def seal_placement(page_width: float, page_height: float) -> tuple[float, float, float]:
+def seal_placement(
+    page_width: float,
+    page_height: float,
+    *,
+    below_y: float | None = None,
+) -> tuple[float, float, float]:
     """Return (x, y, size) for the seal: horizontally centered, lower-middle band.
 
     Coordinates are PDF points with origin at the bottom-left. Size is the
-    drawn square edge. Kept as a helper so tests can assert the seal is not
-    pinned to the bottom-left corner.
+    drawn square edge. When ``below_y`` is the body-text baseline (event date),
+    the seal top stays under that line so wrapped titles cannot collide with it.
     """
     from reportlab.lib.units import mm
 
     size = SEAL_SIZE_MM * mm
     x = (page_width - size) / 2
-    y = SEAL_BOTTOM_MM * mm
-    # Keep the stamp inside the inner border with a small margin.
+    preferred_y = SEAL_BOTTOM_MM * mm
     min_y = 18 * mm
+    # Prefer the designed lower-middle band; never climb into the upper half.
     max_y = page_height / 2 - size / 2
-    y = max(min_y, min(y, max_y))
+    if below_y is not None:
+        # seal top = y + size; keep clearance under the date baseline.
+        max_from_text = below_y - SEAL_BELOW_TEXT_CLEARANCE_MM * mm - size
+        preferred_y = min(preferred_y, max_from_text)
+    y = max(min_y, min(preferred_y, max_y))
     return x, y, size
 
 
@@ -258,6 +269,7 @@ def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=Fals
     c.setFillColor(colors.HexColor(MUTED))
     c.setFont(body_font, 12)
     c.drawCentredString(cx, y, format_event_date_ru(snapshot["event_date"]))
+    date_baseline_y = y
 
     # Seal in the lower-middle (page center horizontally); footer text stays split.
     footer_y = 22 * mm
@@ -269,7 +281,7 @@ def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=Fals
     )
     left_x = 24 * mm
     if use_seal:
-        seal_x, seal_y, seal_size = seal_placement(width, height)
+        seal_x, seal_y, seal_size = seal_placement(width, height, below_y=date_baseline_y)
         c.drawImage(
             ImageReader(str(SEAL_PATH)),
             seal_x,
