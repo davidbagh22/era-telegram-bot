@@ -25,7 +25,7 @@ test("wizard task deadline persists an absolute instant and reopens in editor lo
   await expect(page.getByText("Сохранено ✓", { exact: true })).toBeVisible();
   // A persisted UTC timestamp must round-trip to the same local wall-clock time.
   await page.getByRole("button", { name: "Сохранить черновик и выйти" }).click();
-  await page.getByRole("button", { name: /E2E срок задания, только черновик.*Шаг 7/ }).click();
+  await page.getByRole("button", { name: /E2E срок задания, только черновик.*шаг 7/i }).click();
   await expect(page.getByLabel("Срок")).toHaveValue("2026-11-07T18:00");
 
   // A narrow Telegram viewport must not clip the date picker or points field.

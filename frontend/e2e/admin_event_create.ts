@@ -6,7 +6,8 @@ export async function openAdminEventCreate(page: Page) {
   await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("button", { name: "Я", exact: true }).click();
   await page.getByRole("button", { name: /Управление ЭРА/ }).click();
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "События", exact: true }).click();
-  await page.getByRole("button", { name: "＋ Создать" }).first().click();
+  // exact: hub label is «＋ Создать»; chooser uses «＋ Создать мероприятие».
+  await page.getByRole("button", { name: "＋ Создать", exact: true }).click();
 }
 
 /**
@@ -15,9 +16,13 @@ export async function openAdminEventCreate(page: Page) {
  */
 export async function ensureEventEditorForm(page: Page) {
   const form = page.getByTestId("event-editor-form");
+  const start = page.getByRole("button", { name: "＋ Создать мероприятие", exact: true });
+  await Promise.race([
+    form.waitFor({ state: "visible", timeout: 15_000 }),
+    start.waitFor({ state: "visible", timeout: 15_000 }),
+  ]).catch(() => undefined);
   if (await form.isVisible().catch(() => false)) return form;
-  const start = page.getByRole("button", { name: "＋ Создать мероприятие" });
-  await expect(start).toBeVisible({ timeout: 15_000 });
+  await expect(start).toBeVisible({ timeout: 5_000 });
   await start.click();
   await expect(form).toBeVisible();
   return form;

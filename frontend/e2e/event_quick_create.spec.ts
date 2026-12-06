@@ -25,8 +25,10 @@ test("quick event with photo restores its draft and publishes through preview", 
   await form.getByRole("button", { name: "Опубликовать", exact: true }).click();
   await expect(form.getByRole("heading", { name: "Мероприятие опубликовано" })).toBeVisible();
   await form.getByRole("button", { name: "Готово", exact: true }).click();
-  await page.getByRole("button", { name: "＋ Создать" }).first().click();
-  const fresh = await ensureEventEditorForm(page);
+  // After publish we are on the draft chooser — start a fresh blank form there.
+  await page.getByRole("button", { name: "＋ Создать мероприятие", exact: true }).click();
+  const fresh = page.getByTestId("event-editor-form");
+  await expect(fresh).toBeVisible();
   await expect(fresh.getByLabel("Текст анонса")).toHaveValue("");
   await expect(fresh.getByRole("img")).toHaveCount(0);
 });
