@@ -1,6 +1,6 @@
 # ERA bot and Mini App handoff
 
-- Admin UX simplification (David): events hub opens the list + «Создать»; one create/edit screen with «Ещё»; tap event → one manage page (данные / афиша / участники / после события). PR `cursor/admin-events-simplify-24ff`. Broadcasts/people follow in a stacked PR.
+- Admin UX simplification (David): events (#777) list + «Создать», one create/edit screen, tap → manage page. Stacked: broadcasts form-first + one compose; people hub → Участники / Заявки / Задачи / Команда и права / Проекты. PRs `cursor/admin-events-simplify-24ff` then `cursor/admin-broadcasts-people-24ff`.
 - LIVE still waiting to pick up #773 cream certificates (`ef3a078`); `/ready` 200 while Render stays on prior SHA until main Bot checksPass. Follow-up copy polish: PR `cursor/certificate-copy-polish-9097` (banners + signatory spacing; title/org/phrase unchanged).
 - Prior: LIVE was `2ce6e86` (#757); single Alembic head `0070_user_ui_preferences`.
 - Current PR (`cursor/main-e2e-fix-200e`, no DB migration): event "today" follows Yerevan (`event_local_today()`), not UTC `date.today()`. Between 00:00–04:00 Yerevan the Афиша/bot listing kept yesterday's events, sorted them first, and the Mini App showed them «Завершено» without a registration button (this failed `layout_matrix` in CI). Same day used for the calendar horizon, history split, draft default date and the selfie day check. Task deadlines (UTC instants) are converted to Yerevan before calendar/history dates. WebKit pause E2E now waits for the pending pause to commit before sampling.

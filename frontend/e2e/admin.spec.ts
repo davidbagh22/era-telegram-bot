@@ -98,9 +98,11 @@ test("admin opens on Аналитика with «Нужно внимание» fir
   await expect(page.getByRole("heading", { level: 1, name: "События" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Последние записи" })).toBeVisible();
   await adminTab(page, "Рассылки").click();
-  await expect(page.getByRole("heading", { level: 1, name: "Рассылки" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Написать рассылку" })).toBeVisible();
   await adminTab(page, "Люди").click();
   await expect(page.getByRole("heading", { level: 1, name: "Люди" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Участники", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Команда и права", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Контроль" })).toHaveCount(0);
 });
 
@@ -183,8 +185,8 @@ test("each section's primary action jumps directly to broadcast, task creation, 
 
   await enterAdminWorkspace(page);
   await adminTab(page, "Рассылки").click();
-  await page.getByRole("button", { name: "Написать рассылку", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Написать рассылку" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Проверить и отправить" })).toBeVisible();
 
   await adminTab(page, "Люди").click();
   await page.getByRole("button", { name: "＋ Дать задачу" }).click();
@@ -295,6 +297,7 @@ test("«Нужно внимание» opens event and project resolvers, not sec
 
 test("appoint-leader deep link opens the packages screen", async ({ page }) => {
   await page.goto(`/app/?devTelegramId=${ADMIN_TELEGRAM_ID}&eraPath=admin&adminSection=appoint-leader`);
+  await expect(page.getByRole("heading", { level: 1, name: "Команда и права" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Назначить руководителя" })).toBeVisible();
   await expect(page.getByText("Пакеты функций", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Назначить и открыть функции" })).toBeDisabled();
@@ -327,7 +330,7 @@ test("appoint leader keeps selected person after search clears", async ({ page }
   });
   await enterAdminWorkspace(page);
   await page.getByRole("button", { name: /Все инструменты/ }).click();
-  await page.getByRole("button", { name: /Назначить руководителя/ }).click();
+  await page.getByRole("button", { name: /Команда и права/ }).click();
   await page.getByPlaceholder("Имя или @username").fill("Activist");
   await page.getByRole("button", { name: /Activist Candidate/ }).click();
   await page.getByPlaceholder("Имя или @username").fill("");

@@ -9,7 +9,7 @@ import { AdminAllToolsScreen, ALL_ADMIN_TOOLS, type AdminSectionName, type Admin
 import { AdminAnalyticsHome } from "./admin/AdminAnalyticsHome";
 import type { AnalyticsHubAction } from "./admin/AdminAnalyticsHubScreen";
 import { AdminApplicationsScreen } from "./admin/AdminApplicationsScreen";
-import { AdminAppointLeaderScreen } from "./admin/AdminAppointLeaderScreen";
+import { AdminTeamRightsScreen } from "./admin/AdminTeamRightsScreen";
 import { AdminAttendanceProofsScreen } from "./admin/AdminAttendanceProofsScreen";
 import { openNativeQueue, type AttentionKey } from "./admin/AdminAttentionCard";
 import { AdminBroadcastsScreen, type BroadcastsTool } from "./admin/AdminBroadcastsScreen";
@@ -264,6 +264,9 @@ export function AdminScreen() {
         />
       );
     }
+    if (tool === "appoint-leader") {
+      return <AdminTeamRightsScreen onExit={back} />;
+    }
     const meta = ALL_ADMIN_TOOLS.find((item) => item.key === tool);
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: "1rem", minWidth: 0 }}>
@@ -275,7 +278,6 @@ export function AdminScreen() {
         {tool === "development" && <AdminDevelopmentScreen />}
         {tool === "data-rights" && <AdminDataRightsScreen />}
         {tool === "leaders-chat" && <AdminWorkcenterScreen />}
-        {tool === "appoint-leader" && <AdminAppointLeaderScreen />}
         {tool === "offices" && <AdminOfficesScreen />}
         {tool === "projects" && <AdminProjectsScreen key={projectsLaunch?.section ?? "menu"} initialSection={projectsLaunch?.section ?? null} />}
         {tool === "offers" && <AdminOffersScreen key={offersSection} initialSection={offersSection} />}

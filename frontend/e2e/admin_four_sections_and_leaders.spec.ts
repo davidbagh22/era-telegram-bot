@@ -38,19 +38,20 @@ test("admin has 4 topic tabs, Режим участника, All Tools search, M
   await page.getByRole("button", { name: /Орбита \(главный экран\)/ }).click();
   await expect(page.getByText("Предпросмотр глазами участника")).toBeVisible();
 
-  // Люди -> Leaders tasks
+  // Люди -> Задачи (leaders tasks)
   await nav.getByRole("button", { name: "Люди", exact: true }).click();
-  await page.getByRole("button", { name: /^Задания лидерам/ }).click();
+  await page.getByRole("button", { name: /^Задачи/ }).click();
   await expect(page.getByRole("heading", { name: "Задания лидерам" })).toBeVisible();
   await page.getByRole("button", { name: /Дать задачу лидерам/ }).click();
   await expect(page.getByText("Новое задание лидерам")).toBeVisible();
   await expect(page.getByRole("button", { name: "Сегодня", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Завтра", exact: true })).toBeVisible();
 
-  // Broadcasts tab
+  // Broadcasts tab opens the compose form directly
   await nav.getByRole("button", { name: "Рассылки", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Рассылки" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "История и запланированные" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Написать рассылку" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "История", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Проверить и отправить" })).toBeVisible();
 
   // Analytics tab remembers the open Mini App editor; a second tap returns to the start page
   await nav.getByRole("button", { name: "Аналитика", exact: true }).click();
