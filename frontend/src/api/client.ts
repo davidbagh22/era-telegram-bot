@@ -197,6 +197,11 @@ const ACTION_ERROR_MESSAGES: Record<string, string> = {
   reward_unavailable: "Эта возможность уже недоступна.",
   already_requested: "Заявка на эту возможность уже отправлена.",
   reward_not_found: "Возможность не найдена — возможно, её уже сняли с публикации.",
+  consent_required: "Нужно согласие на передачу контакта команде ЭРА.",
+  suggestion_fields_required: "Заполните имя, сферу, почему интересен и способ связи.",
+  suggestion_too_long: "Сократите текст предложения — слишком длинные поля.",
+  suggestion_rate_limited: "Слишком много предложений за сутки. Попробуйте позже.",
+  feature_unavailable: "Раздел экспертов сейчас недоступен.",
 };
 
 export function describeActionError(error: unknown): string {
@@ -324,6 +329,43 @@ export function fetchUiPreferences(): Promise<UiPreferences> {
 
 export function saveUiPreferences(accentColor: string | null): Promise<UiPreferences> {
   return authorizedSend<UiPreferences>("PUT", "/api/v1/me/preferences", { accent_color: accentColor });
+}
+
+export interface PublishedExpert {
+  id: number;
+  display_name: string;
+  title: string | null;
+  organization: string | null;
+  bio_short: string | null;
+  topics: string | null;
+  published_at: string | null;
+}
+
+/** #616 expert catalog — published profiles only; 404 when platform flag is off. */
+export function fetchPublishedExperts(): Promise<PublishedExpert[]> {
+  return authorizedGet<PublishedExpert[]>("/api/v1/experts");
+}
+
+export interface ExpertSuggestionAck {
+  id: number;
+  expert_name: string;
+  field: string;
+  status: string;
+  submitted_at: string | null;
+}
+
+export interface SuggestExpertPayload {
+  expert_name: string;
+  field: string;
+  why_interesting: string;
+  contact_private: string;
+  consent_given: boolean;
+  links?: string | null;
+}
+
+/** Participant/leader nomination — response never includes contact_private. */
+export function suggestExpert(payload: SuggestExpertPayload): Promise<ExpertSuggestionAck> {
+  return authorizedPost<ExpertSuggestionAck>("/api/v1/experts/suggestions", payload);
 }
 
 export function fetchHome(): Promise<HomeSnapshot> {
