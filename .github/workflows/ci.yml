@@ -192,7 +192,9 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # Playwright chromium+webkit install can burn ~20m on slow runners; 25m
+    # cancelled mid-install on #783 head 5e29ba77 (cancelled ≠ success).
+    timeout-minutes: 40
     services:
       redis:
         image: redis:7-alpine
