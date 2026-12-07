@@ -83,6 +83,7 @@ for (const width of WIDTHS) {
 
     await nav.getByRole("button", { name: "Люди", exact: true }).click();
     await page.getByRole("button", { name: "＋ Дать задачу" }).click();
+    await page.getByRole("button", { name: /Задание участнику/ }).click();
     await expect(page.getByLabel("Название")).toBeVisible();
     await expectClear(page, `Люди → Дать задачу @${width}`);
   });
@@ -92,6 +93,7 @@ test("open task form fields all have visible labels and stay inside the card on 
   await enterAdmin(page);
   await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Люди", exact: true }).click();
   await page.getByRole("button", { name: "＋ Дать задачу" }).click();
+  await page.getByRole("button", { name: /Задание участнику/ }).click();
   await expect(page.getByLabel("Название")).toBeVisible();
 
   const report = await page.evaluate(() => {
