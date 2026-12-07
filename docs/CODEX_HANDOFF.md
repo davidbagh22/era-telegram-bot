@@ -1,6 +1,7 @@
 # ERA bot and Mini App handoff
 
-- Certificate seal placement (David after #780): move печать toward page middle — PR `cursor/certificate-seal-centered-4111` (asset + cream layout unchanged).
+- Main Bot checks `test` job: no hung pytest — suite (~3k) hits 30m job timeout on slow runners (cancelled at ~96% on `2198e292`/`a51fd175`). Fix PR `cursor/main-test-timeout-9139` bumps test timeout 30→45 + `--durations=25`. Blocks Render LIVE pickup of centered seal #781.
+- Certificate seal placement (David after #780): move печать toward page middle — PR `cursor/certificate-seal-centered-4111` (asset + cream layout unchanged). Merged as #781 (`2198e292`) but LIVE still on `751614e` until main Bot checks green.
 - Admin UX simplification (David): events (#777) list + «Создать», one create/edit screen, tap → manage page. Stacked: broadcasts form-first + one compose; people hub → Участники / Заявки / Задачи / Команда и права / Проекты. PRs `cursor/admin-events-simplify-24ff` then `cursor/admin-broadcasts-people-24ff`.
 - LIVE still waiting to pick up #773 cream certificates (`ef3a078`); `/ready` 200 while Render stays on prior SHA until main Bot checksPass. Follow-up copy polish: PR `cursor/certificate-copy-polish-9097` (banners + signatory spacing; title/org/phrase unchanged).
 - Prior: LIVE was `2ce6e86` (#757); single Alembic head `0070_user_ui_preferences`.
