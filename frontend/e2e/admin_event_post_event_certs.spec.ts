@@ -184,9 +184,10 @@ async function openPastEventCard(page: import("@playwright/test").Page) {
 
 test("event card certificates open issuance path with helpers, not portfolio", async ({ page }) => {
   await openPastEventCard(page);
-  await expect(page.getByText("Что значат статусы")).toBeVisible();
-  await expect(page.getByText("Записался", { exact: true }).first()).toBeVisible();
   await expect(page.getByTestId("event-post-certificates")).toBeVisible();
+  await expect(page.getByTestId("participant-row-2").getByText("Записался", { exact: true })).toBeVisible();
+  await page.getByText("Что значат статусы").click();
+  await expect(page.getByText("Записался на мероприятие, приход ещё не подтверждал.")).toBeVisible();
   await page.getByTestId("event-post-certificates").click();
   await expect(page.getByTestId("event-certs-panel")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Выдать сертификаты участникам" })).toBeVisible();
