@@ -173,16 +173,6 @@ export function AdminScreen() {
     window.scrollTo(0, 0);
   };
 
-  const openAttendanceProofs = (eventId?: number) => {
-    setAttendanceProofEventId(eventId ?? null);
-    openTool("attendance-proofs");
-  };
-
-  const changeGroup = (next: AdminGroup) => {
-    if (next === group) returnToHub(next);
-    else showTab(next);
-  };
-
   const openEvents = (launch: EventsLaunch | null = null) => {
     setTool("events", null);
     setEventsLaunch(launch);
@@ -202,6 +192,8 @@ export function AdminScreen() {
     if (eventSection) return openEvents({ section: eventSection });
     if (tool === "broadcast-compose") return openBroadcasts("compose");
     if (tool === "broadcast-history") return openBroadcasts("history");
+    // General queue entries (Все инструменты, etc.) must not keep a prior event filter.
+    if (tool === "attendance-proofs") setAttendanceProofEventId(null);
     const tab = TOOL_TAB[tool];
     if (extra?.offers) setOffersSection(extra.offers);
     if (extra?.projects !== undefined) setProjectsLaunch(extra.projects);
@@ -209,6 +201,19 @@ export function AdminScreen() {
     if (tab === "analytics") setAnalyticsView({ kind: "home" });
     setTool(tab, tool);
     showTab(tab, true);
+  };
+
+  /** Event-card path may keep eventId; omit it for the global photo queue. */
+  const openAttendanceProofs = (eventId?: number) => {
+    setAttendanceProofEventId(eventId ?? null);
+    const tab = TOOL_TAB["attendance-proofs"];
+    setTool(tab, "attendance-proofs");
+    showTab(tab, true);
+  };
+
+  const changeGroup = (next: AdminGroup) => {
+    if (next === group) returnToHub(next);
+    else showTab(next);
   };
 
   const resolveAttention = (key: AttentionKey) => {

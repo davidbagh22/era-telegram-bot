@@ -207,6 +207,19 @@ test("post-event photo button keeps this eventId context", async ({ page }) => {
   await expect(page.getByText("Чужой")).toHaveCount(0);
 });
 
+test("all-tools photo queue clears stale event filter", async ({ page }) => {
+  await openPastEventCard(page);
+  await page.getByTestId("event-post-photos").click();
+  await expect(page.getByText(/Показаны селфи только выбранного мероприятия/)).toBeVisible();
+
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Аналитика", exact: true }).click();
+  await page.getByRole("button", { name: /Все инструменты/ }).click();
+  await page.getByRole("button", { name: /Фото-подтверждения участия/ }).click();
+  await expect(page.getByText(/Общая очередь/)).toBeVisible();
+  await expect(page.getByText("Анна Был")).toBeVisible();
+  await expect(page.getByText("Чужой")).toBeVisible();
+});
+
 test("post-event activities button opens this event manage path", async ({ page }) => {
   await openPastEventCard(page);
   await page.getByTestId("event-post-activities").click();
