@@ -232,7 +232,14 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
             onClick={() => setNominateOpen(true)}
           />
         )}
-        {(isAdmin || isLeader) && onEnterWorkspace && <ActionCell title={isAdmin ? "Управление ЭРА" : "Режим лидера"} description="Рабочие инструменты и управление" meta="Открыть" onClick={onEnterWorkspace} />}
+        {(isAdmin || isLeader) && onEnterWorkspace && (
+          <ActionCell
+            title={isAdmin ? "Управление ЭРА" : "Панель"}
+            description={isAdmin ? "Рабочие инструменты и управление" : "Рабочая панель зоны: команда, задачи, пульс"}
+            meta="Открыть"
+            onClick={onEnterWorkspace}
+          />
+        )}
       </section>
 
       <section>

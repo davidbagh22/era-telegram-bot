@@ -2,6 +2,8 @@ export interface LeaderParticipant {
   id: number;
   first_name: string;
   last_name: string | null;
+  username?: string | null;
+  telegram_id?: number | null;
   participation_status: string;
 }
 

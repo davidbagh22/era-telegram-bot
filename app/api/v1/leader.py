@@ -46,6 +46,8 @@ class ParticipantOut(BaseModel):
     id: int
     first_name: str
     last_name: str | None
+    username: str | None = None
+    telegram_id: int | None = None
     participation_status: str
 
 
@@ -98,6 +100,8 @@ async def read_overview(
                 id=p.id,
                 first_name=p.first_name,
                 last_name=p.last_name,
+                username=p.username,
+                telegram_id=p.telegram_id,
                 participation_status=p.participation_status,
             )
             for p in participants

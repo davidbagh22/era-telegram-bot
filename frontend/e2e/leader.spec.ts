@@ -5,8 +5,8 @@ const LEADER_TELEGRAM_ID = 900002;
 async function enterLeaderWorkspace(page: import("@playwright/test").Page) {
   await page.goto(`/app/?devTelegramId=${LEADER_TELEGRAM_ID}`);
   await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("button", { name: "Я", exact: true }).click();
-  await page.getByRole("button", { name: /Режим лидера.*Рабочие инструменты и управление.*Открыть/ }).click();
-  await expect(page.getByRole("heading", { name: "Режим лидера" })).toBeVisible();
+  await page.getByRole("button", { name: /Панель.*Рабочая панель зоны.*Открыть/ }).click();
+  await expect(page.getByRole("heading", { name: "Панель" })).toBeVisible();
 }
 
 test("leader media request panel shows clear package steps", async ({ page }) => {
@@ -98,12 +98,54 @@ test("leader media request panel shows clear package steps", async ({ page }) =>
   await expect(page.getByRole("button", { name: "3. Отправить в Медиа" })).toBeVisible();
 });
 
-test("leader overview shows real task status labels", async ({ page }) => {
+test("leader panel shows Сегодня counters and helper meanings", async ({ page }) => {
+  await page.route("**/api/v1/leader/overview", (route) => route.fulfill({
+    json: {
+      departments: ["Внутренние связи"],
+      directions: [],
+      participants: [
+        {
+          id: 42,
+          first_name: "Анна",
+          last_name: "Тестова",
+          username: "anna_test",
+          telegram_id: 424242,
+          participation_status: "active",
+        },
+      ],
+      events: [],
+      projects: [],
+      tasks: [
+        { id: 1, title: "E2E review task", status: "review", deadline: "2026-12-02T12:00:00Z", points: 40, assignee_id: 42 },
+      ],
+    },
+  }));
+  await page.route("**/api/v1/leader/open-tasks", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/v1/leader/activities", (route) => route.fulfill({ json: [] }));
+
+  await enterLeaderWorkspace(page);
+  await expect(page.getByText(/Вы ведёте: Внутренние связи/)).toBeVisible();
+  await expect(page.getByText("Сегодня", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Счётчики только по вашей зоне/)).toBeVisible();
+  await expect(page.getByText("На проверке", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Личные задачи, которые ждут вашего решения/)).toBeVisible();
+});
+
+test("leader overview person card can open assign-task form", async ({ page }) => {
   await page.route("**/api/v1/leader/overview", (route) => route.fulfill({
     json: {
       departments: [],
       directions: [],
-      participants: [],
+      participants: [
+        {
+          id: 42,
+          first_name: "Анна",
+          last_name: "Тестова",
+          username: "anna_test",
+          telegram_id: 424242,
+          participation_status: "active",
+        },
+      ],
       events: [],
       projects: [],
       tasks: [
@@ -112,19 +154,46 @@ test("leader overview shows real task status labels", async ({ page }) => {
       ],
     },
   }));
+  await page.route("**/api/v1/leader/tasks", async (route) => {
+    if (route.request().method() === "POST") {
+      await route.fulfill({
+        json: {
+          id: 99,
+          title: "E2E personal task",
+          status: "new",
+          deadline: "2026-12-10T12:00:00Z",
+          points: 40,
+          assignee_id: 42,
+        },
+      });
+      return;
+    }
+    await route.fallback();
+  });
+
   await enterLeaderWorkspace(page);
   await page.getByRole("button", { name: /Моя команда/ }).click();
   await expect(page.getByText("Открыт набор · 80 баллов")).toBeVisible();
   await expect(page.getByText("На проверке · 40 баллов")).toBeVisible();
   await expect(page.getByText(/Статус обновлён/)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Дать задачу" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Написать" })).toBeVisible();
+  await page.getByRole("button", { name: "Дать задачу" }).click();
+  await expect(page.getByText(/Личная задача одному человеку в зоне/)).toBeVisible();
+  await page.getByPlaceholder("Что нужно сделать").fill("E2E personal task");
+  await page.getByPlaceholder("Контекст, критерий готово, куда сдать").fill("Проверка формы поручения.");
+  const futureDeadline = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16);
+  await page.locator('input[type="datetime-local"]').fill(futureDeadline);
+  await page.getByRole("button", { name: "Поставить задачу" }).click();
+  await expect(page.getByText(/Задача для Анна поставлена/)).toBeVisible();
 });
 
 test("leader opens the separate workspace and creates a new open task", async ({ page }) => {
   await enterLeaderWorkspace(page);
 
-  await page.getByRole("button", { name: /Задачи на проверке/ }).click();
-  await expect(page.getByRole("heading", { name: "Задачи на проверке" })).toBeVisible();
-  await page.getByRole("button", { name: "Новая открытая задача" }).click();
+  await page.getByRole("button", { name: /Задания участникам/ }).click();
+  await expect(page.getByRole("heading", { name: "Задания участникам" })).toBeVisible();
+  await page.getByRole("button", { name: "Новое задание участникам" }).click();
 
   const taskTitle = `E2E задача ${Date.now()}`;
   await page.getByPlaceholder("Название").fill(taskTitle);

@@ -75,6 +75,29 @@ class LeaderAccessTests(unittest.TestCase):
         self.assertEqual(body["participants"], [])
         self.assertEqual(body["departments"], [])
 
+    def test_overview_includes_participant_contact_fields(self) -> None:
+        app = _build_app(_user(), _fake_session({}))
+        client = TestClient(app)
+        person = SimpleNamespace(
+            id=7,
+            first_name="Анна",
+            last_name="Тестова",
+            username="anna_test",
+            telegram_id=424242,
+            participation_status="active",
+        )
+        with (
+            patch("app.api.v1.leader.leader_service.list_scope_participants", new=AsyncMock(return_value=[person])),
+            patch("app.api.v1.leader.leader_service.list_scope_events", new=AsyncMock(return_value=[])),
+            patch("app.api.v1.leader.leader_service.list_scope_projects", new=AsyncMock(return_value=[])),
+            patch("app.api.v1.leader.leader_service.list_created_tasks", new=AsyncMock(return_value=[])),
+        ):
+            response = client.get("/api/v1/leader/overview")
+        self.assertEqual(response.status_code, 200)
+        participant = response.json()["participants"][0]
+        self.assertEqual(participant["username"], "anna_test")
+        self.assertEqual(participant["telegram_id"], 424242)
+
 
 class LeaderOpenTaskApiTests(unittest.TestCase):
     def test_create_open_task_returns_task_shape(self) -> None:

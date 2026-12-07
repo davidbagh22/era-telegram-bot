@@ -25,7 +25,7 @@ const DECISIONS: { action: TaskReviewAction; label: string; primary?: boolean }[
 export type TasksSection = "leaders" | "review" | "create" | "missions";
 
 export const TASK_SECTION_LABELS: Record<TasksSection, string> = {
-  leaders: "Задания лидерам",
+  leaders: "Поручения лидерам",
   create: "Задания участникам",
   review: "Проверить результаты",
   missions: "Задачи сообщества",
@@ -50,18 +50,21 @@ export function AdminTasksScreen({
         <Card gradient>
           <p style={{ margin: "0 0 0.25rem", color: "var(--era-text-secondary)", fontSize: "var(--era-text-xs)", fontWeight: 800, textTransform: "uppercase" }}>Задачи</p>
           <h2 style={{ margin: 0, fontSize: "var(--era-text-2xl)" }}>Дать задачу или проверить результат</h2>
-          <p style={{ margin: "0.5rem 0 0", color: "var(--era-text-secondary)" }}>Задания лидерам с командным набором, открытые задания участникам и проверка результатов.</p>
+          <p style={{ margin: "0.5rem 0 0", color: "var(--era-text-secondary)", lineHeight: 1.45 }}>
+            <strong>Поручение лидеру</strong> — зона, ответственный, чат лидеров.{" "}
+            <strong>Задание участнику</strong> — открытый набор в чаты ЭРА. Это разные формы; не путайте кнопки.
+          </p>
           <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.75rem" }}>
             <button type="button" className="era-btn-primary" onClick={() => setSection("leaders")}>
-              ＋ Дать задачу · Лидерам
+              ＋ Поручение лидеру
             </button>
             <button type="button" onClick={() => setSection("create")}>
-              Участникам
+              ＋ Задание участнику
             </button>
           </div>
         </Card>
-        <ActionCell title="Лидерам" description="Поручения в чат лидеров: команда «Беру», один ответственный, напоминания и приёмка" leading="★" onClick={() => setSection("leaders")} />
-        <ActionCell title="Создать задание" description="Открыть задачу участникам, назначить аудиторию, срок и баллы" leading="＋" onClick={() => setSection("create")} />
+        <ActionCell title="Поручение лидеру" description="Поручения в чат лидеров: команда «Беру», один ответственный, напоминания и приёмка" leading="★" onClick={() => setSection("leaders")} />
+        <ActionCell title="Задание участнику" description="Открыть задачу участникам, назначить аудиторию, срок и баллы" leading="＋" onClick={() => setSection("create")} />
         <ActionCell title="Проверить результаты" description="Принять работу, отправить на доработку или отклонить" leading="✓" onClick={() => setSection("review")} />
         <ActionCell title="Задачи сообщества" description="Запустить 26 авторских заданий как реальные задачи" leading="◎" onClick={() => setSection("missions")} />
       </div>

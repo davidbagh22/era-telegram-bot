@@ -168,6 +168,9 @@ class AdminHomeContractTests(unittest.TestCase):
         self.assertIn("badge={item.key === \"applications\" ? pendingApplications : null}", self.people)
         self.assertIn("metrics.users_pending", self.admin)
         self.assertIn("Дать задачу", self.people)
+        self.assertIn("Поручение лидеру", self.people)
+        self.assertIn("Задание участнику", self.people)
+        self.assertIn('openTool("tasks-leaders", { openCreate: true })', self.admin)
         self.assertIn('openTool("tasks-create", { openCreate: true })', self.admin)
 
     def test_all_tools_keeps_every_previous_tool(self) -> None:

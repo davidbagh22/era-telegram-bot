@@ -372,7 +372,8 @@ export function AdminScreen() {
               <AdminPeopleHub
                 pendingApplications={pendingApplications}
                 onOpen={(key) => openTool(key)}
-                onCreateTask={() => openTool("tasks-create", { openCreate: true })}
+                onCreateLeaderTask={() => openTool("tasks-leaders", { openCreate: true })}
+                onCreateParticipantTask={() => openTool("tasks-create", { openCreate: true })}
               />
             )}
           </>

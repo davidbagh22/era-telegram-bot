@@ -465,12 +465,15 @@ class AdminCommandCenterContractTests(unittest.TestCase):
         self.assertIn("Создать мероприятие", events)
         self.assertIn("Написать рассылку", broadcasts)
         self.assertIn("Дать задачу", people)
+        self.assertIn("Поручение лидеру", people)
+        self.assertIn("Задание участнику", people)
         self.assertIn('data-testid="admin-analytics-summary"', home)
         self.assertIn('onOpenMetric("current_roster"', home)
         self.assertIn("Очередь решений", attention)
         self.assertIn("AdminDecisionQueueScreen", admin)
 
         self.assertIn('openBroadcasts("compose", { id, title })', admin)
+        self.assertIn('openTool("tasks-leaders", { openCreate: true })', admin)
         self.assertIn('openTool("tasks-create", { openCreate: true })', admin)
         self.assertIn('"events-create": "create"', admin)
 
