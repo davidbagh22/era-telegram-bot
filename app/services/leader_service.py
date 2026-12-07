@@ -2,12 +2,12 @@ from __future__ import annotations
 from app.services.leaders_workspace import deadline_label
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
 from aiogram.types import InlineKeyboardMarkup
-from sqlalchemy import or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
@@ -285,6 +285,59 @@ async def list_created_tasks(session: AsyncSession, user: User) -> list[Task]:
         select(Task).where(Task.creator_id == user.id).order_by(Task.deadline).limit(30)
     )
     return list(rows.all())
+
+
+async def zone_today_counts(session: AsyncSession, user: User) -> dict[str, int]:
+    """Aggregate zone pulse counts — not limited by overview preview lists."""
+    from app.services.event_service import event_local_today
+
+    now = datetime.now(timezone.utc)
+    today = event_local_today(now)
+    tomorrow = today + timedelta(days=1)
+    # Match task_service.effective_task_status() expiry set (NEW/PUBLISHED/IN_PROGRESS).
+    expirable = (TaskStatus.NEW, TaskStatus.PUBLISHED, TaskStatus.IN_PROGRESS)
+
+    in_review = await session.scalar(
+        select(func.count())
+        .select_from(Task)
+        .where(Task.creator_id == user.id, Task.status == TaskStatus.REVIEW)
+    )
+
+    overdue = await session.scalar(
+        select(func.count())
+        .select_from(Task)
+        .where(
+            Task.creator_id == user.id,
+            or_(
+                Task.status == TaskStatus.OVERDUE,
+                and_(
+                    Task.status.in_(expirable),
+                    Task.deadline.is_not(None),
+                    Task.deadline < now,
+                ),
+            ),
+        )
+    )
+
+    event_query = select(func.count()).select_from(Event).where(
+        Event.event_date.in_([today, tomorrow])
+    )
+    if user.role != Role.ADMIN:
+        department_ids, direction_ids = scope_ids(user)
+        event_query = event_query.where(
+            or_(
+                Event.department_id.in_(department_ids or {-1}),
+                Event.direction_id.in_(direction_ids or {-1}),
+                Event.created_by == user.id,
+            )
+        )
+    events_soon = await session.scalar(event_query)
+
+    return {
+        "tasks_in_review": int(in_review or 0),
+        "tasks_overdue": int(overdue or 0),
+        "events_soon": int(events_soon or 0),
+    }
 
 
 async def _creation_scope(session, creator, *, settings=None, assignee=None):

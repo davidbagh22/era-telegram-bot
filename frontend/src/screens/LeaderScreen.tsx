@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   fetchLeaderActivities,
   fetchLeaderOpenTasks,
@@ -43,20 +43,7 @@ const SECTIONS: { value: LeaderSection; label: string; description: string; help
   },
 ];
 
-function yerevanTodayIso(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Yerevan",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
-
-function addDaysIso(isoDate: string, days: number): string {
-  const [year, month, day] = isoDate.split("-").map(Number);
-  const utc = Date.UTC(year, month - 1, day) + days * 86_400_000;
-  return new Date(utc).toISOString().slice(0, 10);
-}
+type LoadState<T> = { status: "idle" | "loading" | "ready" | "error"; data: T | null };
 
 function zoneLabel(overview: LeaderOverview | null): string {
   if (!overview) return "Ваша зона ответственности";
@@ -67,56 +54,81 @@ function zoneLabel(overview: LeaderOverview | null): string {
   return `Вы ведёте: ${parts.join(" · ")}`;
 }
 
+function metricValue(state: LoadState<unknown>, value: number): string | number {
+  if (state.status === "error") return "—";
+  if (state.status === "loading" && state.data == null) return "…";
+  return value;
+}
+
 export function LeaderScreen() {
   const [section, setSection] = useState<LeaderSection | null>(null);
-  const [overview, setOverview] = useState<LeaderOverview | null>(null);
-  const [pendingApplications, setPendingApplications] = useState(0);
-  const [pendingActivities, setPendingActivities] = useState(0);
-  const [homeLoading, setHomeLoading] = useState(true);
+  const [overviewState, setOverviewState] = useState<LoadState<LeaderOverview>>({ status: "idle", data: null });
+  const [applicationsState, setApplicationsState] = useState<LoadState<number>>({ status: "idle", data: null });
+  const [activitiesState, setActivitiesState] = useState<LoadState<number>>({ status: "idle", data: null });
+  const [refreshKey, setRefreshKey] = useState(0);
   const [focusAssigneeId, setFocusAssigneeId] = useState<number | null>(null);
+
+  const reloadHome = useCallback(() => setRefreshKey((key) => key + 1), []);
 
   useEffect(() => {
     if (section !== null) return;
     let active = true;
-    setHomeLoading(true);
+    setOverviewState((current) => ({ status: "loading", data: current.data }));
+    setApplicationsState((current) => ({ status: "loading", data: current.data }));
+    setActivitiesState((current) => ({ status: "loading", data: current.data }));
+
     void Promise.allSettled([
       fetchLeaderOverview(),
       fetchLeaderOpenTasks(),
       fetchLeaderActivities(),
     ]).then(([overviewResult, openTasksResult, activitiesResult]) => {
       if (!active) return;
-      if (overviewResult.status === "fulfilled") setOverview(overviewResult.value);
+      if (overviewResult.status === "fulfilled") {
+        setOverviewState({ status: "ready", data: overviewResult.value });
+      } else {
+        setOverviewState((current) => ({ status: "error", data: current.data }));
+      }
       if (openTasksResult.status === "fulfilled") {
         const pending = openTasksResult.value.reduce(
           (sum, task) => sum + task.applications.filter((item) => item.status === "pending").length,
           0,
         );
-        setPendingApplications(pending);
+        setApplicationsState({ status: "ready", data: pending });
+      } else {
+        setApplicationsState((current) => ({ status: "error", data: current.data }));
       }
       if (activitiesResult.status === "fulfilled") {
-        setPendingActivities(activitiesResult.value.length);
+        setActivitiesState({ status: "ready", data: activitiesResult.value.length });
+      } else {
+        setActivitiesState((current) => ({ status: "error", data: current.data }));
       }
-      setHomeLoading(false);
     });
     return () => {
       active = false;
     };
-  }, [section]);
+  }, [section, refreshKey]);
 
+  const overview = overviewState.data;
   const today = useMemo(() => {
-    const todayIso = yerevanTodayIso();
-    const tomorrowIso = addDaysIso(todayIso, 1);
-    const tasks = overview?.tasks ?? [];
-    const events = overview?.events ?? [];
+    const pulse = overview?.today;
     return {
-      inReview: tasks.filter((task) => task.status === "review").length,
-      overdue: tasks.filter((task) => task.status === "overdue").length,
-      eventsSoon: events.filter((event) => event.event_date === todayIso || event.event_date === tomorrowIso).length,
+      inReview: pulse?.tasks_in_review ?? 0,
+      overdue: pulse?.tasks_overdue ?? 0,
+      eventsSoon: pulse?.events_soon ?? 0,
       teamSize: overview?.participants.length ?? 0,
-      pendingApplications,
-      pendingActivities,
+      pendingApplications: applicationsState.data ?? 0,
+      pendingActivities: activitiesState.data ?? 0,
     };
-  }, [overview, pendingApplications, pendingActivities]);
+  }, [overview, applicationsState.data, activitiesState.data]);
+
+  const homeFailed =
+    overviewState.status === "error" ||
+    applicationsState.status === "error" ||
+    activitiesState.status === "error";
+  const homeLoading =
+    overviewState.status === "loading" ||
+    applicationsState.status === "loading" ||
+    activitiesState.status === "loading";
 
   const openSection = (next: LeaderSection, assigneeId: number | null = null) => {
     setFocusAssigneeId(assigneeId);
@@ -175,54 +187,66 @@ export function LeaderScreen() {
       </div>
 
       <Card style={{ display: "grid", gap: "0.65rem" }}>
-        <div>
-          <strong style={{ fontSize: "1.05rem" }}>Сегодня</strong>
-          <p style={{ margin: "0.35rem 0 0", color: "var(--era-text-secondary)", fontSize: "0.82rem", lineHeight: 1.45 }}>
-            Счётчики только по вашей зоне. Нажмите карточку, чтобы перейти к действию.
-          </p>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", alignItems: "flex-start", flexWrap: "wrap" }}>
+          <div>
+            <strong style={{ fontSize: "1.05rem" }}>Сегодня</strong>
+            <p style={{ margin: "0.35rem 0 0", color: "var(--era-text-secondary)", fontSize: "0.82rem", lineHeight: 1.45 }}>
+              Счётчики только по вашей зоне. Нажмите карточку, чтобы перейти к действию.
+            </p>
+          </div>
+          {homeFailed && (
+            <button type="button" onClick={reloadHome}>
+              Обновить
+            </button>
+          )}
         </div>
-        {homeLoading && !overview ? (
+        {homeFailed && (
+          <p style={{ margin: 0, color: "var(--era-error)", fontSize: "0.82rem", lineHeight: 1.45 }}>
+            Часть данных «Сегодня» недоступна (показано «—»). Обновите, чтобы не опираться на устаревшие или пустые нули.
+          </p>
+        )}
+        {homeLoading && !overview && !homeFailed ? (
           <p style={{ margin: 0, color: "var(--era-text-muted)" }}>Загрузка пульса зоны…</p>
         ) : (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem" }}>
             <MetricCard
               label="На проверке"
-              value={today.inReview}
-              tone={today.inReview > 0 ? "gold" : undefined}
-              hint="Личные задачи, которые ждут вашего решения"
+              value={metricValue(overviewState, today.inReview)}
+              tone={overviewState.status !== "error" && today.inReview > 0 ? "gold" : undefined}
+              hint={overviewState.status === "error" ? "Не удалось загрузить" : "Личные задачи, которые ждут вашего решения"}
               onClick={() => openSection("overview")}
             />
             <MetricCard
               label="Заявки на задания"
-              value={today.pendingApplications}
-              tone={today.pendingApplications > 0 ? "violet" : undefined}
-              hint="Кто откликнулся на открытое задание участникам"
+              value={metricValue(applicationsState, today.pendingApplications)}
+              tone={applicationsState.status !== "error" && today.pendingApplications > 0 ? "violet" : undefined}
+              hint={applicationsState.status === "error" ? "Не удалось загрузить" : "Кто откликнулся на открытое задание участникам"}
               onClick={() => openSection("open-tasks")}
             />
             <MetricCard
               label="События сегодня/завтра"
-              value={today.eventsSoon}
-              hint="Мероприятия вашей зоны на ближайшие сутки"
+              value={metricValue(overviewState, today.eventsSoon)}
+              hint={overviewState.status === "error" ? "Не удалось загрузить" : "Мероприятия вашей зоны на ближайшие сутки"}
               onClick={() => openSection("overview")}
             />
             <MetricCard
               label="Активности"
-              value={today.pendingActivities}
-              tone={today.pendingActivities > 0 ? "magenta" : undefined}
-              hint="Сдачи по событиям на предпроверке"
+              value={metricValue(activitiesState, today.pendingActivities)}
+              tone={activitiesState.status !== "error" && today.pendingActivities > 0 ? "magenta" : undefined}
+              hint={activitiesState.status === "error" ? "Не удалось загрузить" : "Сдачи по событиям на предпроверке"}
               onClick={() => openSection("activities")}
             />
             <MetricCard
               label="Просрочено"
-              value={today.overdue}
-              tone={today.overdue > 0 ? "red" : undefined}
-              hint="Ваши задачи с просроченным сроком"
+              value={metricValue(overviewState, today.overdue)}
+              tone={overviewState.status !== "error" && today.overdue > 0 ? "red" : undefined}
+              hint={overviewState.status === "error" ? "Не удалось загрузить" : "Ваши задачи с просроченным сроком"}
               onClick={() => openSection("overview")}
             />
             <MetricCard
               label="В команде"
-              value={today.teamSize}
-              hint="Люди в контуре — отсюда задачи и сообщения"
+              value={metricValue(overviewState, today.teamSize)}
+              hint={overviewState.status === "error" ? "Не удалось загрузить" : "Люди в контуре — отсюда задачи и сообщения"}
               onClick={() => openSection("overview")}
             />
           </div>

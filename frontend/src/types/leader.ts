@@ -30,6 +30,12 @@ export interface LeaderTask {
   assignee_id: number | null;
 }
 
+export interface LeaderToday {
+  tasks_in_review: number;
+  tasks_overdue: number;
+  events_soon: number;
+}
+
 export interface LeaderOverview {
   departments: string[];
   directions: string[];
@@ -37,6 +43,7 @@ export interface LeaderOverview {
   events: LeaderEvent[];
   projects: LeaderProject[];
   tasks: LeaderTask[];
+  today?: LeaderToday;
 }
 
 export interface LeaderApplication {

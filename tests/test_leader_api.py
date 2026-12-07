@@ -68,12 +68,17 @@ class LeaderAccessTests(unittest.TestCase):
             patch("app.api.v1.leader.leader_service.list_scope_events", new=AsyncMock(return_value=[])),
             patch("app.api.v1.leader.leader_service.list_scope_projects", new=AsyncMock(return_value=[])),
             patch("app.api.v1.leader.leader_service.list_created_tasks", new=AsyncMock(return_value=[])),
+            patch(
+                "app.api.v1.leader.leader_service.zone_today_counts",
+                new=AsyncMock(return_value={"tasks_in_review": 0, "tasks_overdue": 0, "events_soon": 0}),
+            ),
         ):
             response = client.get("/api/v1/leader/overview")
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body["participants"], [])
         self.assertEqual(body["departments"], [])
+        self.assertEqual(body["today"], {"tasks_in_review": 0, "tasks_overdue": 0, "events_soon": 0})
 
     def test_overview_includes_participant_contact_fields(self) -> None:
         app = _build_app(_user(), _fake_session({}))
@@ -91,12 +96,20 @@ class LeaderAccessTests(unittest.TestCase):
             patch("app.api.v1.leader.leader_service.list_scope_events", new=AsyncMock(return_value=[])),
             patch("app.api.v1.leader.leader_service.list_scope_projects", new=AsyncMock(return_value=[])),
             patch("app.api.v1.leader.leader_service.list_created_tasks", new=AsyncMock(return_value=[])),
+            patch(
+                "app.api.v1.leader.leader_service.zone_today_counts",
+                new=AsyncMock(return_value={"tasks_in_review": 2, "tasks_overdue": 1, "events_soon": 3}),
+            ),
         ):
             response = client.get("/api/v1/leader/overview")
         self.assertEqual(response.status_code, 200)
-        participant = response.json()["participants"][0]
+        body = response.json()
+        participant = body["participants"][0]
         self.assertEqual(participant["username"], "anna_test")
         self.assertEqual(participant["telegram_id"], 424242)
+        self.assertEqual(body["today"]["tasks_in_review"], 2)
+        self.assertEqual(body["today"]["tasks_overdue"], 1)
+        self.assertEqual(body["today"]["events_soon"], 3)
 
 
 class LeaderOpenTaskApiTests(unittest.TestCase):

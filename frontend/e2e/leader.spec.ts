@@ -118,6 +118,7 @@ test("leader panel shows Сегодня counters and helper meanings", async ({ 
       tasks: [
         { id: 1, title: "E2E review task", status: "review", deadline: "2026-12-02T12:00:00Z", points: 40, assignee_id: 42 },
       ],
+      today: { tasks_in_review: 1, tasks_overdue: 0, events_soon: 0 },
     },
   }));
   await page.route("**/api/v1/leader/open-tasks", (route) => route.fulfill({ json: [] }));
@@ -129,6 +130,17 @@ test("leader panel shows Сегодня counters and helper meanings", async ({ 
   await expect(page.getByText(/Счётчики только по вашей зоне/)).toBeVisible();
   await expect(page.getByText("На проверке", { exact: true })).toBeVisible();
   await expect(page.getByText(/Личные задачи, которые ждут вашего решения/)).toBeVisible();
+});
+
+test("leader panel shows unavailable counters when overview fails", async ({ page }) => {
+  await page.route("**/api/v1/leader/overview", (route) => route.fulfill({ status: 500, body: "boom" }));
+  await page.route("**/api/v1/leader/open-tasks", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/v1/leader/activities", (route) => route.fulfill({ json: [] }));
+
+  await enterLeaderWorkspace(page);
+  await expect(page.getByText(/Часть данных «Сегодня» недоступна/)).toBeVisible();
+  await expect(page.getByText("—").first()).toBeVisible();
+  await expect(page.getByRole("button", { name: "Обновить" })).toBeVisible();
 });
 
 test("leader overview person card can open assign-task form", async ({ page }) => {
@@ -216,9 +228,9 @@ test("leader Пульс недели keeps system facts separate and persists su
   await expect(page.getByText("Просрочено", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Нужно внимание" }).click();
-  await page.getByLabel("Темп").fill("4");
-  await page.getByLabel("Ясность").fill("4");
-  await page.getByLabel("Нагрузка").fill("3");
+  await page.getByRole("slider", { name: "Темп" }).fill("4");
+  await page.getByRole("slider", { name: "Ясность" }).fill("4");
+  await page.getByRole("slider", { name: "Нагрузка" }).fill("3");
   await page.getByText("Главный результат недели").locator("..").getByRole("textbox").fill("E2E: команда синхронизирована");
   await page.getByText("Следующий приоритет").locator("..").getByRole("textbox").fill("E2E: закрыть следующий результат");
   await page.getByText("Что требует внимания").locator("..").getByRole("textbox").fill("E2E: держим темп");
