@@ -321,6 +321,7 @@ export interface ActivitySubmissionAdmin {
   activity_id: number;
   activity_title: string;
   points: number;
+  event_id: number;
   event_title: string;
   user_id: number;
   user_name: string;

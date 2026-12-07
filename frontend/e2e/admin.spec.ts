@@ -37,7 +37,7 @@ test("career reviewer sees only safe legacy evidence links", async ({ page }) =>
   await page.route("**/api/v1/admin/career/recommendations/pending", (route) => route.fulfill({ json: [] }));
   await enterAdminWorkspace(page);
   await page.getByRole("button", { name: /Все инструменты/ }).click();
-  await page.getByRole("button", { name: /Сертификаты и портфолио/ }).click();
+  await page.getByRole("button", { name: /Письма и портфолио/ }).click();
   await expect(page.getByText("Unsafe legacy evidence")).toBeVisible();
   const links = page.getByRole("link", { name: "Открыть источник ↗" });
   await expect(links).toHaveCount(1);

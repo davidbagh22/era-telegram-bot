@@ -26,12 +26,12 @@ export const STATUS_LABELS: Record<string, string> = {
   partial: "Отправлено частично",
   failed: "Ошибка отправки",
   review_required: "Нужна проверка доставки",
-  registered: "Записан",
-  will_come: "Придёт",
+  registered: "Записался",
+  will_come: "Подтвердил приход",
   waitlist: "Лист ожидания",
   not_coming: "Не придёт",
-  attended: "Пришёл",
-  no_show: "Не пришёл",
+  attended: "Был",
+  no_show: "Не был",
 };
 
 export function statusLabel(status: string | null | undefined): string {

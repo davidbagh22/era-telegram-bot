@@ -12,8 +12,8 @@ const STATUS_LABELS: Record<string, string> = {
 
 // Final review — pending submissions plus anything a leader already
 // pre-approved (see app/api/v1/leader.py's own activities endpoints for
-// that earlier step). Spans every event, unlike EventActivitiesPanel.
-export function ActivitySubmissionsPanel() {
+// that earlier step). Optional eventId keeps the post-event checklist scoped.
+export function ActivitySubmissionsPanel({ eventId = null }: { eventId?: number | null }) {
   const [refreshKey, setRefreshKey] = useState(0);
   const state = useAsync(() => fetchAdminActivitySubmissions(), [refreshKey]);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -37,18 +37,27 @@ export function ActivitySubmissionsPanel() {
     [refresh],
   );
 
+  const rows = state.status === "ready"
+    ? state.data.filter((item) => eventId == null || item.event_id === eventId)
+    : [];
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+      {eventId != null && (
+        <p style={{ margin: 0, color: "var(--era-text-muted)", fontSize: "0.8125rem" }}>
+          Показаны результаты только выбранного мероприятия.
+        </p>
+      )}
       {actionError && (
         <p style={{ color: "var(--era-error)", fontSize: "0.8125rem", margin: 0 }}>{actionError}</p>
       )}
       {state.status === "loading" && <p style={{ color: "var(--era-text-muted)" }}>Загрузка…</p>}
       {state.status === "error" && <EmptyState text="Не удалось загрузить активности." />}
-      {state.status === "ready" && state.data.length === 0 && (
-        <EmptyState text="Активностей на проверке нет." />
+      {state.status === "ready" && rows.length === 0 && (
+        <EmptyState text={eventId != null ? "По этому мероприятию активностей на проверке нет." : "Активностей на проверке нет."} />
       )}
       {state.status === "ready" &&
-        state.data.map((submission) => (
+        rows.map((submission) => (
           <Card key={submission.id}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem" }}>
               <strong>{submission.activity_title}</strong>

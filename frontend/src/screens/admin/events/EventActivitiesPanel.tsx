@@ -13,6 +13,7 @@ import { useAsync } from "../../../hooks/useAsync";
 interface EventActivitiesPanelProps {
   eventId: number;
   onBack: () => void;
+  backLabel?: string;
 }
 
 // Create/send activities for one event — the Mini App equivalent of the
@@ -21,7 +22,7 @@ interface EventActivitiesPanelProps {
 // actually win the router-precedence race). Reviewing submitted proof
 // happens separately, in ActivitySubmissionsPanel — that queue spans all
 // events, not just this one.
-export function EventActivitiesPanel({ eventId, onBack }: EventActivitiesPanelProps) {
+export function EventActivitiesPanel({ eventId, onBack, backLabel = "← Мероприятия" }: EventActivitiesPanelProps) {
   const [refreshKey, setRefreshKey] = useState(0);
   const state = useAsync(() => fetchAdminEventActivities(eventId), [eventId, refreshKey]);
   const [lines, setLines] = useState("");
@@ -64,7 +65,7 @@ export function EventActivitiesPanel({ eventId, onBack }: EventActivitiesPanelPr
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
       <button type="button" onClick={onBack}>
-        ← Мероприятия
+        {backLabel}
       </button>
 
       {actionError && (

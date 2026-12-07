@@ -166,11 +166,16 @@ export function AdminCareerScreen() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+      <StatusBanner
+        tone="status"
+        title="Письма и портфолио"
+        description="Здесь проверка достижений, рекомендательных писем и ручной PDF. Выдача сертификатов участникам прошедшего мероприятия — на карточке события → «Выдать сертификаты участникам»."
+      />
       <section>
         <div style={{ marginBottom: "0.75rem" }}>
           <h2 style={{ margin: 0, fontSize: "var(--era-text-xl)" }}>Сертификат вручную</h2>
           <p style={{ margin: "0.35rem 0 0", color: "var(--era-text-muted)" }}>
-            Сформируйте PDF на кремовом бланке для одного или нескольких ФИО. Файлы скачиваются здесь; в базу и Telegram ничего не уходит.
+            Шаг 1. Сформируйте PDF на кремовом бланке для одного или нескольких ФИО. Файлы скачиваются здесь; в базу и Telegram ничего не уходит.
           </p>
         </div>
         <Card>
@@ -231,7 +236,7 @@ export function AdminCareerScreen() {
       <section>
         <div style={{ marginBottom: "0.75rem" }}>
           <h2 style={{ margin: 0, fontSize: "var(--era-text-xl)" }}>Достижения на проверке</h2>
-          <p style={{ margin: "0.35rem 0 0", color: "var(--era-text-muted)" }}>Подтверждение ЭРА ставится только после проверки файла или источника.</p>
+          <p style={{ margin: "0.35rem 0 0", color: "var(--era-text-muted)" }}>Шаг 2. Подтверждение ЭРА ставится только после проверки файла или источника.</p>
         </div>
         {items.length === 0 ? <EmptyState text="Нет достижений, ожидающих проверки." /> : (
           <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
@@ -270,7 +275,7 @@ export function AdminCareerScreen() {
       <section>
         <div style={{ marginBottom: "0.75rem" }}>
           <h2 style={{ margin: 0, fontSize: "var(--era-text-xl)" }}>Официальные рекомендации</h2>
-          <p style={{ margin: "0.35rem 0 0", color: "var(--era-text-muted)" }}>Текст подготовлен из подтверждённых фактов. Перед выдачей его можно отредактировать.</p>
+          <p style={{ margin: "0.35rem 0 0", color: "var(--era-text-muted)" }}>Шаг 3. Текст подготовлен из подтверждённых фактов. Перед выдачей его можно отредактировать.</p>
         </div>
         {recommendations.length === 0 ? <EmptyState text="Нет рекомендаций, ожидающих утверждения." /> : (
           <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
