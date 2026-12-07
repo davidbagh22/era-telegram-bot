@@ -186,8 +186,9 @@ test("event card certificates open issuance path with helpers, not portfolio", a
   await openPastEventCard(page);
   await expect(page.getByTestId("event-post-certificates")).toBeVisible();
   await expect(page.getByTestId("participant-row-2").getByText("Записался", { exact: true })).toBeVisible();
-  await page.getByText("Что значат статусы").click();
-  await expect(page.getByText("Записался на мероприятие, приход ещё не подтверждал.")).toBeVisible();
+  const statusHelp = page.locator("details").filter({ hasText: "Что значат статусы" });
+  await statusHelp.locator("summary").click();
+  await expect(statusHelp.getByText("Записался на мероприятие, приход ещё не подтверждал.")).toBeVisible();
   await page.getByTestId("event-post-certificates").click();
   await expect(page.getByTestId("event-certs-panel")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Выдать сертификаты участникам" })).toBeVisible();
