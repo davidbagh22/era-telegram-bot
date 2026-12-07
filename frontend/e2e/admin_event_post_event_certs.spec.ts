@@ -188,7 +188,10 @@ test("event card certificates open issuance path with helpers, not portfolio", a
   await expect(page.getByTestId("participant-row-2").getByText("Записался", { exact: true })).toBeVisible();
   const statusHelp = page.locator("details").filter({ hasText: "Что значат статусы" });
   await statusHelp.locator("summary").click();
-  await expect(statusHelp.getByText("Записался на мероприятие, приход ещё не подтверждал.")).toBeVisible();
+  // Glossary <li> only — row helper <p> reuses the same sentence and must not match.
+  await expect(
+    statusHelp.getByRole("listitem").filter({ hasText: "Записался — Записался на мероприятие, приход ещё не подтверждал." }),
+  ).toBeVisible();
   await page.getByTestId("event-post-certificates").click();
   await expect(page.getByTestId("event-certs-panel")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Выдать сертификаты участникам" })).toBeVisible();
