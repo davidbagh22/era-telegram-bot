@@ -27,7 +27,8 @@ ORG = "#6B3A1F"
 BORDER = "#2A241C"
 
 # Seal sits in the lower-middle band (horizontally centered), not bottom-left.
-SEAL_SIZE_MM = 38.0
+# David: enlarge печать (~38mm → ~50mm) while keeping center + date clearance.
+SEAL_SIZE_MM = 50.0
 SEAL_BOTTOM_MM = 42.0
 # Gap between the date baseline and the top of the seal (avoids overlap on wrapped titles).
 SEAL_BELOW_TEXT_CLEARANCE_MM = 8.0
@@ -156,13 +157,17 @@ def seal_placement(
     size = SEAL_SIZE_MM * mm
     x = (page_width - size) / 2
     preferred_y = SEAL_BOTTOM_MM * mm
+    # Soft floor for the designed band; date clearance may push lower for a larger seal.
     min_y = 18 * mm
+    absolute_min_y = 10 * mm  # stay above the inner border (13mm) with a little air
     # Prefer the designed lower-middle band; never climb into the upper half.
     max_y = page_height / 2 - size / 2
     if below_y is not None:
-        # seal top = y + size; keep clearance under the date baseline.
+        # seal top = y + size; keep clearance under the date baseline (Codex P2).
         max_from_text = below_y - SEAL_BELOW_TEXT_CLEARANCE_MM * mm - size
         preferred_y = min(preferred_y, max_from_text)
+        # Larger печать (~50mm) can need y below the soft 18mm floor to avoid overlap.
+        min_y = min(min_y, max(absolute_min_y, max_from_text))
     y = max(min_y, min(preferred_y, max_y))
     return x, y, size
 

@@ -130,6 +130,12 @@ def test_cream_layout_uses_dynamic_fields_not_hardcoded_owner_name():
     ), "crisp seal must ship with this layout"
 
 
+def test_seal_size_is_clearly_larger_than_prior_38mm():
+    """David: печать must read larger on the cream PDF (~48–52mm)."""
+    assert 48.0 <= SEAL_SIZE_MM <= 52.0
+    assert SEAL_SIZE_MM > 38.0
+
+
 def test_seal_placement_is_horizontally_centered_lower_middle():
     """David: seal belongs toward the middle of the page, not bottom-left only."""
     from reportlab.lib.pagesizes import A4, landscape
@@ -139,6 +145,7 @@ def test_seal_placement_is_horizontally_centered_lower_middle():
     x, y, size = seal_placement(width, height)
 
     assert abs(size - SEAL_SIZE_MM * mm) < 0.01
+    assert abs(size - 50.0 * mm) < 0.01
     # Center of the seal must sit near the page horizontal midpoint.
     seal_center_x = x + size / 2
     assert abs(seal_center_x - width / 2) < 0.5
@@ -159,10 +166,15 @@ def test_seal_placement_drops_below_wrapped_title_date():
     # Codex finding: ~74.5 mm date baseline for a max-wrap title.
     date_baseline = 74.5 * mm
     x, y, size = seal_placement(width, height, below_y=date_baseline)
+    assert abs(size - SEAL_SIZE_MM * mm) < 0.01
     assert abs(x + size / 2 - width / 2) < 0.5
+    # No overlap: seal top stays under date baseline with clearance (Codex P2).
     assert y + size <= date_baseline - SEAL_BELOW_TEXT_CLEARANCE_MM * mm + 0.01
     # Still not bottom-left; stay centered even when shifted down.
     assert x > width * 0.35
+    # Signatory (left) / id+issued (right) stay clear of the centered seal band.
+    assert x > 90 * mm
+    assert x + size < width - 90 * mm
 
 
 def test_build_certificate_pdf_keeps_seal_under_long_event_title():
@@ -178,6 +190,17 @@ def test_build_certificate_pdf_keeps_seal_under_long_event_title():
     text = " ".join((PdfReader(BytesIO(pdf)).pages[0].extract_text() or "").split())
     assert "15 марта 2026 года" in text
     assert "молодых лидеров" in text
+
+    # Placement used by the builder must keep clearance under the date baseline.
+    from reportlab.lib.pagesizes import A4, landscape
+    from reportlab.lib.units import mm
+
+    width, height = landscape(A4)
+    # Recreate the wrapped-title date baseline used in build_certificate_pdf.
+    date_baseline = 74.5 * mm
+    _x, y, size = seal_placement(width, height, below_y=date_baseline)
+    assert size == SEAL_SIZE_MM * mm
+    assert y + size <= date_baseline - SEAL_BELOW_TEXT_CLEARANCE_MM * mm + 0.01
 
 
 def test_format_event_date_ru():
