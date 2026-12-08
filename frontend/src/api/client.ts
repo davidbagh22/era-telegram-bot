@@ -69,6 +69,7 @@ import type {
   ActivitySubmission,
   LeaderOpenTask,
   LeaderOverview,
+  LeaderTask,
   OpenTaskCreatePayload,
 } from "../types/leader";
 import type {
@@ -1325,6 +1326,16 @@ export function removeOfficeAssignment(assignmentId: number): Promise<Office> {
 
 export function fetchLeaderOverview(): Promise<LeaderOverview> {
   return authorizedGet<LeaderOverview>("/api/v1/leader/overview");
+}
+
+export function createLeaderAssignedTask(payload: {
+  assignee_id: number;
+  title: string;
+  description: string;
+  deadline: string;
+  points?: number;
+}): Promise<LeaderTask> {
+  return authorizedPost<LeaderTask>("/api/v1/leader/tasks", payload);
 }
 
 export function fetchLeaderOpenTasks(): Promise<LeaderOpenTask[]> {

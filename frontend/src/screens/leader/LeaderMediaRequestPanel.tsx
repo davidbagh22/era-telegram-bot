@@ -35,7 +35,7 @@ export function LeaderMediaRequestPanel({ onBack }: { onBack: () => void }) {
       </button>
       <div>
         <p style={{ margin: "0 0 0.25rem", color: "var(--era-text-muted)", fontSize: "var(--era-text-xs)", fontWeight: 800, textTransform: "uppercase" }}>
-          Режим лидера
+          Панель
         </p>
         <h1 style={{ fontFamily: "var(--era-font-display)", fontSize: "var(--era-text-2xl)", margin: 0 }}>
           Медиа-запрос

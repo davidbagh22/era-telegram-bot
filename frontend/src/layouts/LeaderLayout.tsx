@@ -23,7 +23,7 @@ export function LeaderLayout({ children, onExitWorkspace }: LeaderLayoutProps) {
         >
           <div style={{ display: "flex", alignItems: "baseline", gap: "0.5rem" }}>
             <strong style={{ fontFamily: "var(--era-font-display)", fontSize: "0.9375rem" }}>ЭРА</strong>
-            <span style={{ fontSize: "0.75rem", color: "var(--era-cyan)" }}>Лидер</span>
+            <span style={{ fontSize: "0.75rem", color: "var(--era-cyan)" }}>Панель</span>
           </div>
           {onExitWorkspace && (
             <button

@@ -463,8 +463,12 @@ export function OpenTasksTab({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+      <p style={{ margin: 0, color: "var(--era-text-secondary)", fontSize: "0.85rem", lineHeight: 1.45 }}>
+        Как пользоваться: создайте открытое <strong>задание участникам</strong>, выберите чаты для объявления и разберите заявки «Беру».
+        Статусы заявки: на рассмотрении → принят / отклонён. Это не личная задача с карточки человека и не поручение лидеру.
+      </p>
       <button type="button" style={secondaryButtonStyle} onClick={() => setShowForm((value) => !value)}>
-        {showForm ? "Отменить" : "Новая открытая задача"}
+        {showForm ? "Отменить" : "Новое задание участникам"}
       </button>
 
       {showForm && (
@@ -616,9 +620,9 @@ export function OpenTasksTab({
       )}
 
       {state.status === "loading" && <p style={{ color: "var(--era-text-muted)" }}>Загрузка…</p>}
-      {state.status === "error" && <EmptyState text="Не удалось загрузить открытые задачи." />}
+      {state.status === "error" && <EmptyState text="Не удалось загрузить задания участникам." />}
       {state.status === "ready" && state.data.length === 0 && (
-        <EmptyState text="Открытых задач пока нет." />
+        <EmptyState text="Открытых заданий пока нет. Создайте первое кнопкой выше — участники смогут откликнуться из чатов." />
       )}
       {state.status === "ready" && activeTasks.length > 0 && (
         <div data-testid="active-tasks-section" style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>

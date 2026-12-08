@@ -190,6 +190,7 @@ test("each section's primary action jumps directly to broadcast, task creation, 
 
   await adminTab(page, "Люди").click();
   await page.getByRole("button", { name: "＋ Дать задачу" }).click();
+  await page.getByRole("button", { name: /Задание участнику/ }).click();
   await expect(page.getByRole("heading", { name: "Задания участникам" })).toBeVisible();
   await expect(page.getByPlaceholder("Название")).toBeVisible();
   await expect(page.getByRole("button", { name: "Опубликовать", exact: true })).toBeVisible();
@@ -299,7 +300,8 @@ test("appoint-leader deep link opens the packages screen", async ({ page }) => {
   await page.goto(`/app/?devTelegramId=${ADMIN_TELEGRAM_ID}&eraPath=admin&adminSection=appoint-leader`);
   await expect(page.getByRole("heading", { level: 1, name: "Команда и права" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Назначить руководителя" })).toBeVisible();
-  await expect(page.getByText("Пакеты функций", { exact: true })).toBeVisible();
+  await expect(page.getByText("Чеклист из 4 шагов", { exact: true })).toBeVisible();
+  await expect(page.getByText("3. Пакеты функций", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Назначить и открыть функции" })).toBeDisabled();
 });
 
@@ -408,7 +410,7 @@ test("analytics quick action opens the actual tasks workspace", async ({ page })
   await enterAdminWorkspace(page);
   await page.getByRole("button", { name: "Задания и лидеры", exact: true }).click();
   await page.getByRole("button", { name: "Открыть задачи →", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Задания лидерам" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Поручения лидерам" })).toBeVisible();
 });
 
 test("analytics shows observed zero counters and excludes personal-list shortcuts", async ({ page }) => {
@@ -479,6 +481,7 @@ test("admin can remove an open task in Люди → Задания участн�
   await enterAdminWorkspace(page);
   await adminTab(page, "Люди").click();
   await page.getByRole("button", { name: "＋ Дать задачу" }).click();
+  await page.getByRole("button", { name: /Задание участнику/ }).click();
 
   const taskTitle = `E2E убрать задачу ${Date.now()}`;
   await page.getByPlaceholder("Название").fill(taskTitle);

@@ -46,6 +46,8 @@ class ParticipantOut(BaseModel):
     id: int
     first_name: str
     last_name: str | None
+    username: str | None = None
+    telegram_id: int | None = None
     participation_status: str
 
 
@@ -72,6 +74,12 @@ class TaskOut(BaseModel):
     assignee_id: int | None
 
 
+class TodayOut(BaseModel):
+    tasks_in_review: int = 0
+    tasks_overdue: int = 0
+    events_soon: int = 0
+
+
 class OverviewOut(BaseModel):
     departments: list[str]
     directions: list[str]
@@ -79,6 +87,7 @@ class OverviewOut(BaseModel):
     events: list[EventOut]
     projects: list[ProjectOut]
     tasks: list[TaskOut]
+    today: TodayOut = TodayOut()
 
 
 @router.get("/overview", response_model=OverviewOut)
@@ -86,10 +95,13 @@ async def read_overview(
     leader: User = Depends(require_leader),
     session: AsyncSession = Depends(get_session),
 ) -> OverviewOut:
+    from app.services import task_service
+
     participants = await leader_service.list_scope_participants(session, leader)
     events = await leader_service.list_scope_events(session, leader)
     projects = await leader_service.list_scope_projects(session, leader)
     tasks = await leader_service.list_created_tasks(session, leader)
+    today = await leader_service.zone_today_counts(session, leader)
     return OverviewOut(
         departments=[item.department.name for item in leader.departments],
         directions=[item.direction.name for item in leader.directions],
@@ -98,6 +110,8 @@ async def read_overview(
                 id=p.id,
                 first_name=p.first_name,
                 last_name=p.last_name,
+                username=p.username,
+                telegram_id=p.telegram_id,
                 participation_status=p.participation_status,
             )
             for p in participants
@@ -117,13 +131,14 @@ async def read_overview(
             TaskOut(
                 id=t.id,
                 title=t.title,
-                status=t.status,
+                status=task_service.effective_task_status(t),
                 deadline=(t.deadline.isoformat() if t.deadline else ""),
                 points=t.points,
                 assignee_id=t.assignee_id,
             )
             for t in tasks
         ],
+        today=TodayOut(**today),
     )
 
 

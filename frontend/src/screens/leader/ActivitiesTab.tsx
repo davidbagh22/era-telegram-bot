@@ -34,13 +34,17 @@ export function ActivitiesTab() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+      <p style={{ margin: 0, color: "var(--era-text-secondary)", fontSize: "0.85rem", lineHeight: 1.45 }}>
+        Как пользоваться: примите или отклоните сдачу по событию, где вы ответственный. Что значит «Принять»: работа ок для зоны;
+        баллы всё равно начислит админ после финального подтверждения.
+      </p>
       {actionError && (
         <p style={{ color: "var(--era-error)", fontSize: "0.8125rem", margin: 0 }}>{actionError}</p>
       )}
       {state.status === "loading" && <p style={{ color: "var(--era-text-muted)" }}>Загрузка…</p>}
       {state.status === "error" && <EmptyState text="Не удалось загрузить активности." />}
       {state.status === "ready" && state.data.length === 0 && (
-        <EmptyState text="Активностей на проверке нет." />
+        <EmptyState text="Активностей на проверке нет. Когда участник сдаст работу по вашему событию — она появится здесь." />
       )}
       {state.status === "ready" &&
         state.data.map((submission) => (

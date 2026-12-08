@@ -206,7 +206,7 @@ export function AdminLeadersTasksPanel({ initialOpenCreate = false }: { initialO
             setPreviewOpen(false);
           }}
         >
-          {showCreate ? "Скрыть форму" : "＋ Дать задачу лидерам"}
+          {showCreate ? "Скрыть форму" : "＋ Поручение лидеру"}
         </button>
         <button type="button" onClick={() => setRefresh((k) => k + 1)} disabled={busy}>
           Обновить
@@ -218,7 +218,10 @@ export function AdminLeadersTasksPanel({ initialOpenCreate = false }: { initialO
 
       {showCreate && (
         <Card style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-          <h3 style={{ margin: 0 }}>Новое задание лидерам</h3>
+          <h3 style={{ margin: 0 }}>Новое поручение лидеру</h3>
+          <p style={{ margin: "0.35rem 0 0", color: "var(--era-text-secondary)", fontSize: "0.82rem", lineHeight: 1.45 }}>
+            Что это значит: задача для лидеров/руководителей зоны в чат лидеров. Не путать с «Заданием участнику» (открытый набор в чаты ЭРА).
+          </p>
           <label>
             Текст поручения *
             <input style={inputStyle} maxLength={255} value={title} onChange={(e) => { setTitle(e.target.value); setPreviewOpen(false); }} placeholder="Что нужно сделать?" />

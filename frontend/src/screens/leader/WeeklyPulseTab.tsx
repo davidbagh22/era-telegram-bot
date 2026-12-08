@@ -132,6 +132,10 @@ export function WeeklyPulseTab() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+      <p style={{ margin: 0, color: "var(--era-text-secondary)", fontSize: "0.85rem", lineHeight: 1.45 }}>
+        Как пользоваться: сверху — факты системы по зоне; ниже — ваша короткая оценка и следующий шаг.
+        Статусы: «В темпе» / «Нужно внимание» / «Нужна помощь» — сигнал председателю, не замена задач.
+      </p>
       <Card>
         <p style={{ margin: 0, color: "var(--era-text-muted)", fontSize: "var(--era-text-xs)", fontWeight: 800, textTransform: "uppercase" }}>
           Система уже знает

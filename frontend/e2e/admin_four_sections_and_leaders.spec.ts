@@ -41,9 +41,9 @@ test("admin has 4 topic tabs, Режим участника, All Tools search, M
   // Люди -> Задачи (leaders tasks)
   await nav.getByRole("button", { name: "Люди", exact: true }).click();
   await page.getByRole("button", { name: /^Задачи/ }).click();
-  await expect(page.getByRole("heading", { name: "Задания лидерам" })).toBeVisible();
-  await page.getByRole("button", { name: /Дать задачу лидерам/ }).click();
-  await expect(page.getByText("Новое задание лидерам")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Поручения лидерам" })).toBeVisible();
+  await page.getByRole("button", { name: /Поручение лидеру/ }).click();
+  await expect(page.getByText("Новое поручение лидеру")).toBeVisible();
   await expect(page.getByRole("button", { name: "Сегодня", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Завтра", exact: true })).toBeVisible();
 
@@ -100,6 +100,7 @@ test("admin bottom nav, task form, and analytics stay contained and balanced acr
   await page.setViewportSize({ width: 390, height: 844 });
   await nav.getByRole("button", { name: "Люди", exact: true }).click();
   await page.getByRole("button", { name: "＋ Дать задачу" }).click();
+  await page.getByRole("button", { name: /Задание участнику/ }).click();
 
   await expect(page.getByLabel("Название")).toBeVisible();
   await expect(page.getByLabel("Описание")).toBeVisible();

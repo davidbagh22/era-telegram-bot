@@ -46,7 +46,7 @@ export function AdminTeamRightsScreen({ onExit }: { onExit?: () => void } = {}) 
     return (
       <div className="era-admin-hub">
         {onExit && <AdminBackButton label="К людям" onClick={onExit} />}
-        <AdminSectionHeader title="Команда и права" description="Человек → роль → что может делать.">
+        <AdminSectionHeader title="Команда и права" description="Роль → должность/зона → пакеты → чат лидеров.">
           <button type="button" className="era-btn-primary" onClick={() => setView("appoint")}>Назначить права</button>
         </AdminSectionHeader>
         <AdminGroup title="Связанное">
@@ -61,7 +61,7 @@ export function AdminTeamRightsScreen({ onExit }: { onExit?: () => void } = {}) 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1rem", minWidth: 0 }}>
       {onExit && <AdminBackButton label="К людям" onClick={onExit} />}
-      <AdminSectionHeader title="Команда и права" description="Выберите человека, пакеты функций и сохраните — права откроются сразу.">
+      <AdminSectionHeader title="Команда и права" description="Чеклист: роль → должность/зона → пакеты → чат. Без зоны и пакетов «Лидер» остаётся бейджем.">
         <button type="button" onClick={() => setView("hub")}>Ещё: должности и структура</button>
       </AdminSectionHeader>
       <AdminAppointLeaderScreen />
