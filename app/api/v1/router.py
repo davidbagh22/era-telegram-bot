@@ -22,6 +22,7 @@ from app.api.v1 import (
     admin_event_attendance,
     admin_event_create,
     admin_event_operations,
+    admin_post_event_certificates,
     admin_executive_export,
     admin_miniapp_editor,
     admin_partner_edit,
@@ -128,6 +129,7 @@ api_router.include_router(admin_recent_registrations.router)
 api_router.include_router(admin_decision_queue.router)
 api_router.include_router(admin_event_operations.router)
 api_router.include_router(admin_event_attendance.router)
+api_router.include_router(admin_post_event_certificates.router)
 api_router.include_router(admin.router)
 api_router.include_router(system.router)
 api_router.include_router(profile.router)

@@ -247,7 +247,7 @@ test("admin События → Мероприятия → Участники ren
     // Participant row: single-line status badge, contact line stacked cleanly below name.
     const row = page.getByTestId("participant-row-1");
     const nameBox = await row.getByText("Aneta Martirosyan").boundingBox();
-    const badgeBox = await row.getByText("Ждёт подтверждения", { exact: true }).boundingBox();
+    const badgeBox = await row.getByText("Записался", { exact: true }).boundingBox();
     const contactBox = await row.getByText("@aneet.m · +37477554442").boundingBox();
     expect(nameBox && badgeBox && contactBox).toBeTruthy();
     expect(badgeBox!.height).toBeLessThanOrEqual(32);

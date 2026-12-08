@@ -1,5 +1,6 @@
 # ERA bot and Mini App handoff
 
+- Admin process UX (`cursor/admin-process-certs-ux-6edb`): event card «Выдать сертификаты участникам» opens Mini App issuance (same service as `/event_certificates`, no mass-send); portfolio renamed «Письма и портфолио»; «После события» keeps `eventId` for photo/activities; registration status vocabulary + helpers. Do not merge until CI green; do not mass-send certificates.
 - Certificate seal size (David «печать увеличь»): enlarge cream PDF печать 38→50mm, keep center + date clearance — PR `cursor/certificate-seal-larger-0240`. Samples in store media `certificate-sample-larger-seal.*`. Do not merge until CI green + David review.
 - Main Bot checks `test` job: timeout bump merged via #782 (`7f162470`); suite can finish on slow runners. Render LIVE pickup of centered seal #781 still depends on main Bot checks green after that tip.
 - Certificate seal placement (David after #780): move печать toward page middle — PR `cursor/certificate-seal-centered-4111` (asset + cream layout unchanged). Merged as #781 (`2198e292`).

@@ -21,23 +21,14 @@ import { RegistrantMessagePanel } from "./RegistrantMessagePanel";
 import { EventDetailsEditor } from "./EventDetailsEditor";
 import { EventPosterEditor } from "./EventPosterEditor";
 import { EventLifecyclePanel } from "./EventLifecyclePanel";
-
-const STATUS_LABELS: Record<string, string> = {
-  registered: "Ждёт подтверждения",
-  will_come: "Ждёт подтверждения",
-  waitlist: "Лист ожидания",
-  not_coming: "Отказался",
-  attended: "Посещение подтверждено",
-  no_show: "Не пришёл",
-  cancelled: "Регистрация отменена",
-};
+import { registrationStatusHelp, registrationStatusLabel } from "../registrationStatus";
 
 const FILTERS = [
   { value: "all", label: "Все статусы" },
-  { value: "active", label: "Зарегистрированы" },
-  { value: "attended", label: "Подтвердили" },
+  { value: "active", label: "Записались / подтвердили приход" },
+  { value: "attended", label: "Были" },
   { value: "cancelled", label: "Отказались" },
-  { value: "no_show", label: "Не пришли" },
+  { value: "no_show", label: "Не были" },
   { value: "waitlist", label: "Лист ожидания" },
 ] as const;
 
@@ -45,9 +36,9 @@ type FilterValue = typeof FILTERS[number]["value"];
 
 const GROUP_CHIPS: { value: FilterValue; label: string }[] = [
   { value: "all", label: "Все" },
-  { value: "active", label: "Регистрации" },
+  { value: "active", label: "Записались" },
   { value: "waitlist", label: "Лист ожидания" },
-  { value: "attended", label: "Посетили" },
+  { value: "attended", label: "Были" },
 ];
 
 interface EventParticipantsPanelProps {
@@ -55,9 +46,9 @@ interface EventParticipantsPanelProps {
   onBack: () => void;
   focusParticipants?: boolean;
   onMessageRegistrants?: (eventId: number, title: string) => void;
-  onOpenAttendanceProofs?: () => void;
-  onOpenCertificates?: () => void;
-  onOpenActivities?: () => void;
+  onOpenAttendanceProofs?: (eventId: number) => void;
+  onOpenCertificates?: (eventId: number) => void;
+  onOpenActivities?: (eventId: number) => void;
 }
 
 function formatRegisteredAt(value?: string | null): string {
@@ -323,24 +314,39 @@ export function EventParticipantsPanel({
       <Card>
         <strong>После события</strong>
         <p style={{ margin: "0.35rem 0 0.75rem", color: "var(--era-text-muted)", fontSize: "0.82rem" }}>
-          {past ? "Что сделать дальше:" : "Когда мероприятие завершится:"}
+          {past
+            ? "Шаги ниже открывают экраны именно этого мероприятия, не общий список."
+            : "Когда мероприятие завершится, шаги откроют работу по этому событию."}
         </p>
         <ol style={{ margin: "0 0 0.75rem", paddingLeft: "1.2rem", color: "var(--era-text-secondary)", fontSize: "0.875rem", lineHeight: 1.5 }}>
-          <li>Проверить явку</li>
-          <li>Фото-подтверждения</li>
-          <li>Сертификаты</li>
-          <li>Активности</li>
+          <li>Проверить явку в списке участников</li>
+          <li>Фото-подтверждения этого события</li>
+          <li>Выдать сертификаты участникам</li>
+          <li>Активности этого события</li>
         </ol>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem" }}>
-          {onOpenAttendanceProofs && (
-            <button type="button" onClick={onOpenAttendanceProofs}>Фото</button>
-          )}
+        <div style={{ display: "grid", gap: "0.5rem" }}>
           {onOpenCertificates && (
-            <button type="button" onClick={onOpenCertificates}>Сертификаты</button>
+            <button
+              type="button"
+              className="era-btn-primary"
+              onClick={() => onOpenCertificates(eventId)}
+              data-testid="event-post-certificates"
+            >
+              Выдать сертификаты участникам
+            </button>
           )}
-          {onOpenActivities && (
-            <button type="button" onClick={onOpenActivities} style={{ gridColumn: "1 / -1" }}>Активности</button>
-          )}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem" }}>
+            {onOpenAttendanceProofs && (
+              <button type="button" onClick={() => onOpenAttendanceProofs(eventId)} data-testid="event-post-photos">
+                Фото этого события
+              </button>
+            )}
+            {onOpenActivities && (
+              <button type="button" onClick={() => onOpenActivities(eventId)} data-testid="event-post-activities">
+                Активности события
+              </button>
+            )}
+          </div>
         </div>
       </Card>
 
@@ -385,10 +391,10 @@ export function EventParticipantsPanel({
 
       {state.status === "ready" && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: ".5rem" }}>
-          <Metric value={stats.registrations} label="Регистрации" />
-          <Metric value={stats.attended} label="Подтвердили посещение" />
+          <Metric value={stats.registrations} label="Записались / придут / были" />
+          <Metric value={stats.attended} label="Были" />
           <Metric value={stats.cancelled} label="Отказались" />
-          <Metric value={stats.noShow} label="Не пришли" />
+          <Metric value={stats.noShow} label="Не были" />
           {stats.waitlist > 0 && <Metric value={stats.waitlist} label="Лист ожидания" />}
         </div>
       )}
@@ -411,8 +417,18 @@ export function EventParticipantsPanel({
       <div ref={listRef} style={{ scrollMarginTop: ".5rem" }}>
         <strong>Участники · {stats.registrations}</strong>
         <p style={{ margin: ".25rem 0 .5rem", color: "var(--era-text-muted)", fontSize: ".8rem" }}>
-          Сначала новые регистрации. Список в Excel автоматически приходит владельцу в Telegram после каждой новой регистрации.
+          Сначала новые записи. «Записался» ≠ «Подтвердил приход» ≠ «Был». Список Excel уходит владельцу в Telegram после каждой новой регистрации.
         </p>
+        <details style={{ marginBottom: "0.5rem" }}>
+          <summary style={{ cursor: "pointer", fontSize: "0.8125rem" }}>Что значат статусы</summary>
+          <ul style={{ margin: "0.4rem 0 0", paddingLeft: "1.1rem", color: "var(--era-text-muted)", fontSize: "0.78rem", lineHeight: 1.45 }}>
+            <li><strong>Записался</strong> — {registrationStatusHelp("registered")}</li>
+            <li><strong>Подтвердил приход</strong> — {registrationStatusHelp("will_come")}</li>
+            <li><strong>Был</strong> — {registrationStatusHelp("attended")}</li>
+            <li><strong>Не был</strong> — {registrationStatusHelp("no_show")}</li>
+            <li><strong>Лист ожидания</strong> — {registrationStatusHelp("waitlist")}</li>
+          </ul>
+        </details>
         <div
           role="group"
           aria-label="Группы участников"
@@ -494,7 +510,7 @@ export function EventParticipantsPanel({
                   {participant.participant_name}
                 </strong>
                 <StatusBadge
-                  label={STATUS_LABELS[participant.status] ?? "Статус обновлён"}
+                  label={registrationStatusLabel(participant.status)}
                   tone={participant.status === "attended" ? "violet" : "neutral"}
                 />
               </div>
@@ -503,17 +519,11 @@ export function EventParticipantsPanel({
                   {contactParts.join(" · ")}
                 </p>
               )}
-              {registeredLabel && (
-                <p style={{ margin: 0, color: "var(--era-text-muted)", fontSize: "0.75rem" }}>
-                  Зарегистрирован {registeredLabel}
-                </p>
-              )}
-            </div>
-            {participant.status === "attended" && (
-              <p style={{ margin: ".45rem 0 0", color: "var(--era-text-muted)", fontSize: ".78rem" }}>
-                Подтверждено через уникальный код мероприятия.
+              <p style={{ margin: 0, color: "var(--era-text-muted)", fontSize: "0.75rem" }}>
+                {registrationStatusHelp(participant.status)}
+                {registeredLabel ? ` · записан ${registeredLabel}` : ""}
               </p>
-            )}
+            </div>
           </Card>
         );
       })}

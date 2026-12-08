@@ -3669,6 +3669,7 @@ class ActivitySubmissionAdminOut(BaseModel):
     activity_id: int
     activity_title: str
     points: int
+    event_id: int
     event_title: str
     user_id: int
     user_name: str
@@ -3684,6 +3685,7 @@ def _to_activity_submission_admin_out(row) -> ActivitySubmissionAdminOut:
         activity_id=activity.id,
         activity_title=activity.title,
         points=activity.points,
+        event_id=event.id,
         event_title=event.title,
         user_id=respondent.id,
         user_name=f"{respondent.first_name} {respondent.last_name or ''}".strip(),
@@ -3741,6 +3743,7 @@ async def decide_activity_submission_endpoint(
         activity_id=activity.id,
         activity_title=activity.title,
         points=activity.points,
+        event_id=activity.event_id,
         event_title=event.title if event else "",
         user_id=submission.user_id,
         user_name=f"{target.first_name} {target.last_name or ''}".strip() if target else "",

@@ -136,6 +136,7 @@ export function AdminScreen() {
   const [eventsSeq, setEventsSeq] = useState(0);
   const [broadcastsLaunch, setBroadcastsLaunch] = useState<BroadcastsLaunch>({ view: launchRoute.broadcastsView, eventTarget: null });
   const [broadcastsSeq, setBroadcastsSeq] = useState(0);
+  const [attendanceProofEventId, setAttendanceProofEventId] = useState<number | null>(null);
   const [dashboardKey, setDashboardKey] = useState(0);
   const dashboardRequest = useAsync(() => fetchAdminDashboard(), [dashboardKey]);
   const lastDashboard = useRef<DashboardData | null>(null);
@@ -163,17 +164,13 @@ export function AdminScreen() {
     if (tab === "events") {
       setEventsLaunch(null);
       setEventsSeq((n) => n + 1);
+      setAttendanceProofEventId(null);
     }
     if (tab === "broadcasts") {
       setBroadcastsLaunch({ view: null, eventTarget: null });
       setBroadcastsSeq((n) => n + 1);
     }
     window.scrollTo(0, 0);
-  };
-
-  const changeGroup = (next: AdminGroup) => {
-    if (next === group) returnToHub(next);
-    else showTab(next);
   };
 
   const openEvents = (launch: EventsLaunch | null = null) => {
@@ -195,6 +192,8 @@ export function AdminScreen() {
     if (eventSection) return openEvents({ section: eventSection });
     if (tool === "broadcast-compose") return openBroadcasts("compose");
     if (tool === "broadcast-history") return openBroadcasts("history");
+    // General queue entries (Все инструменты, etc.) must not keep a prior event filter.
+    if (tool === "attendance-proofs") setAttendanceProofEventId(null);
     const tab = TOOL_TAB[tool];
     if (extra?.offers) setOffersSection(extra.offers);
     if (extra?.projects !== undefined) setProjectsLaunch(extra.projects);
@@ -204,11 +203,24 @@ export function AdminScreen() {
     showTab(tab, true);
   };
 
+  /** Event-card path may keep eventId; omit it for the global photo queue. */
+  const openAttendanceProofs = (eventId?: number) => {
+    setAttendanceProofEventId(eventId ?? null);
+    const tab = TOOL_TAB["attendance-proofs"];
+    setTool(tab, "attendance-proofs");
+    showTab(tab, true);
+  };
+
+  const changeGroup = (next: AdminGroup) => {
+    if (next === group) returnToHub(next);
+    else showTab(next);
+  };
+
   const resolveAttention = (key: AttentionKey) => {
     if (key === "users_pending") openTool("applications");
     else if (key === "events_pending") openEvents({ section: "moderation" });
     else if (key === "projects_review") openTool("projects", { projects: { section: "moderation" } });
-    else if (key === "attendance_proofs") openTool("attendance-proofs");
+    else if (key === "attendance_proofs") openAttendanceProofs();
     else if (key === "activity_results") openEvents({ section: "activities", activitiesMode: "review" });
     else if (key === "tasks_attention") setAnalyticsView({ kind: "decisions" });
     else if (key === "questions") openNativeQueue("admin_question_attention");
@@ -282,7 +294,7 @@ export function AdminScreen() {
         {tool === "projects" && <AdminProjectsScreen key={projectsLaunch?.section ?? "menu"} initialSection={projectsLaunch?.section ?? null} />}
         {tool === "offers" && <AdminOffersScreen key={offersSection} initialSection={offersSection} />}
         {tool === "career" && <AdminCareerScreen />}
-        {tool === "attendance-proofs" && <AdminAttendanceProofsScreen />}
+        {tool === "attendance-proofs" && <AdminAttendanceProofsScreen eventId={attendanceProofEventId} />}
         {tool === "surveys" && <AdminSurveysScreen />}
       </div>
     );
@@ -340,8 +352,8 @@ export function AdminScreen() {
                 initialSection={eventsLaunch?.section ?? null}
                 initialActivitiesMode={eventsLaunch?.activitiesMode ?? null}
                 onMessageRegistrants={(id, title) => openBroadcasts("compose", { id, title })}
-                onOpenAttendanceProofs={() => openTool("attendance-proofs")}
-                onOpenCertificates={() => openTool("career")}
+                onOpenAttendanceProofs={openAttendanceProofs}
+                onOpenPortfolio={() => openTool("career")}
               />
             )}
 

@@ -49,7 +49,7 @@ function ProofPhoto({ url }: { url: string }) {
   );
 }
 
-export function AdminAttendanceProofsScreen() {
+export function AdminAttendanceProofsScreen({ eventId = null }: { eventId?: number | null }) {
   const [items, setItems] = useState<AdminAttendanceProof[] | null>(null);
   const [error, setError] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
@@ -68,6 +68,12 @@ export function AdminAttendanceProofsScreen() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const visible = items == null
+    ? null
+    : eventId == null
+      ? items
+      : items.filter((item) => item.event_id === eventId);
 
   const decide = async (proofId: number, action: "approve" | "reject") => {
     setBusyId(proofId);
@@ -91,15 +97,25 @@ export function AdminAttendanceProofsScreen() {
       </div>
     );
   }
-  if (!items) return <p style={{ color: "var(--era-text-muted)" }}>Загружаем очередь…</p>;
-  if (items.length === 0) return <EmptyState text="Очередь фото-подтверждений пуста." />;
+  if (!visible) return <p style={{ color: "var(--era-text-muted)" }}>Загружаем очередь…</p>;
+  if (visible.length === 0) {
+    return (
+      <EmptyState
+        text={eventId != null
+          ? "По этому мероприятию фото-подтверждений в очереди нет."
+          : "Очередь фото-подтверждений пуста."}
+      />
+    );
+  }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
       <p style={{ margin: 0, color: "var(--era-text-muted)", fontSize: "var(--era-text-sm)" }}>
-        Подтверждение даёт баллы за визит и автоматически выпускает сертификат участника.
+        {eventId != null
+          ? "Показаны селфи только выбранного мероприятия. Подтверждение даёт баллы за визит."
+          : "Общая очередь. Подтверждение даёт баллы за визит и может выпустить сертификат участника."}
       </p>
-      {items.map((item) => (
+      {visible.map((item) => (
         <Card key={item.id}>
           <strong style={{ display: "block", overflowWrap: "anywhere" }}>{item.user_name}</strong>
           <p style={{ margin: "0.35rem 0 0.75rem", color: "var(--era-text-muted)", fontSize: "var(--era-text-sm)" }}>

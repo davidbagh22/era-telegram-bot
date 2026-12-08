@@ -44,7 +44,10 @@ class AdminWorkspaceContractTests(unittest.TestCase):
         self.assertIn('key === "events_pending") openEvents({ section: "moderation" })', screen)
         self.assertIn('key === "activity_results") openEvents({ section: "activities", activitiesMode: "review" })', screen)
         self.assertIn('key === "event_waitlist") openEvents({ section: "operations" })', screen)
-        self.assertIn('key === "attendance_proofs") openTool("attendance-proofs")', screen)
+        # Attention + event-card use openAttendanceProofs; general queue still clears via openTool.
+        self.assertIn('key === "attendance_proofs") openAttendanceProofs()', screen)
+        self.assertIn("const openAttendanceProofs = (eventId?: number) =>", screen)
+        self.assertIn('if (tool === "attendance-proofs") setAttendanceProofEventId(null)', screen)
         self.assertIn("initialSection", events)
         self.assertIn("initialActivitiesMode", events)
         self.assertIn("initialSection", projects)
