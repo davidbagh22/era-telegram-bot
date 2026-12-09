@@ -13,6 +13,101 @@ from app.handlers.leader_chat_workcenter import (
 from app.utils.constants import ApplicationStatus, TaskStatus
 
 
+class LeadersScopedCreateAccessTests(IsolatedAsyncioTestCase):
+    async def test_scoped_head_can_create_without_full_admin(self) -> None:
+        from app.handlers.leader_chat_workcenter import _can_create
+
+        head = SimpleNamespace(
+            id=5,
+            telegram_id=5005,
+            is_archived=False,
+            is_blocked=False,
+            role="head",
+        )
+        settings = SimpleNamespace(admin_ids=[1])
+        with (
+            patch(
+                "app.services.authorization_service.is_full_admin",
+                return_value=False,
+            ),
+            patch(
+                "app.services.leaders_workspace.can_create_any",
+                new=AsyncMock(return_value=True),
+            ) as scopes,
+        ):
+            allowed = await _can_create(SimpleNamespace(), head, settings, head.telegram_id)
+        self.assertTrue(allowed)
+        scopes.assert_awaited_once()
+
+    async def test_plain_member_without_scope_cannot_create(self) -> None:
+        from app.handlers.leader_chat_workcenter import _can_create
+
+        member = SimpleNamespace(
+            id=6,
+            telegram_id=6006,
+            is_archived=False,
+            is_blocked=False,
+            role="leader",
+        )
+        settings = SimpleNamespace(admin_ids=[1])
+        with (
+            patch(
+                "app.services.authorization_service.is_full_admin",
+                return_value=False,
+            ),
+            patch(
+                "app.services.leaders_workspace.can_create_any",
+                new=AsyncMock(return_value=False),
+            ),
+        ):
+            allowed = await _can_create(SimpleNamespace(), member, settings, member.telegram_id)
+        self.assertFalse(allowed)
+
+    async def test_begin_group_task_keeps_scoped_creator(self) -> None:
+        from app.handlers.leader_chat_workcenter import begin_group_task
+
+        head = SimpleNamespace(
+            id=5,
+            telegram_id=5005,
+            is_archived=False,
+            is_blocked=False,
+            role="head",
+        )
+        source = SimpleNamespace(
+            text="Подготовить отчёт",
+            caption=None,
+            message_id=101,
+            message_thread_id=41,
+        )
+        message = SimpleNamespace(
+            chat=SimpleNamespace(id=-1001),
+            from_user=SimpleNamespace(id=5005),
+            reply_to_message=source,
+            message_thread_id=41,
+            reply=AsyncMock(),
+        )
+        state = SimpleNamespace(
+            clear=AsyncMock(),
+            update_data=AsyncMock(),
+            set_state=AsyncMock(),
+        )
+        settings = SimpleNamespace(leaders_chat_id=-1001, admin_ids=[1])
+        with (
+            patch(
+                "app.handlers.leader_chat_workcenter._can_create",
+                new=AsyncMock(return_value=True),
+            ) as gate,
+            patch(
+                "app.handlers.leader_chat_workcenter.delivery_topic",
+                new=AsyncMock(return_value=41),
+            ),
+        ):
+            await begin_group_task(message, state, head, settings, SimpleNamespace())
+        gate.assert_awaited()
+        state.set_state.assert_awaited_once()
+        self.assertEqual(state.update_data.await_args.kwargs["task_creator_id"], 5)
+
+
 class LeadersTaskCommandRoutingTests(unittest.TestCase):
     def test_private_wizard_cannot_claim_group_task_command(self) -> None:
         from app.handlers.leader_chat_workcenter import router as workcenter_router
@@ -268,7 +363,7 @@ class LeadersChatCardSyncTests(IsolatedAsyncioTestCase):
                 "app.handlers.leader_chat_workcenter.miniapp_task_url",
                 return_value="https://era.example/app?task=99",
             ),
-            patch("app.handlers.leader_chat_workcenter._can_create", return_value=True),
+            patch("app.handlers.leader_chat_workcenter._can_create", new=AsyncMock(return_value=True)),
             patch("app.handlers.leader_chat_workcenter._eligible_assignee", return_value=True),
         ):
             await finish_group_task(message, state, session, settings, creator, bot)

@@ -61,9 +61,16 @@ async def _refresh_leaders_card(session: AsyncSession, bot, settings: Settings, 
 
 
 @router.message(Command("team_tasks"), F.chat.type == "private")
-async def team_tasks_shortcut(message: Message, user: User | None, settings: Settings) -> None:
+async def team_tasks_shortcut(
+    message: Message,
+    user: User | None,
+    settings: Settings,
+    session: AsyncSession,
+) -> None:
     """Private entry to the existing, permission-checked team task workflow."""
-    if not message.from_user or not _can_create(user, settings, message.from_user.id):
+    if not message.from_user or not await _can_create(
+        session, user, settings, message.from_user.id
+    ):
         await message.answer("Выдавать поручения команде может руководство ЭРА.")
         return
     if not settings.effective_miniapp_url:
@@ -104,10 +111,23 @@ def _eligible_assignee(user: User | None) -> bool:
     )
 
 
-def _can_create(user, settings, telegram_id):
+async def _can_create(session, user, settings, telegram_id):
+    """Full admins and scoped creators (department/direction/executive) may create.
+
+    Group /task is owned by this workcenter. Keep the same audience that the
+    private leaders_workspace wizard used via can_create_any — do not require
+    is_full_admin alone, or heads lose the Задачи topic flow.
+    """
     from app.services.authorization_service import is_full_admin
-    return bool(user and not user.is_archived and not user.is_blocked and
-                is_full_admin(user,settings,telegram_id or user.telegram_id))
+    from app.services import leaders_workspace as work
+
+    if not user or user.is_archived or user.is_blocked:
+        return False
+    if is_full_admin(user, settings, telegram_id or user.telegram_id):
+        return True
+    if session is None:
+        return False
+    return await work.can_create_any(session, user, settings)
 
 
 @router.chat_member()
@@ -176,13 +196,15 @@ async def begin_group_task(
 ) -> None:
     if not settings.leaders_chat_id or message.chat.id != settings.leaders_chat_id:
         return
-    if not _can_create(user, settings, message.from_user.id if message.from_user else None):
-        await message.reply("Создавать задачи в рабочем чате могут только руководители.")
-        return
     if user is None and message.from_user:
         user = await session.scalar(select(User).where(User.telegram_id == message.from_user.id))
     if user is None:
         await message.reply("Сначала войдите в ERA-бот и завершите регистрацию, затем повторите команду.")
+        return
+    if not await _can_create(
+        session, user, settings, message.from_user.id if message.from_user else None
+    ):
+        await message.reply("Создавать задачи в рабочем чате могут только руководители.")
         return
     source = message.reply_to_message
     title = (source.text or source.caption or "").strip() if source else ""
@@ -311,7 +333,9 @@ async def handle_leaders_task_card_action(
         if user is None or task.assignee_id == user.id:
             await call.answer('Результат должен проверить другой руководитель.',show_alert=True)
             return
-        if not _can_create(user, settings, event_from_user.id if event_from_user else None):
+        if not await _can_create(
+            session, user, settings, event_from_user.id if event_from_user else None
+        ):
             await call.answer("Проверять результаты могут только руководители.", show_alert=True)
             return
         if action == "return":
@@ -464,7 +488,9 @@ async def return_leaders_task_result(
     bot,
 ) -> None:
     data = await state.get_data()
-    if not _can_create(user, settings, event_from_user.id if event_from_user else None):
+    if not await _can_create(
+        session, user, settings, event_from_user.id if event_from_user else None
+    ):
         await state.clear()
         return
     if (
@@ -534,7 +560,9 @@ async def find_group_task_assignee(
 ) -> None:
     if not settings.leaders_chat_id or message.chat.id != settings.leaders_chat_id:
         return
-    if not _can_create(user, settings, event_from_user.id if event_from_user else None):
+    if not await _can_create(
+        session, user, settings, event_from_user.id if event_from_user else None
+    ):
         await state.clear()
         return
     query = (message.text or "").strip().lstrip("@").lower()
@@ -592,7 +620,9 @@ async def choose_group_task_assignee(
         return
     if await state.get_state() != LeadersChatTaskStates.assignee.state:
         return
-    if not _can_create(user, settings, event_from_user.id if event_from_user else None):
+    if not await _can_create(
+        session, user, settings, event_from_user.id if event_from_user else None
+    ):
         await state.clear()
         return
     data = await state.get_data()
@@ -623,7 +653,9 @@ async def finish_group_task(
 ) -> None:
     if not settings.leaders_chat_id or message.chat.id != settings.leaders_chat_id:
         return
-    if not _can_create(user, settings, message.from_user.id if message.from_user else None):
+    if not await _can_create(
+        session, user, settings, message.from_user.id if message.from_user else None
+    ):
         await state.clear()
         return
     data = await state.get_data()

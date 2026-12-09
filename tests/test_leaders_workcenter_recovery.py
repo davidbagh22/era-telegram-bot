@@ -638,7 +638,7 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
             chat=SimpleNamespace(id=-1001), text='Please revise',
             reply=AsyncMock(),
         )
-        with patch('app.handlers.leader_chat_workcenter._can_create', return_value=True), patch(
+        with patch('app.handlers.leader_chat_workcenter._can_create', new=AsyncMock(return_value=True)), patch(
             'app.handlers.leader_chat_workcenter.task_review_service.decide_submission',
             new=AsyncMock(),
         ) as decide:

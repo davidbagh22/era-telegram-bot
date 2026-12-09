@@ -56,7 +56,7 @@ class LeadersReviewCallbackSafetyTests(IsolatedAsyncioTestCase):
                 "app.handlers.leader_chat_workcenter._card_task",
                 new=AsyncMock(return_value=task),
             ),
-            patch("app.handlers.leader_chat_workcenter._can_create", return_value=True),
+            patch("app.handlers.leader_chat_workcenter._can_create", new=AsyncMock(return_value=True)),
         ):
             await handle_leaders_task_card_action(
                 call, state, SimpleNamespace(),
