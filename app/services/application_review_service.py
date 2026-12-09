@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,6 +11,7 @@ from app.services.audit_service import audit
 from app.services.digital_engagement_service import award_profile_completion
 from app.services.points_service import add_points
 from app.services.referral_service import award_registration_referral
+from app.utils import texts
 from app.utils.constants import ApplicationStatus, ParticipationStatus, Role
 
 
@@ -22,6 +24,50 @@ class ApplicationDecision:
 
 
 APPLICATION_REVIEW_ACTIONS = ('user.registered', 'user.resubmitted', 'user.approved', 'user.rejected', 'user.needs_info')
+
+
+def resolved_general_chat_url(settings) -> str | None:
+    """Prefer runtime/general_chat_url setting (bind + /setsetting), never invent a new link."""
+    url = str(getattr(settings, "general_chat_url", "") or "").strip()
+    return url or None
+
+
+def general_chat_invite_markup(url: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[InlineKeyboardButton(text="Общий чат ЭРА", url=url)]]
+    )
+
+
+async def send_approval_general_chat_invite(
+    bot,
+    settings,
+    telegram_id: int,
+    *,
+    user_id: int,
+    revision: int | None = None,
+) -> bool:
+    """DM the configured general-chat invite after a positive registration answer.
+
+    Uses the existing ``general_chat_url`` setting (default env / AppSetting override).
+    Idempotent via ``safe_send_once`` so retries do not spam.
+    """
+    url = resolved_general_chat_url(settings)
+    if not url:
+        return False
+    from app.services.notification_service import safe_send_once
+
+    key = f"application-general-chat:{user_id}:{int(revision or 0)}"
+    result = await safe_send_once(
+        bot,
+        settings,
+        telegram_id,
+        texts.application_general_chat_invite(url),
+        delivery_key=key,
+        notification_type="application_general_chat",
+        parse_mode=None,
+        reply_markup=general_chat_invite_markup(url),
+    )
+    return bool(result.sent or result.status == "skipped")
 
 
 async def application_review_version(session: AsyncSession, user_id: int) -> int:
@@ -92,7 +138,17 @@ async def deliver_application_notices(bot, settings, session_factory, *, only_ke
             permanent_failure = result.status == 'failed' and (
                 result.error_code not in {'telegram_retry_after', 'delivery_ledger_unavailable', 'delivery_in_flight', 'delivery_retry_ledger_failed'}
                 or result.attempt_count >= 3)
-            if permanent_failure or result.status in {'sent', 'blocked', 'unreachable', 'uncertain', 'skipped'}:
+            terminal = permanent_failure or result.status in {
+                'sent', 'blocked', 'unreachable', 'uncertain', 'skipped',
+            }
+            if payload['status'] == ApplicationStatus.APPROVED and terminal:
+                # Separate idempotent DM with the configured general-chat invite.
+                # Still attempted when the welcome/decision receipt is terminal.
+                revision = int(key.rsplit(':', 1)[-1])
+                await send_approval_general_chat_invite(
+                    bot, settings, target.telegram_id, user_id=target.id, revision=revision,
+                )
+            if terminal:
                 await session.delete(row)
                 await session.commit()
 

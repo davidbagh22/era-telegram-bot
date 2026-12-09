@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -10,7 +12,10 @@ from app.services.application_review_service import (
     approve_application,
     reject_application,
     request_more_info,
+    resolved_general_chat_url,
+    send_approval_general_chat_invite,
 )
+from app.utils import texts
 from app.utils.constants import ApplicationStatus, ParticipationStatus, Role
 
 
@@ -96,6 +101,47 @@ class ApplicationReviewServiceTests(unittest.IsolatedAsyncioTestCase):
             result = await request_more_info(session, user, actor_id=user.id, comment="x")
             self.assertFalse(result.changed)
             self.assertEqual(result.code, "already_approved")
+
+    def test_resolved_general_chat_url_uses_setting_not_invented_link(self) -> None:
+        self.assertEqual(
+            resolved_general_chat_url(SimpleNamespace(general_chat_url=" https://t.me/+era ")),
+            "https://t.me/+era",
+        )
+        self.assertIsNone(resolved_general_chat_url(SimpleNamespace(general_chat_url="")))
+        self.assertIsNone(resolved_general_chat_url(SimpleNamespace()))
+
+    def test_application_general_chat_invite_is_plain_russian_with_url(self) -> None:
+        body = texts.application_general_chat_invite("https://t.me/+era")
+        self.assertIn("Вступите в общий чат ЭРА", body)
+        self.assertIn("https://t.me/+era", body)
+        self.assertNotIn("<a ", body)
+
+    async def test_send_approval_general_chat_invite_is_idempotent_and_skips_without_url(self) -> None:
+        bot = object()
+        with patch(
+            "app.services.notification_service.safe_send_once",
+            new=AsyncMock(return_value=SimpleNamespace(sent=True, status="sent")),
+        ) as send_once:
+            ok = await send_approval_general_chat_invite(
+                bot,
+                SimpleNamespace(general_chat_url="https://t.me/+era"),
+                42,
+                user_id=7,
+                revision=3,
+            )
+            self.assertTrue(ok)
+            self.assertEqual(send_once.await_count, 1)
+            kwargs = send_once.await_args
+            self.assertEqual(kwargs.args[2], 42)
+            self.assertIn("https://t.me/+era", kwargs.args[3])
+            self.assertEqual(kwargs.kwargs["delivery_key"], "application-general-chat:7:3")
+            self.assertEqual(kwargs.kwargs["reply_markup"].inline_keyboard[0][0].url, "https://t.me/+era")
+
+            skipped = await send_approval_general_chat_invite(
+                bot, SimpleNamespace(general_chat_url=""), 42, user_id=7, revision=3
+            )
+            self.assertFalse(skipped)
+            self.assertEqual(send_once.await_count, 1)
 
 
 if __name__ == "__main__":

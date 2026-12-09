@@ -174,6 +174,17 @@ APPLICATION_APPROVED = """Добро пожаловать в ЭРА — Ваша
 Доступны мероприятия, проекты, рейтинг и личный кабинет.
 
 Выберите раздел ниже."""
+
+
+def application_general_chat_invite(url: str) -> str:
+    """Plain Russian invite after a positive registration decision."""
+    return (
+        "Вступите в общий чат ЭРА.\n\n"
+        "Там участники общаются и получают новости сообщества.\n\n"
+        f"{url}"
+    )
+
+
 APPLICATION_REJECTED = """Спасибо за интерес к ЭРА.
 
 Сейчас заявка не одобрена. Вы сможете уточнить причину через кнопку «Задать вопрос»."""

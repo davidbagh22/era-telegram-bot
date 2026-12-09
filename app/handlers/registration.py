@@ -874,6 +874,11 @@ async def finish_registration(
 
     if user.application_status == ApplicationStatus.APPROVED:
         await call.message.answer(texts.APPLICATION_APPROVED)
+        from app.services.application_review_service import send_approval_general_chat_invite
+
+        await send_approval_general_chat_invite(
+            bot, settings, user.telegram_id, user_id=user.id,
+        )
         await call.message.answer(
             texts.MAIN_MENU,
             reply_markup=main_inline_keyboard(

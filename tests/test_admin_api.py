@@ -114,12 +114,16 @@ class ApplicationsApiTests(unittest.TestCase):
             ),
             patch("app.api.v1.admin.safe_send", new=AsyncMock()) as safe_send_mock,
             patch(
+                "app.api.v1.admin.send_approval_general_chat_invite", new=AsyncMock()
+            ) as invite_mock,
+            patch(
                 "app.api.v1.admin.sync_user_chat_access", new=AsyncMock()
             ) as sync_mock,
         ):
             response = client.post("/api/v1/admin/applications/10/approve")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(safe_send_mock.await_count, 2)
+        invite_mock.assert_awaited_once()
         sync_mock.assert_awaited_once()
 
     def test_approve_conflict_when_already_rejected(self) -> None:

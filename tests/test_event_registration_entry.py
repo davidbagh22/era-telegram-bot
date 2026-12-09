@@ -268,21 +268,29 @@ class ReturnToEventTests(_Base):
             await review.approve_application(session, target, actor_id=self.owner_id)
             key = await review.stage_application_notice(session, target, text="Одобрено")
             await session.commit()
-        sent = {}
+        sent = []
 
         async def fake_send_once(bot, settings, chat_id, text, **kwargs):
-            sent.update(chat_id=chat_id, markup=kwargs.get("reply_markup"))
-            return SimpleNamespace(status="sent", error_code=None, attempt_count=1)
+            sent.append({"chat_id": chat_id, "text": text, "markup": kwargs.get("reply_markup"),
+                         "delivery_key": kwargs.get("delivery_key")})
+            return SimpleNamespace(status="sent", error_code=None, attempt_count=1, sent=True)
 
-        settings = SimpleNamespace(effective_miniapp_url="https://example.invalid/app")
+        settings = SimpleNamespace(
+            effective_miniapp_url="https://example.invalid/app",
+            general_chat_url="https://t.me/+era-general",
+        )
         with (
             patch("app.services.notification_service.safe_send_once", new=fake_send_once),
             patch("app.services.chat_access_service.sync_user_chat_access",
                   new=AsyncMock(return_value=(None, False))),
         ):
             await review.deliver_application_notices(object(), settings, self.factory, only_key=key)
-        self.assertEqual(sent["chat_id"], 805)
-        self.assertIn(f"event:view:{self.event_id}", _callbacks(sent["markup"]))
+        self.assertEqual(sent[0]["chat_id"], 805)
+        self.assertIn(f"event:view:{self.event_id}", _callbacks(sent[0]["markup"]))
+        self.assertEqual(len(sent), 2)
+        self.assertIn("Вступите в общий чат ЭРА", sent[1]["text"])
+        self.assertIn("https://t.me/+era-general", sent[1]["text"])
+        self.assertTrue(str(sent[1]["delivery_key"]).startswith("application-general-chat:"))
 
     async def test_approved_user_arrives_at_full_card_and_pending_event_is_cleared(self):
         user_id = await self.make_user(806, ApplicationStatus.APPROVED)
