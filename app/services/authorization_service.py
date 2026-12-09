@@ -168,6 +168,15 @@ async def can_change_access_status(
     target: User,
     settings: Settings,
 ) -> AuthorizationDecision:
+    # docs/AUTHORIZATION_MATRIX.md: block/archive are full-admin only.
+    # people.manage must not disable accounts (lateral escalation / lockout).
+    actor_telegram_id = getattr(actor, "telegram_id", None)
+    if actor_telegram_id is None or not can_manage_permissions(
+        actor, settings, int(actor_telegram_id)
+    ):
+        return AuthorizationDecision(
+            False, "Менять доступ может только действующий администратор"
+        )
     if actor and actor.id == target.id:
         return AuthorizationDecision(False, "Нельзя изменить собственный доступ")
     if target.telegram_id in settings.admin_ids:

@@ -59,6 +59,8 @@ class ApprovedMembershipGateTests(unittest.TestCase):
             ("POST", "/api/v1/projects", {"idea": "Идея"}),
             ("POST", "/api/v1/projects/1/submit", None),
             ("POST", "/api/v1/projects/1/workspace/applications", {"role_id": 1, "text": "Хочу"}),
+            ("POST", "/api/v1/events/1/register", None),
+            ("POST", "/api/v1/events/1/cancel", None),
         ]
         for state_name, overrides in (
             ("pending", {"application_status": ApplicationStatus.PENDING}),

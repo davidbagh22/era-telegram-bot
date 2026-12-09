@@ -141,6 +141,19 @@ class RoleChangeAuthorizationTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(decision.allowed)
         self.assertIn("администратор", decision.reason)
 
+    async def test_people_manage_cannot_block_or_archive(self) -> None:
+        session = SimpleNamespace(scalar=AsyncMock(return_value=2))
+        settings = Settings(bot_token="1234567890:test", admin_ids=[])
+        actor = _user(user_id=1, permissions=("people.manage",))
+        target = _user(user_id=2, telegram_id=200, role=Role.PARTICIPANT)
+
+        decision = await can_change_access_status(
+            session, actor=actor, target=target, settings=settings
+        )
+
+        self.assertFalse(decision.allowed)
+        self.assertIn("администратор", decision.reason)
+
     async def test_full_admin_can_change_non_admin_role(self) -> None:
         session = SimpleNamespace(scalar=AsyncMock(return_value=2))
         settings = Settings(bot_token="1234567890:test", admin_ids=[])

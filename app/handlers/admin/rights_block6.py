@@ -464,7 +464,7 @@ async def block_toggle(
     session: AsyncSession,
     bot: Bot,
 ) -> None:
-    if not await _guard(call, user, settings, manage=True):
+    if not await _guard(call, user, settings, permissions=True):
         return
     _, _, action, raw_target = call.data.split(":")
     target = await session.get(User, int(raw_target))
@@ -497,7 +497,7 @@ async def archive_toggle(
     session: AsyncSession,
     bot: Bot,
 ) -> None:
-    if not await _guard(call, user, settings, manage=True):
+    if not await _guard(call, user, settings, permissions=True):
         return
     _, _, action, raw_target = call.data.split(":")
     target = await session.get(User, int(raw_target))

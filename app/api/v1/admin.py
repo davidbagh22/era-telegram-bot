@@ -2212,7 +2212,7 @@ class BlockIn(BaseModel):
 async def set_user_blocked(
     user_id: int,
     payload: BlockIn,
-    manager: User = Depends(require_people_manager),
+    manager: User = Depends(require_permissions_manager),
     settings: Settings = Depends(get_settings),
     session: AsyncSession = Depends(get_session),
     bot: Bot | None = Depends(get_bot),
@@ -2239,7 +2239,7 @@ class ArchiveIn(BaseModel):
 async def set_user_archived(
     user_id: int,
     payload: ArchiveIn,
-    manager: User = Depends(require_people_manager),
+    manager: User = Depends(require_permissions_manager),
     settings: Settings = Depends(get_settings),
     session: AsyncSession = Depends(get_session),
     bot: Bot | None = Depends(get_bot),

@@ -19,8 +19,9 @@ from app.services.anniversary_registration_service import MENU_BUTTON as ANNIVER
 from app.services.anniversary_registration_service import MENU_TICKET_BUTTON as ANNIVERSARY_TICKET_BUTTON
 from app.services.audit_service import audit
 from app.services.notification_service import notify_admins
+from app.services.authorization_service import active_global_permissions
 from app.utils import texts
-from app.utils.constants import PRIVILEGED_ROLES, EventStatus
+from app.utils.constants import ApplicationStatus, PRIVILEGED_ROLES, EventStatus
 from app.utils.validators import clean_text, parse_date, parse_time
 
 router = Router(name="leader_events_block6")
@@ -57,8 +58,19 @@ class EventBlock6States(StatesGroup):
 
 
 def is_leader(user: User | None) -> bool:
-    return bool(user and not user.is_blocked and not getattr(user, "is_archived", False) and (user.role in PRIVILEGED_ROLES or any(
-        grant.is_active and grant.permission == "events.manage" for grant in (getattr(user, "permission_grants", None) or []))))
+    """Leader event composer: privileged role or global events.manage only.
+
+    Department-scoped events.manage must not open the global wizard (parity
+    with API can_manage_events / active_global_permissions).
+    """
+    if user is None or user.is_blocked or getattr(user, "is_archived", False):
+        return False
+    app_status = getattr(user, "application_status", None)
+    if app_status is not None and app_status != ApplicationStatus.APPROVED:
+        return False
+    if user.role in PRIVILEGED_ROLES:
+        return True
+    return "events.manage" in active_global_permissions(user)
 
 
 async def guard(event: CallbackQuery | Message, user: User | None) -> bool:
