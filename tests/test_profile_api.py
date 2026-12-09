@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api.deps import get_current_user, get_session, get_settings
+from app.api.deps import get_bot, get_current_user, get_session, get_settings
 from app.api.v1.router import api_router
 from app.config import Settings
 from app.services.portfolio_service import PortfolioData, PortfolioEntry
@@ -51,6 +51,8 @@ def _build_app(session: SimpleNamespace) -> FastAPI:
 
     app.dependency_overrides[get_current_user] = lambda: _user()
     app.dependency_overrides[get_session] = _session_override
+    app.dependency_overrides[get_settings] = lambda: Settings(bot_token="1234567890:test-token")
+    app.dependency_overrides[get_bot] = lambda: None
     return app
 
 
@@ -89,31 +91,27 @@ class ProfileApiTests(unittest.TestCase):
         response = client.get("/api/v1/profile")
         self.assertEqual(response.status_code, 401)
 
-    def test_resume_pdf_returns_new_universal_career_cv(self) -> None:
+    def test_resume_pdf_assembles_portfolio_with_certificates_attached(self) -> None:
         session = SimpleNamespace()
         app = _build_app(session)
         client = TestClient(app)
-        career_profile = SimpleNamespace(headline="", about="", languages=[])
-        with (
-            patch(
-                "app.api.v1.profile.build_portfolio_data", new=AsyncMock(return_value=_portfolio())
-            ),
-            patch(
-                "app.api.v1.profile.career_service.get_or_create_profile",
-                new=AsyncMock(return_value=career_profile),
-            ),
-            patch(
-                "app.api.v1.profile.career_service.list_items",
-                new=AsyncMock(return_value=[]),
-            ),
-            patch("app.api.v1.profile.build_career_resume", return_value=b"%PDF-career") as builder,
-        ):
+        export = SimpleNamespace(
+            pdf=b"%PDF-career-with-certs",
+            manifest={"attached": [{"key": "cert:1"}], "skipped": [], "excluded": []},
+        )
+        with patch(
+            "app.api.v1.profile.assemble_resume_export",
+            new=AsyncMock(return_value=export),
+        ) as assemble:
             response = client.get("/api/v1/profile/resume.pdf")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["content-type"], "application/pdf")
         self.assertIn("ERA_CV_1_universal.pdf", response.headers["content-disposition"])
-        self.assertEqual(response.content, b"%PDF-career")
-        self.assertEqual(builder.call_args.kwargs["purpose"], "universal")
+        self.assertEqual(response.content, b"%PDF-career-with-certs")
+        self.assertEqual(response.headers["x-era-attached-count"], "1")
+        self.assertEqual(assemble.await_args.kwargs["purpose"], "universal")
+        self.assertEqual(assemble.await_args.kwargs["mode"], "portfolio")
+        self.assertTrue(assemble.await_args.kwargs["attach"])
 
 
 if __name__ == "__main__":

@@ -61,6 +61,12 @@ async def registration_stats(session: AsyncSession, event: Event) -> dict[str, i
     return {"registered": registered, "free": free}
 
 
+# Only real attendance credit blocks a second visit award. Digital registration
+# points, role bonuses and unrelated event ledger rows must not count here —
+# otherwise a normal signup silently skips points_for_visit on confirmation.
+ATTENDANCE_POINT_SOURCES = frozenset({"event_attendance", "attendance_proof"})
+
+
 async def event_points_already_awarded(
     session: AsyncSession, *, event_id: int, user_id: int
 ) -> bool:
@@ -69,6 +75,7 @@ async def event_points_already_awarded(
             PointTransaction.related_event_id == event_id,
             PointTransaction.user_id == user_id,
             PointTransaction.points > 0,
+            PointTransaction.source_type.in_(ATTENDANCE_POINT_SOURCES),
         )
     )
     return transaction_id is not None

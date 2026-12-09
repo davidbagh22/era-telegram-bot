@@ -88,3 +88,100 @@ async def _run() -> None:
 
 def test_attendance_proof_approve_and_dashboard_queue() -> None:
     asyncio.run(_run())
+
+
+async def _no_double_award_after_code_confirmation() -> None:
+    from sqlalchemy import func, select
+
+    from app.database.models import PointTransaction
+    from app.services.points_service import add_points
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    try:
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with factory() as session:
+            admin = User(
+                telegram_id=88101,
+                first_name="Админ",
+                role=Role.ADMIN,
+                application_status=ApplicationStatus.APPROVED,
+            )
+            participant = User(
+                telegram_id=88102,
+                first_name="Участник",
+                role=Role.PARTICIPANT,
+                application_status=ApplicationStatus.APPROVED,
+            )
+            session.add_all([admin, participant])
+            await session.flush()
+            event = Event(
+                title="Вечер ЭРА",
+                description="d",
+                event_date=date.today(),
+                event_time=time(18, 0),
+                location="Дом Москвы",
+                format="offline",
+                created_by=admin.id,
+                status=EventStatus.COMPLETED,
+                points_for_visit=10,
+            )
+            session.add(event)
+            await session.flush()
+            session.add(
+                EventRegistration(
+                    event_id=event.id,
+                    user_id=participant.id,
+                    status=RegistrationStatus.ATTENDED,
+                )
+            )
+            await add_points(
+                session,
+                user_id=participant.id,
+                points=10,
+                reason="Посещение",
+                approved_by=admin.id,
+                related_event_id=event.id,
+                source_type="event_attendance",
+                source_id=1,
+                idempotency_key=f"event_attendance:{event.id}:{participant.id}",
+            )
+            proof = AttendanceProof(
+                event_id=event.id,
+                user_id=participant.id,
+                photo_file_id="tg-file-2",
+                status="pending",
+            )
+            session.add(proof)
+            await session.commit()
+            await session.refresh(proof)
+            await session.refresh(admin)
+
+            result = await attendance_proof_service.approve_proof(
+                session, proof, reviewer=admin, bot=None
+            )
+            assert result.proof.status == "approved"
+            assert result.points == 0
+            total = await session.scalar(
+                select(func.coalesce(func.sum(PointTransaction.points), 0)).where(
+                    PointTransaction.user_id == participant.id
+                )
+            )
+            assert total == 10
+            sources = list(
+                (
+                    await session.scalars(
+                        select(PointTransaction.source_type).where(
+                            PointTransaction.user_id == participant.id
+                        )
+                    )
+                ).all()
+            )
+            assert sources == ["event_attendance"]
+    finally:
+        await engine.dispose()
+
+
+def test_attendance_proof_does_not_double_award_after_code_confirmation() -> None:
+    asyncio.run(_no_double_award_after_code_confirmation())
