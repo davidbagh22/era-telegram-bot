@@ -21,6 +21,7 @@ test("media knowledge supports real text creation, search, editing, pinning and 
   // Clear search so the archived toggle is not fighting a filtered empty list.
   await page.getByLabel("Поиск в базе знаний", { exact: true }).fill("");
   await page.getByLabel("Показывать скрытые материалы", { exact: true }).check();
+  await expect(page.getByText("Загружаем материалы…")).toHaveCount(0);
   await expect(page.getByText(`Закреплено · ${title} · скрыт`, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Вернуть в каталог", exact: true }).click();
   await expect(page.getByText(`Закреплено · ${title}`, { exact: true })).toBeVisible();

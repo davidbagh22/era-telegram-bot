@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createMediaLibraryItem, fetchMediaLibrary, updateMediaLibraryItem, type MediaLibraryItem } from "../api/media";
 import { Card } from "../components/Card";
 import { safeEvidenceUrl } from "../utils/safeEvidenceUrl";
@@ -22,30 +22,46 @@ export function MediaKnowledge({ manager, onGuide }: { manager: boolean; onGuide
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState<number | null>(null);
+  // Drop stale fetches when scope flips mid-flight (hide → show archived).
+  const fetchGeneration = useRef(0);
   // A cached archived/manager response must never render under a different role
   // or visibility scope, even for the frame before a new effect runs.
   const scope = `${manager ? "manager" : "reader"}:${manager && archived ? "archived" : "active"}`;
   const reload = useCallback(async () => {
     // A successful mutation invalidates the old list, even if its refresh fails.
+    const generation = ++fetchGeneration.current;
+    const requestScope = scope;
+    const includeArchived = Boolean(manager && archived);
     setLoading(true); setItems([]); setLoadedScope(null);
     try {
-      const value = await fetchMediaLibrary(manager && archived);
+      const value = await fetchMediaLibrary(includeArchived);
+      if (generation !== fetchGeneration.current) return;
       setItems(value);
-      setLoadedScope(scope);
+      setLoadedScope(requestScope);
     } catch {
+      if (generation !== fetchGeneration.current) return;
       setError("Изменения сохранены, но список не обновился. Повторите загрузку базы знаний.");
     } finally {
-      setLoading(false);
+      if (generation === fetchGeneration.current) setLoading(false);
     }
   }, [manager, archived, scope]);
   useEffect(() => {
-    let alive = true;
+    const generation = ++fetchGeneration.current;
+    const requestScope = scope;
+    const includeArchived = Boolean(manager && archived);
     setLoading(true); setError(""); setItems([]); setLoadedScope(null);
-    void fetchMediaLibrary(manager && archived)
-      .then(value => { if (alive) { setItems(value); setLoadedScope(scope); setError(""); } })
-      .catch(cause => { if (alive) setError(cause instanceof Error ? cause.message : "Не удалось открыть базу знаний"); })
-      .finally(() => { if (alive) setLoading(false); });
-    return () => { alive = false; };
+    void fetchMediaLibrary(includeArchived)
+      .then(value => {
+        if (generation !== fetchGeneration.current) return;
+        setItems(value); setLoadedScope(requestScope); setError("");
+      })
+      .catch(cause => {
+        if (generation !== fetchGeneration.current) return;
+        setError(cause instanceof Error ? cause.message : "Не удалось открыть базу знаний");
+      })
+      .finally(() => {
+        if (generation === fetchGeneration.current) setLoading(false);
+      });
   }, [manager, archived, scope, retryKey]);
   useEffect(() => { if (!manager) setDraft(null); }, [manager]);
   const save = async (event: React.FormEvent) => {
