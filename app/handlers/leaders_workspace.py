@@ -117,6 +117,9 @@ async def begin(message,state,user,session,settings,title=''):
 # win first-match and bypass the Задачи-thread safety contract.
 @router.message(Command('task'), F.chat.type == 'private')
 async def start_task(message,state,user,settings,session,bot):
+    # Group /task belongs to leader_chat_workcenter.begin_group_task
+    # (Задачи topic + reply guards). This wizard must stay private-only so
+    # it cannot win the dispatcher race and skip topic routing.
     if not await allowed(message,bot,settings,session,user):
         return
     if not await service.can_create_any(session,user,settings):

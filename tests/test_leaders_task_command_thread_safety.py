@@ -25,7 +25,7 @@ class LeadersTaskCommandThreadSafetyTests(IsolatedAsyncioTestCase):
         user = SimpleNamespace(id=77, telegram_id=123)
         settings = SimpleNamespace(leaders_chat_id=-1001)
         with (
-            patch("app.handlers.leader_chat_workcenter._can_create", return_value=True),
+            patch("app.handlers.leader_chat_workcenter._can_create", new=AsyncMock(return_value=True)),
             patch("app.handlers.leader_chat_workcenter.delivery_topic",
                   new_callable=AsyncMock, return_value=configured_thread) as route,
         ):

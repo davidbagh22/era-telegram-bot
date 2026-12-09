@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timedelta
 from html import escape
 from zoneinfo import ZoneInfo
@@ -21,21 +22,55 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings
 from app.database.models import Task, TaskDelivery, TaskSubmission, User
 from app.services.audit_service import audit
-from app.services import task_review_service
+from app.services import leader_service, task_review_service
 from app.services.leaders_workcenter_service import sync_one_card
 from app.services.weekly_pulse_cycle_service import upsert_leader_membership
 from app.services.leaders_topics_service import delivery_topic
+from app.services.leaders_workspace import deadline_label
+from app.services.notification_service import safe_send
 from app.states.task import LeadersChatTaskStates
 from app.keyboards.participant import open_app_button
 from app.utils.constants import ApplicationStatus, TaskStatus
+from app.utils.deep_links import miniapp_task_url
 
+logger = logging.getLogger(__name__)
 router = Router(name="leaders_chat_workcenter")
 
 
+async def _refresh_leaders_card(session: AsyncSession, bot, settings: Settings, task: Task) -> bool:
+    """Push Task row state into the Leaders chat card immediately.
+
+    Lifecycle handlers used to rely only on the 1-minute scheduler, so the
+    Telegram card lagged behind the shared DB. Failures here must not undo
+    the Task mutation — the scheduler remains the backup path.
+    """
+    if bot is None or not settings.leaders_chat_id:
+        return False
+    try:
+        await session.commit()
+        await sync_one_card(session, bot, settings, task)
+        await session.commit()
+        return True
+    except Exception:
+        logger.exception("Leaders card refresh failed task=%s", getattr(task, "id", None))
+        try:
+            await session.rollback()
+        except Exception:
+            pass
+        return False
+
+
 @router.message(Command("team_tasks"), F.chat.type == "private")
-async def team_tasks_shortcut(message: Message, user: User | None, settings: Settings) -> None:
+async def team_tasks_shortcut(
+    message: Message,
+    user: User | None,
+    settings: Settings,
+    session: AsyncSession,
+) -> None:
     """Private entry to the existing, permission-checked team task workflow."""
-    if not message.from_user or not _can_create(user, settings, message.from_user.id):
+    if not message.from_user or not await _can_create(
+        session, user, settings, message.from_user.id
+    ):
         await message.answer("Выдавать поручения команде может руководство ЭРА.")
         return
     if not settings.effective_miniapp_url:
@@ -76,10 +111,23 @@ def _eligible_assignee(user: User | None) -> bool:
     )
 
 
-def _can_create(user, settings, telegram_id):
+async def _can_create(session, user, settings, telegram_id):
+    """Full admins and scoped creators (department/direction/executive) may create.
+
+    Group /task is owned by this workcenter. Keep the same audience that the
+    private leaders_workspace wizard used via can_create_any — do not require
+    is_full_admin alone, or heads lose the Задачи topic flow.
+    """
     from app.services.authorization_service import is_full_admin
-    return bool(user and not user.is_archived and not user.is_blocked and
-                is_full_admin(user,settings,telegram_id or user.telegram_id))
+    from app.services import leaders_workspace as work
+
+    if not user or user.is_archived or user.is_blocked:
+        return False
+    if is_full_admin(user, settings, telegram_id or user.telegram_id):
+        return True
+    if session is None:
+        return False
+    return await work.can_create_any(session, user, settings)
 
 
 @router.chat_member()
@@ -148,13 +196,15 @@ async def begin_group_task(
 ) -> None:
     if not settings.leaders_chat_id or message.chat.id != settings.leaders_chat_id:
         return
-    if not _can_create(user, settings, message.from_user.id if message.from_user else None):
-        await message.reply("Создавать задачи в рабочем чате могут только руководители.")
-        return
     if user is None and message.from_user:
         user = await session.scalar(select(User).where(User.telegram_id == message.from_user.id))
     if user is None:
         await message.reply("Сначала войдите в ERA-бот и завершите регистрацию, затем повторите команду.")
+        return
+    if not await _can_create(
+        session, user, settings, message.from_user.id if message.from_user else None
+    ):
+        await message.reply("Создавать задачи в рабочем чате могут только руководители.")
         return
     source = message.reply_to_message
     title = (source.text or source.caption or "").strip() if source else ""
@@ -250,9 +300,11 @@ async def handle_leaders_task_card_action(
                 entity_type="task",
                 entity_id=task.id,
             )
+            synced = await _refresh_leaders_card(session, bot, settings, task)
             await call.answer("Задача отмечена как начатая.")
             if call.message:
-                await call.message.reply("🟡 Принято. Статус карточки обновится автоматически.")
+                suffix = "Карточка обновлена." if synced else "Статус сохранён; карточку обновит фоновая синхронизация."
+                await call.message.reply(f"🟡 Принято. {suffix}")
             return
         if action == "submit":
             if task.status not in {TaskStatus.NEW, TaskStatus.PUBLISHED, TaskStatus.IN_PROGRESS}:
@@ -281,7 +333,9 @@ async def handle_leaders_task_card_action(
         if user is None or task.assignee_id == user.id:
             await call.answer('Результат должен проверить другой руководитель.',show_alert=True)
             return
-        if not _can_create(user, settings, event_from_user.id if event_from_user else None):
+        if not await _can_create(
+            session, user, settings, event_from_user.id if event_from_user else None
+        ):
             await call.answer("Проверять результаты могут только руководители.", show_alert=True)
             return
         if action == "return":
@@ -313,6 +367,7 @@ async def handle_leaders_task_card_action(
             actor=user,
             settings=settings,
         )
+        await _refresh_leaders_card(session, bot, settings, task)
         await call.answer("Результат принят. Баллы начислены по правилам ЭРА.")
         if result.participant_notice:
             try:
@@ -330,6 +385,7 @@ async def save_leaders_task_result(
     session: AsyncSession,
     settings: Settings,
     user: User | None,
+    bot=None,
 ) -> None:
     data = await state.get_data()
     if (
@@ -371,7 +427,11 @@ async def save_leaders_task_result(
         entity_id=task.id,
     )
     await state.clear()
-    await message.reply(f"Результат задачи #{task.id} отправлен на проверку.")
+    synced = await _refresh_leaders_card(
+        session, bot or getattr(message, "bot", None), settings, task
+    )
+    suffix = " Карточка обновлена." if synced else ""
+    await message.reply(f"Результат задачи #{task.id} отправлен на проверку.{suffix}")
 
 
 @router.message(LeadersChatTaskStates.blocker, F.chat.type.in_({"group", "supergroup"}))
@@ -381,6 +441,7 @@ async def save_leaders_task_blocker(
     session: AsyncSession,
     settings: Settings,
     user: User | None,
+    bot=None,
 ) -> None:
     data = await state.get_data()
     task = await session.get(Task, data.get("leaders_task_id"))
@@ -410,6 +471,9 @@ async def save_leaders_task_blocker(
         new_value={"comment": task.comment},
     )
     await state.clear()
+    await _refresh_leaders_card(
+        session, bot or getattr(message, "bot", None), settings, task
+    )
     await message.reply(f"Блокер по задаче #{task.id} сохранён и будет виден в админке.")
 
 
@@ -424,7 +488,9 @@ async def return_leaders_task_result(
     bot,
 ) -> None:
     data = await state.get_data()
-    if not _can_create(user, settings, event_from_user.id if event_from_user else None):
+    if not await _can_create(
+        session, user, settings, event_from_user.id if event_from_user else None
+    ):
         await state.clear()
         return
     if (
@@ -478,7 +544,9 @@ async def return_leaders_task_result(
         except TelegramAPIError:
             pass
     await state.clear()
-    await message.reply(f"Задача #{task.id} возвращена исполнителю на доработку.")
+    synced = await _refresh_leaders_card(session, bot, settings, task)
+    suffix = " Карточка обновлена." if synced else ""
+    await message.reply(f"Задача #{task.id} возвращена исполнителю на доработку.{suffix}")
 
 
 @router.message(LeadersChatTaskStates.assignee, F.chat.type.in_({"group", "supergroup"}))
@@ -492,7 +560,9 @@ async def find_group_task_assignee(
 ) -> None:
     if not settings.leaders_chat_id or message.chat.id != settings.leaders_chat_id:
         return
-    if not _can_create(user, settings, event_from_user.id if event_from_user else None):
+    if not await _can_create(
+        session, user, settings, event_from_user.id if event_from_user else None
+    ):
         await state.clear()
         return
     query = (message.text or "").strip().lstrip("@").lower()
@@ -550,7 +620,9 @@ async def choose_group_task_assignee(
         return
     if await state.get_state() != LeadersChatTaskStates.assignee.state:
         return
-    if not _can_create(user, settings, event_from_user.id if event_from_user else None):
+    if not await _can_create(
+        session, user, settings, event_from_user.id if event_from_user else None
+    ):
         await state.clear()
         return
     data = await state.get_data()
@@ -581,7 +653,9 @@ async def finish_group_task(
 ) -> None:
     if not settings.leaders_chat_id or message.chat.id != settings.leaders_chat_id:
         return
-    if not _can_create(user, settings, message.from_user.id if message.from_user else None):
+    if not await _can_create(
+        session, user, settings, message.from_user.id if message.from_user else None
+    ):
         await state.clear()
         return
     data = await state.get_data()
@@ -609,9 +683,20 @@ async def finish_group_task(
     except ValueError:
         await message.reply("Тема «Задачи» ещё не настроена. Попросите администратора проверить привязку чата.")
         return
+    # Same Task row + scope rules as Mini App / bot panel create_assigned_task.
+    try:
+        department_id, direction_id = await leader_service._creation_scope(
+            session, creator, settings=settings, assignee=assignee
+        )
+    except PermissionError as exc:
+        await state.clear()
+        await message.reply(str(exc))
+        return
     task = Task(
         title=data["task_title"],
         description=data["task_description"],
+        department_id=department_id,
+        direction_id=direction_id,
         assignee_id=assignee.id,
         creator_id=creator.id,
         deadline=deadline,
@@ -644,6 +729,15 @@ async def finish_group_task(
     await session.commit()
     task_id = task.id
     await state.clear()
+    miniapp_url = settings.effective_miniapp_url or ""
+    keyboard = open_app_button(miniapp_task_url(miniapp_url, task.id)) if miniapp_url else None
+    await safe_send(
+        bot,
+        assignee.telegram_id,
+        f"У Вас новая задача ЭРА.\n\n{task.title}\n{task.description}\n\n"
+        f"Дедлайн: {deadline_label(task.deadline, '%d.%m.%Y %H:%M')}",
+        keyboard,
+    )
     try:
         await sync_one_card(session, bot, settings, task)
         await session.commit()
