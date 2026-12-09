@@ -35,6 +35,7 @@ from app.utils import texts
 from app.utils.constants import PRIVILEGED_ROLES
 from app.utils.deep_links import (
     ATTENDANCE_PREFIX,
+    miniapp_events_url,
     parse_activity_submit_payload,
     parse_attendance_payload,
     parse_task_submit_payload,
@@ -299,8 +300,8 @@ async def rescue_start(
             return
     if command and command.args and command.args.startswith("spy_"):
         from app.handlers.era_spyfall import activate_private
-        await activate_private(message, command.args, session, user)
-        return
+        if await activate_private(message, command.args, session, user):
+            return
     if command and command.args in {"admin_task_attention", "admin_question_attention"}:
         from app.services.admin_dashboard_service import has_dashboard_access
         if not has_dashboard_access(user, settings, message.from_user.id):
@@ -391,6 +392,29 @@ async def rescue_start(
     if command and command.args == 'tasks_catalog' and _approved(user):
         from app.services.public_task_catalog_service import show_catalog
         await show_catalog(message, session, user)
+        return
+    # Group-chat /links deep links (chat.py): must not fall through to a bare
+    # home screen — that looks like a broken button to the participant.
+    if command and command.args == "events":
+        if not _approved(user):
+            await message.answer(texts.APPLICATION_PENDING)
+            return
+        await message.answer(
+            texts.EVENTS_MOVED,
+            reply_markup=open_app_button(
+                miniapp_events_url(settings.effective_miniapp_url),
+                label="📅 Открыть афишу",
+            ),
+        )
+        return
+    if command and command.args == "project":
+        if not _approved(user):
+            await message.answer(texts.APPLICATION_PENDING)
+            return
+        await message.answer(
+            "💡 Проекты\n\nСоздавайте инициативы, дорабатывайте идеи и собирайте команду.",
+            reply_markup=project_menu_keyboard(),
+        )
         return
     if await try_handle_faq_payload(
         message,

@@ -284,3 +284,39 @@ class ShortBotMenuRoutingTests(unittest.IsolatedAsyncioTestCase):
             assert "20.11 12:05" in text
         finally:
             await engine.dispose()
+
+    async def test_persistent_navigation_rejects_pending_blocked_and_archived_profiles(self):
+        from app.handlers.emergency import rescue_help_button, rescue_menu_button
+        from app.utils import texts
+
+        settings = Settings(bot_token="1234567890:test-token", miniapp_url=URL)
+        cases = (
+            ("pending participant", ApplicationStatus.PENDING, False, False, Role.PARTICIPANT),
+            ("blocked participant", ApplicationStatus.APPROVED, True, False, Role.PARTICIPANT),
+            ("archived participant", ApplicationStatus.APPROVED, False, True, Role.PARTICIPANT),
+            ("archived administrator", ApplicationStatus.APPROVED, False, True, Role.ADMIN),
+        )
+
+        for label, status, blocked, archived, role in cases:
+            user = SimpleNamespace(
+                telegram_id=1,
+                role=role,
+                application_status=status,
+                is_blocked=blocked,
+                is_archived=archived,
+                office_assignments=[],
+            )
+            for action in ("menu", "help"):
+                state = SimpleNamespace(clear=AsyncMock())
+                message = SimpleNamespace(
+                    text="🔥 Открыть ЭРА" if action == "menu" else "❓ Помощь",
+                    answer=AsyncMock(),
+                )
+                if action == "menu":
+                    await rescue_menu_button(message, user, settings, object(), state)
+                else:
+                    await rescue_help_button(message, user, settings, state, None)
+
+                state.clear.assert_awaited_once()
+                self.assertEqual(message.answer.await_args.args[0], texts.APPLICATION_PENDING, label)
+                self.assertNotIn("reply_markup", message.answer.await_args.kwargs, label)
