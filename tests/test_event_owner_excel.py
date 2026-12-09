@@ -380,6 +380,41 @@ class OwnerExcelTests(_OwnerExcelBase):
         self.assertEqual([row[0] for row in self._files()[0][0][1:]], ["Анна"])
         self.assertEqual([row.status for row in await self._rows()], ["sent"])
 
+    async def test_dev_auth_does_not_enqueue_owner_excel_for_scheduler_recovery(self) -> None:
+        """get_bot() is None under DEV_AUTH; do not leave a row for later real sends."""
+        settings = Settings(
+            bot_token="0000000000:CITESTTOKEN",
+            era_chair_user_id=self.owner_id,
+            dev_auth_enabled=True,
+        )
+        async with self.sessions() as session:
+            await register_event(
+                self.event_id,
+                await session.get(User, self.anna_id),
+                session,
+                None,
+                settings,
+            )
+            (await session.get(Event, self.event_id)).participant_limit = 1
+            await session.commit()
+            await register_event(
+                self.event_id,
+                await session.get(User, self.boris_id),
+                session,
+                None,
+                settings,
+            )
+            await cancel_event_registration(
+                self.event_id,
+                await session.get(User, self.anna_id),
+                session,
+                None,
+                settings,
+            )
+        self.assertEqual(await self._rows(), [])
+        await recover_owner_exports(self.bot, settings, self.sessions)
+        self.bot.send_document.assert_not_awaited()
+
     async def test_waitlist_promotion_via_miniapp_sends_fresh_owner_excel(self) -> None:
         async with self.sessions() as session:
             (await session.get(Event, self.event_id)).participant_limit = 1

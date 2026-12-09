@@ -475,10 +475,13 @@ async def register_event(
         raise HTTPException(status_code=409, detail=error)
     assert registration is not None
     notice = None
-    # Owner Excel outbox is independent of Telegram injection: queue it in the
-    # registration transaction; deliver after commit when a bot is available
-    # (otherwise the scheduler recovers the row).
-    owner_export = await enqueue_owner_export(session, settings, registration)
+    owner_export = None
+    # Queue owner Excel even when the Bot dependency is missing (tests /
+    # transient injection), so the scheduler can recover. Skip when
+    # developer-auth forced get_bot() to None — that guard must not be
+    # bypassed by a later recover_owner_exports send with a live token.
+    if not settings.dev_auth_enabled:
+        owner_export = await enqueue_owner_export(session, settings, registration)
     if bot is not None:
         notice = await enqueue_registration_notice(
             session, registration, user.telegram_id, RegistrationNoticeKind.MINI_APP
@@ -534,9 +537,10 @@ async def cancel_event_registration(
     notice = None
     owner_export = None
     if leave.promoted is not None:
-        # Seat assignment from the waitlist updates the owner's participant file
-        # even when Telegram is not injected on this request.
-        owner_export = await enqueue_owner_export(session, settings, leave.promoted)
+        # Seat assignment refreshes the owner file when Telegram is missing for
+        # normal requests; developer-auth stays silent (same as get_bot()).
+        if not settings.dev_auth_enabled:
+            owner_export = await enqueue_owner_export(session, settings, leave.promoted)
         if bot is not None:
             promoted_user = await session.get(User, leave.promoted.user_id)
             if promoted_user is not None:
