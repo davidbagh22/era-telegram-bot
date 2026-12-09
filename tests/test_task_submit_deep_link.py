@@ -92,7 +92,7 @@ class TrySubmissionHandoffTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertFalse(result)
 
-    async def test_task_not_found_returns_false(self) -> None:
+    async def test_task_not_found_answers_and_consumes(self) -> None:
         message = self._message()
         state = self._state()
         session = SimpleNamespace(get=AsyncMock(return_value=None))
@@ -100,7 +100,9 @@ class TrySubmissionHandoffTests(unittest.IsolatedAsyncioTestCase):
         result = await _try_start_task_submission_from_deep_link(
             message, SimpleNamespace(id=1), state, session, command
         )
-        self.assertFalse(result)
+        self.assertTrue(result)
+        message.answer.assert_awaited_once()
+        state.set_state.assert_not_awaited()
 
     async def test_valid_task_starts_submission_fsm(self) -> None:
         message = self._message()
@@ -119,7 +121,7 @@ class TrySubmissionHandoffTests(unittest.IsolatedAsyncioTestCase):
         state.update_data.assert_awaited_once_with(task_id=7)
         message.answer.assert_awaited_once()
 
-    async def test_task_user_cannot_submit_returns_false(self) -> None:
+    async def test_task_user_cannot_submit_answers_and_consumes(self) -> None:
         message = self._message()
         state = self._state()
         # assignee_id differs and no TaskParticipant membership -> can_submit is False
@@ -132,10 +134,11 @@ class TrySubmissionHandoffTests(unittest.IsolatedAsyncioTestCase):
             message, user, state, session, command
         )
 
-        self.assertFalse(result)
+        self.assertTrue(result)
+        message.answer.assert_awaited_once()
         state.set_state.assert_not_awaited()
 
-    async def test_archived_task_returns_false(self) -> None:
+    async def test_archived_task_answers_and_consumes(self) -> None:
         message = self._message()
         state = self._state()
         task = SimpleNamespace(id=7, title="Собрать отчёт", status="completed", assignee_id=1)
@@ -147,7 +150,9 @@ class TrySubmissionHandoffTests(unittest.IsolatedAsyncioTestCase):
             message, user, state, session, command
         )
 
-        self.assertFalse(result)
+        self.assertTrue(result)
+        message.answer.assert_awaited_once()
+        state.set_state.assert_not_awaited()
 
 
 if __name__ == "__main__":

@@ -112,7 +112,10 @@ async def begin(message,state,user,session,settings,title=''):
         await message.answer('Что нужно сделать?',reply_markup=cancel_kb())
 
 
-@router.message(Command('task'), F.chat.type.in_({'private','group','supergroup'}))
+# Private only: group/supergroup /task belongs to leader_chat_workcenter
+# (topic + reply guards). This router is mounted earlier and would otherwise
+# win first-match and bypass the Задачи-thread safety contract.
+@router.message(Command('task'), F.chat.type == 'private')
 async def start_task(message,state,user,settings,session,bot):
     if not await allowed(message,bot,settings,session,user):
         return

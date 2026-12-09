@@ -51,7 +51,7 @@ class TryActivitySubmissionHandoffTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertFalse(result)
 
-    async def test_inactive_activity_returns_false(self) -> None:
+    async def test_inactive_activity_answers_and_consumes(self) -> None:
         message = self._message()
         state = self._state()
         activity = SimpleNamespace(id=7, is_active=False)
@@ -60,9 +60,11 @@ class TryActivitySubmissionHandoffTests(unittest.IsolatedAsyncioTestCase):
         result = await _try_start_activity_submission_from_deep_link(
             message, SimpleNamespace(id=1), state, session, SimpleNamespace(), SimpleNamespace(), command
         )
-        self.assertFalse(result)
+        self.assertTrue(result)
+        message.answer.assert_awaited_once()
+        state.set_state.assert_not_awaited()
 
-    async def test_not_registered_returns_false(self) -> None:
+    async def test_not_registered_answers_and_consumes(self) -> None:
         message = self._message()
         state = self._state()
         activity = SimpleNamespace(id=7, is_active=True, event_id=3)
@@ -71,7 +73,8 @@ class TryActivitySubmissionHandoffTests(unittest.IsolatedAsyncioTestCase):
         result = await _try_start_activity_submission_from_deep_link(
             message, SimpleNamespace(id=1), state, session, SimpleNamespace(), SimpleNamespace(), command
         )
-        self.assertFalse(result)
+        self.assertTrue(result)
+        message.answer.assert_awaited_once()
         state.set_state.assert_not_awaited()
 
     async def test_text_proof_type_starts_fsm(self) -> None:
