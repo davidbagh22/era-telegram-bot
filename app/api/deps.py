@@ -81,6 +81,9 @@ async def get_current_user(
     user = await get_user_by_telegram_id(session, payload.telegram_id)
     if user is None:
         raise HTTPException(status_code=401, detail="user_not_found")
+    # Defense in depth: session identity must match the persisted Telegram id.
+    if getattr(user, "telegram_id", None) != payload.telegram_id:
+        raise HTTPException(status_code=401, detail="user_not_found")
     if user.is_blocked:
         raise HTTPException(status_code=403, detail="user_blocked")
     if user.is_archived:

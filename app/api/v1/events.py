@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_bot, get_current_user, get_session, get_settings
+from app.api.deps import get_bot, get_current_user, get_session, get_settings, require_approved_user
 from app.config import Settings
 from app.database.event_experience import EventExperience
 from app.database.models import Event, EventRegistration, User
@@ -453,8 +453,12 @@ async def register_event(
     settings: Settings = Depends(get_settings),
     signup: EventSignup | None = None,
 ) -> EventOut:
-    # Match detail/poster privacy: do not confirm CANCELLED existence via 409.
+    # Match detail/poster privacy first: do not confirm CANCELLED/DRAFT existence
+    # via a distinct membership 403 before the shared 404 oracle.
     event, _existing = await _require_participant_event(session, event_id, user)
+    # Parity with Bot participant events: member registration requires approved,
+    # active membership. Anniversary guest RSVP stays on its own route.
+    require_approved_user(user)
     policy = await session.get(EventExperience, event_id)
     if policy is not None and not policy.registration_required and (getattr(policy, "registration_url", None) or str(policy.contact or "").startswith("https://t.me/")):
         raise HTTPException(status_code=409, detail="external_registration_only")
@@ -512,9 +516,9 @@ async def cancel_event_registration(
     bot: Bot | None = Depends(get_bot),
     settings: Settings = Depends(get_settings),
 ) -> EventOut:
-    # Unregistered callers must not learn that a cancelled event id exists
-    # through a distinct registration_not_found response.
+    # Privacy oracle before membership gate (same order as register).
     _event, registration = await _require_participant_event(session, event_id, user)
+    require_approved_user(user)
     if registration is None:
         raise HTTPException(status_code=404, detail="registration_not_found")
     leave = await leave_event_registration(session, event_id=event_id, user_id=user.id)

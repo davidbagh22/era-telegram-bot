@@ -130,17 +130,18 @@ async def can_change_role(
     new_role: Role,
     settings: Settings,
 ) -> AuthorizationDecision:
+    # docs/AUTHORIZATION_MATRIX.md: role changes are full-admin only.
+    # people.manage must not elevate (or demote) anyone into/out of
+    # PRIVILEGED_ROLES / admin via API or bot callbacks.
+    if not can_manage_permissions(actor, settings, actor_telegram_id):
+        return AuthorizationDecision(
+            False, "Менять роли может только действующий администратор"
+        )
     if actor and actor.id == target.id and target.role != new_role.value:
         return AuthorizationDecision(False, "Нельзя менять собственную роль")
     if target.telegram_id in settings.admin_ids and new_role != Role.ADMIN:
         return AuthorizationDecision(
             False, "Основного администратора нельзя понизить из бота"
-        )
-    if new_role == Role.ADMIN and not can_manage_permissions(
-        actor, settings, actor_telegram_id
-    ):
-        return AuthorizationDecision(
-            False, "Назначать админов может только действующий администратор"
         )
     if target.role == Role.ADMIN and new_role != Role.ADMIN:
         if await active_full_admin_count(session, settings) <= 1:
@@ -167,6 +168,15 @@ async def can_change_access_status(
     target: User,
     settings: Settings,
 ) -> AuthorizationDecision:
+    # docs/AUTHORIZATION_MATRIX.md: block/archive are full-admin only.
+    # people.manage must not disable accounts (lateral escalation / lockout).
+    actor_telegram_id = getattr(actor, "telegram_id", None)
+    if actor_telegram_id is None or not can_manage_permissions(
+        actor, settings, int(actor_telegram_id)
+    ):
+        return AuthorizationDecision(
+            False, "Менять доступ может только действующий администратор"
+        )
     if actor and actor.id == target.id:
         return AuthorizationDecision(False, "Нельзя изменить собственный доступ")
     if target.telegram_id in settings.admin_ids:

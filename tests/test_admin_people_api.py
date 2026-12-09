@@ -196,6 +196,16 @@ class RoleChangeApiTests(unittest.TestCase):
         response = client.post("/api/v1/admin/users/10/role", json={"role": "leader"})
         self.assertEqual(response.status_code, 403)
 
+    def test_people_manage_alone_cannot_change_role(self) -> None:
+        session = SimpleNamespace()
+        manager = _participant(
+            permission_grants=[SimpleNamespace(is_active=True, permission="people.manage", scope_type="global", scope_id=0)]
+        )
+        app = _build_app(manager, session)
+        client = TestClient(app)
+        response = client.post("/api/v1/admin/users/10/role", json={"role": "leader"})
+        self.assertEqual(response.status_code, 403)
+
 
 class BlockArchiveApiTests(unittest.TestCase):
     def test_block_success(self) -> None:
@@ -215,6 +225,16 @@ class BlockArchiveApiTests(unittest.TestCase):
         ):
             response = client.post("/api/v1/admin/users/10/block", json={"blocked": True})
         self.assertEqual(response.status_code, 200)
+
+    def test_people_manage_alone_cannot_block(self) -> None:
+        session = SimpleNamespace()
+        manager = _participant(
+            permission_grants=[SimpleNamespace(is_active=True, permission="people.manage", scope_type="global", scope_id=0)]
+        )
+        app = _build_app(manager, session)
+        client = TestClient(app)
+        response = client.post("/api/v1/admin/users/10/block", json={"blocked": True})
+        self.assertEqual(response.status_code, 403)
 
     def test_block_denied_returns_409(self) -> None:
         target = _target_user()
