@@ -476,9 +476,16 @@ async def register_event(
     assert registration is not None
     notice = None
     owner_export = None
-    if bot is not None:
-        notice = await enqueue_registration_notice(session, registration, user.telegram_id, RegistrationNoticeKind.MINI_APP)
+    # Queue owner Excel even when the Bot dependency is missing (tests /
+    # transient injection), so the scheduler can recover. Skip when
+    # developer-auth forced get_bot() to None — that guard must not be
+    # bypassed by a later recover_owner_exports send with a live token.
+    if not settings.dev_auth_enabled:
         owner_export = await enqueue_owner_export(session, settings, registration)
+    if bot is not None:
+        notice = await enqueue_registration_notice(
+            session, registration, user.telegram_id, RegistrationNoticeKind.MINI_APP
+        )
     result = await _to_event_out(session, event, registration, user)
     await session.commit()
     # Registration has already been committed. A Telegram outage must not
@@ -528,16 +535,30 @@ async def cancel_event_registration(
         raise HTTPException(status_code=409, detail="cannot_change_plans")
 
     notice = None
-    if leave.promoted is not None and bot is not None:
-        promoted_user = await session.get(User, leave.promoted.user_id)
-        if promoted_user is not None:
-            notice = await enqueue_registration_notice(
-                session, leave.promoted, promoted_user.telegram_id, RegistrationNoticeKind.PROMOTION
-            )
+    owner_export = None
+    if leave.promoted is not None:
+        # Seat assignment refreshes the owner file when Telegram is missing for
+        # normal requests; developer-auth stays silent (same as get_bot()).
+        if not settings.dev_auth_enabled:
+            owner_export = await enqueue_owner_export(session, settings, leave.promoted)
+        if bot is not None:
+            promoted_user = await session.get(User, leave.promoted.user_id)
+            if promoted_user is not None:
+                notice = await enqueue_registration_notice(
+                    session, leave.promoted, promoted_user.telegram_id, RegistrationNoticeKind.PROMOTION
+                )
     result = await _to_event_out(session, leave.event, leave.registration, user)
     await session.commit()
     if notice is not None and bot is not None:
         await deliver_registration_notice(session, notice, bot.send_message, settings)
+    if owner_export is not None and bot is not None:
+        try:
+            await deliver_owner_export(session, owner_export, bot.send_document, settings)
+        except Exception:
+            logger.exception(
+                "Waitlist promotion saved, owner Excel delivery pending event_id=%s",
+                leave.event.id,
+            )
     return result
 
 

@@ -1,5 +1,6 @@
 # ERA bot and Mini App handoff
 
+- ERA-47 Events/Excel (`cursor/events-excel-audit-0598`): owner auto-XLSX already on main (#744); this PR enqueues Excel when Mini App has no bot, sends Excel on waitlist promotion (bot + Mini App), dedupes Mini App Excel download. Mass certs still ERA-36 blocked. Audit: store `internal/global-audit/03-events-excel.md`.
 - ERA-51 Telegram bot surface (`cursor/telegram-bot-surface-era51-6691`): audit + fix group deep links `?start=events`/`project`, stop keyboard middleware re-notices on role/anniversary flips, spy fall-through. Compact 2-button shell unchanged. Store audit `internal/global-audit/07-telegram-bot.md`. No production spam.
 - Leaders live panel (David): Mini App «Панель» with zone-scoped «Сегодня» + meanings; «Моя команда» person actions (дать задачу / написать); admin CTA chooser «Поручение лидеру» vs «Задание участнику»; appointment 4-step checklist with «что это значит». PR branch `cursor/leaders-live-panel-345f` / #785. Do not merge without David.
 - Admin process UX (`cursor/admin-process-certs-ux-6edb` / #784): event card «Выдать сертификаты участникам» opens Mini App issuance (same service as `/event_certificates`, no mass-send); portfolio renamed «Письма и портфолио»; «После события» keeps `eventId` for photo/activities; registration status vocabulary + helpers. Do not mass-send certificates.

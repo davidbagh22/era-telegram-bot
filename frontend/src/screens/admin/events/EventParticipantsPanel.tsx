@@ -11,7 +11,6 @@ import {
   restoreAdminEvent,
   setEventPublicListing,
 } from "../../../api/adminEvents";
-import { downloadEventParticipantsExcel } from "../../../api/adminEnriched";
 import { BottomSheet } from "../../../components/BottomSheet";
 import { Card } from "../../../components/Card";
 import { EmptyState } from "../../../components/EmptyState";
@@ -81,7 +80,7 @@ export function EventParticipantsPanel({
     const events = await fetchOperationalEvents();
     return events.find((item) => item.id === eventId) ?? null;
   }, [eventId, refreshKey]);
-  const [exporting, setExporting] = useState<"xlsx" | "csv" | "excel" | null>(null);
+  const [exporting, setExporting] = useState<"xlsx" | "csv" | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [block, setBlock] = useState<"data" | "poster" | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
@@ -106,26 +105,6 @@ export function EventParticipantsPanel({
     setActionError(null);
     try {
       await downloadEventParticipants(eventId, format);
-    } catch (error) {
-      setActionError(describeActionError(error));
-    } finally {
-      setExporting(null);
-    }
-  };
-
-  const handleExcel = async () => {
-    setExporting("excel");
-    setActionError(null);
-    try {
-      const blob = await downloadEventParticipantsExcel(eventId);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `ERA_event_${eventId}_participants.xlsx`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) {
       setActionError(describeActionError(error));
     } finally {
@@ -293,16 +272,11 @@ export function EventParticipantsPanel({
       <Card>
         <strong>Участники</strong>
         <p style={{ margin: "0.35rem 0 0.75rem", color: "var(--era-text-muted)", fontSize: "0.82rem" }}>
-          Регистрации, Excel, сообщение записанным и код присутствия.
+          Регистрации, сообщение записанным и код присутствия. Список Excel — в блоке «Скачать список» ниже.
         </p>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem" }}>
-          <button type="button" disabled={exporting !== null} onClick={() => void handleExcel()}>
-            {exporting === "excel" ? "Формируем Excel…" : "Скачать Excel"}
-          </button>
-          {onMessageRegistrants && (
-            <button type="button" onClick={() => onMessageRegistrants(eventId, title)}>Написать участникам</button>
-          )}
-        </div>
+        {onMessageRegistrants && (
+          <button type="button" onClick={() => onMessageRegistrants(eventId, title)}>Написать участникам</button>
+        )}
         <div style={{ marginTop: "0.75rem" }}>
           <RegistrantMessagePanel key={eventId} eventId={eventId} />
         </div>

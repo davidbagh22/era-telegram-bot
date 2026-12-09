@@ -128,7 +128,7 @@ async def enqueue_owner_export(
     session: AsyncSession, settings: Settings, registration: EventRegistration
 ) -> str | None:
     """Store the intent in the registration transaction; repeated calls add nothing."""
-    if registration.id is None or registration.status not in _ADDED_STATUSES:
+    if getattr(registration, "id", None) is None or registration.status not in _ADDED_STATUSES:
         return None
     try:
         chat_id = await resolve_owner_chat(session, settings)
