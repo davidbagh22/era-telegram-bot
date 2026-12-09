@@ -122,6 +122,43 @@ def test_delegated_people_permissions_do_not_grant_full_admin() -> None:
     assert can_manage_people(manager, settings, manager.telegram_id)
 
 
+class RoleChangeAuthorizationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_people_manage_cannot_elevate_to_privileged_role(self) -> None:
+        session = SimpleNamespace(scalar=AsyncMock(return_value=2))
+        settings = Settings(bot_token="1234567890:test", admin_ids=[])
+        actor = _user(user_id=1, permissions=("people.manage",))
+        target = _user(user_id=2, telegram_id=200, role=Role.PARTICIPANT)
+
+        decision = await can_change_role(
+            session,
+            actor=actor,
+            actor_telegram_id=actor.telegram_id,
+            target=target,
+            new_role=Role.LEADER,
+            settings=settings,
+        )
+
+        self.assertFalse(decision.allowed)
+        self.assertIn("администратор", decision.reason)
+
+    async def test_full_admin_can_change_non_admin_role(self) -> None:
+        session = SimpleNamespace(scalar=AsyncMock(return_value=2))
+        settings = Settings(bot_token="1234567890:test", admin_ids=[])
+        actor = _user(user_id=1, role=Role.ADMIN)
+        target = _user(user_id=2, telegram_id=200, role=Role.PARTICIPANT)
+
+        decision = await can_change_role(
+            session,
+            actor=actor,
+            actor_telegram_id=actor.telegram_id,
+            target=target,
+            new_role=Role.LEADER,
+            settings=settings,
+        )
+
+        self.assertTrue(decision.allowed)
+
+
 def test_blocked_user_loses_delegated_permissions_immediately() -> None:
     settings = Settings(bot_token="1234567890:test", admin_ids=[])
     blocked = _user(blocked=True, permissions=("people.manage",))

@@ -73,7 +73,7 @@ async def authenticate(
         telegram_id = verified.telegram_id
 
     user = await get_user_by_telegram_id(session, telegram_id)
-    if user is None:
+    if user is None or getattr(user, "telegram_id", None) != telegram_id:
         raise HTTPException(status_code=404, detail="user_not_registered")
     if user.is_blocked:
         raise HTTPException(status_code=403, detail="user_blocked")

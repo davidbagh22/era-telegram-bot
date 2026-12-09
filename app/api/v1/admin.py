@@ -2165,7 +2165,7 @@ class RoleChangeIn(BaseModel):
 async def change_user_role(
     user_id: int,
     payload: RoleChangeIn,
-    manager: User = Depends(require_people_manager),
+    manager: User = Depends(require_permissions_manager),
     settings: Settings = Depends(get_settings),
     session: AsyncSession = Depends(get_session),
     bot: Bot | None = Depends(get_bot),

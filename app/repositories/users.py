@@ -65,6 +65,13 @@ async def get_user_by_telegram_id(
         linked_user.telegram_id = telegram_id
         linked_user.is_archived = False
         await session.flush()
+        return linked_user
+
+    # Never resolve Telegram A to a User whose canonical telegram_id is B.
+    # A stale/wrong CommunityMemberIdentity must not mint Mini App sessions
+    # or bot context for a different account (URL/ID spoofing / takeover).
+    if linked_user.telegram_id != telegram_id:
+        return None
 
     return linked_user
 

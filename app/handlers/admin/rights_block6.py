@@ -180,7 +180,7 @@ async def user_card(
 
 @router.callback_query(F.data.regexp(r"^admin:user:role:\d+$"))
 async def role_menu(call: CallbackQuery, user: User | None, settings: Settings) -> None:
-    if not await _guard(call, user, settings, manage=True):
+    if not await _guard(call, user, settings, permissions=True):
         return
     target_id = int(call.data.rsplit(":", 1)[-1])
     await call.message.answer("Выберите роль участника", reply_markup=_role_keyboard(target_id))
@@ -194,7 +194,7 @@ async def set_role(
     session: AsyncSession,
     bot: Bot,
 ) -> None:
-    if not await _guard(call, user, settings, manage=True):
+    if not await _guard(call, user, settings, permissions=True):
         return
     _, _, _, raw_target, raw_role = call.data.split(":")
     try:
