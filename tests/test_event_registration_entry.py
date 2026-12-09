@@ -292,6 +292,70 @@ class ReturnToEventTests(_Base):
         self.assertIn("https://t.me/+era-general", sent[1]["text"])
         self.assertTrue(str(sent[1]["delivery_key"]).startswith("application-general-chat:"))
 
+    async def test_invite_transient_failure_keeps_intent_for_bounded_retry(self):
+        import json
+        from app.database.models import AppSetting
+        from app.services import application_review_service as review
+
+        user_id = await self.make_user(815, ApplicationStatus.PENDING)
+        async with self.factory() as session:
+            target = await session.get(User, user_id)
+            await review.approve_application(session, target, actor_id=self.owner_id)
+            key = await review.stage_application_notice(session, target, text="Одобрено")
+            await session.commit()
+
+        calls = []
+
+        async def fake_send_once(bot, settings, chat_id, text, **kwargs):
+            delivery_key = kwargs.get("delivery_key")
+            calls.append(delivery_key)
+            if delivery_key == key:
+                return SimpleNamespace(status="sent", error_code=None, attempt_count=1, sent=True)
+            return SimpleNamespace(
+                status="failed",
+                error_code="delivery_ledger_unavailable",
+                attempt_count=1,
+                sent=False,
+            )
+
+        settings = SimpleNamespace(
+            effective_miniapp_url="https://example.invalid/app",
+            general_chat_url="https://t.me/+era-general",
+        )
+        with (
+            patch("app.services.notification_service.safe_send_once", new=fake_send_once),
+            patch(
+                "app.services.chat_access_service.sync_user_chat_access",
+                new=AsyncMock(return_value=(None, False)),
+            ),
+        ):
+            await review.deliver_application_notices(object(), settings, self.factory, only_key=key)
+            await review.deliver_application_notices(object(), settings, self.factory, only_key=key)
+
+        # Decision once; invite retried while intent retained (not uncertain).
+        self.assertEqual(calls.count(key), 1)
+        self.assertEqual(sum(1 for item in calls if str(item).startswith("application-general-chat:")), 2)
+        async with self.factory() as session:
+            row = await session.scalar(select(AppSetting).where(AppSetting.key == key))
+            self.assertIsNotNone(row)
+            payload = json.loads(row.value) if isinstance(row.value, str) else row.value
+            self.assertTrue(payload.get("decision_done"))
+            self.assertEqual(payload.get("invite_attempts"), 2)
+
+        async def fake_send_ok(bot, settings, chat_id, text, **kwargs):
+            return SimpleNamespace(status="sent", error_code=None, attempt_count=1, sent=True)
+
+        with (
+            patch("app.services.notification_service.safe_send_once", new=fake_send_ok),
+            patch(
+                "app.services.chat_access_service.sync_user_chat_access",
+                new=AsyncMock(return_value=(None, False)),
+            ),
+        ):
+            await review.deliver_application_notices(object(), settings, self.factory, only_key=key)
+        async with self.factory() as session:
+            self.assertIsNone(await session.scalar(select(AppSetting).where(AppSetting.key == key)))
+
     async def test_approved_user_arrives_at_full_card_and_pending_event_is_cleared(self):
         user_id = await self.make_user(806, ApplicationStatus.APPROVED)
         async with self.factory() as session:
