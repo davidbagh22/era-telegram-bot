@@ -127,6 +127,52 @@ class EnrichedAnalyticsAndEditorTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(drill.status_code, 200)
             self.assertIsInstance(drill.json()["items"], list)
 
+    async def test_live_event_attendance_counts_without_inventing_rate(self) -> None:
+        """Attended on a non-completed event must raise «Посещения», not hide behind 0."""
+        async with self.sessions() as session:
+            live = Event(
+                id=11,
+                title="Живой митап",
+                description="Описание",
+                event_date=date.today(),
+                event_time=time(19, 0),
+                location="Ереван",
+                format="offline",
+                created_by=self.admin.id,
+                status=EventStatus.PUBLISHED,
+            )
+            session.add(live)
+            await session.flush()
+            session.add(
+                EventRegistration(
+                    event_id=live.id,
+                    user_id=self.member.id,
+                    status=RegistrationStatus.ATTENDED,
+                )
+            )
+            await session.commit()
+
+        body = self._client(self.admin).get("/api/v1/admin/analytics/blocks", params={"period": "7d"}).json()
+        # Completed fixture (id=10) + live attended → 2 confirmed attendances.
+        self.assertEqual(body["events"]["confirmed_attendances"], 2)
+        # Rate still uses only completed events (1/1), never invents a percent from the live event.
+        self.assertEqual(body["events"]["attendance_rate"]["status"], "ok")
+        self.assertEqual(body["events"]["attendance_rate"]["numerator"], 1)
+        self.assertEqual(body["events"]["attendance_rate"]["denominator"], 1)
+        live_row = next(ev for ev in body["events"]["events"] if ev["event_id"] == 11)
+        self.assertEqual(live_row["attendance_rate"]["status"], "incomplete_period")
+        self.assertIsNone(live_row["attendance_rate"]["percent"])
+
+    def test_empty_period_ratios_are_no_data_not_zero_percent(self) -> None:
+        from app.api.v1.admin_analytics_enriched import _ratio
+
+        empty = _ratio(0, 0)
+        self.assertEqual(empty["status"], "no_data")
+        self.assertIsNone(empty["percent"])
+        ok = _ratio(1, 4)
+        self.assertEqual(ok["status"], "ok")
+        self.assertEqual(ok["percent"], 25.0)
+
     def test_miniapp_editor_draft_preview_publish_and_url_guard(self) -> None:
         self.assertEqual(self._client(self.member).get("/api/v1/admin/miniapp-editor").status_code, 403)
         client = self._client(self.admin)

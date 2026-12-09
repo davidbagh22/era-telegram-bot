@@ -1,6 +1,7 @@
 import type { DashboardData } from "../../types/admin";
 import { ActionCell } from "../../components/ActionCell";
 import { AdminGroup, AdminSectionHeader } from "../../components/AdminSection";
+import { EmptyState } from "../../components/EmptyState";
 import type { AsyncState } from "../../hooks/useAsync";
 import type { AdminMetricKey } from "../../types/adminMetrics";
 import { AdminAnalyticsHubScreen, type AnalyticsHubAction } from "./AdminAnalyticsHubScreen";
@@ -44,9 +45,13 @@ export function AdminAnalyticsHome({
         onOpenDecisions={onOpenDecisions}
       />
 
-      {metrics && (
-        <section aria-label="Сейчас" data-testid="admin-analytics-summary" className="era-admin-group">
-          <h2>Сейчас</h2>
+      <section aria-label="Сейчас" data-testid="admin-analytics-summary" className="era-admin-group">
+        <h2>Сейчас</h2>
+        {dashboard.status === "loading" && <EmptyState text="Считаем текущие показатели…" />}
+        {dashboard.status === "error" && (
+          <EmptyState text="Не удалось загрузить сводку. Значения не подменяются нулями." />
+        )}
+        {metrics && (
           <div className="era-admin-stat-grid">
             <button type="button" className="era-admin-stat" onClick={() => onOpenMetric("current_roster", roster)}>
               <span className="era-admin-stat-value">{roster}</span>
@@ -69,8 +74,8 @@ export function AdminAnalyticsHome({
               <span className="era-admin-stat-note">Текущие и ближайшие →</span>
             </button>
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
       <AdminAnalyticsHubScreen onAction={onAction} />
 
