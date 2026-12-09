@@ -29,3 +29,22 @@ class LeadersPanelRepairGuidanceTests(IsolatedAsyncioTestCase):
         self.assertIn("/leaders_repair tasks", text)
         self.assertIn("Mini App", text)
         session.scalars.assert_not_awaited()
+
+    async def test_duplicate_thread_points_at_diag_not_repair(self):
+        tasks = SimpleNamespace(
+            value='{"mode":"forum","thread_id":11,"message_id":17,"message_state":"sent"}',
+        )
+        pulse = SimpleNamespace(
+            value='{"mode":"forum","thread_id":11,"message_id":18,"message_state":"sent"}',
+        )
+        session = SimpleNamespace(
+            scalar=AsyncMock(return_value=tasks),
+            scalars=AsyncMock(return_value=SimpleNamespace(all=lambda: [pulse])),
+        )
+        with self.assertRaises(ValueError) as raised:
+            await delivery_topic(session, -1001, "tasks")
+        text = str(raised.exception)
+        self.assertIn("одинаковый thread_id", text)
+        self.assertIn("/leaders_diag", text)
+        self.assertIn("/leaders_repair здесь не поможет", text)
+        self.assertNotIn("/leaders_repair tasks", text)

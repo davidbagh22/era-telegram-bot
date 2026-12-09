@@ -185,16 +185,21 @@ async def delivery_topic(session, chat_id, key):
             'Панель темы лидеров не подтверждена. Требуется ручная сверка. '
             + panel_repair_guidance(key)
         )
+    # Duplicate saved routes cannot be healed by /leaders_repair: that command
+    # refuses any destination claimed by another Leaders key. Operators must
+    # reconcile the conflicting AppSetting rows (via /leaders_diag), not retry.
     if await _has_duplicate_thread_route(session, chat_id, key, thread_id):
         raise ValueError(
             'Темы лидеров используют одинаковый thread_id. Требуется ручная сверка. '
-            + panel_repair_guidance(key)
+            'Проверьте /leaders_diag и устраните конфликт сохранённых маршрутов; '
+            '/leaders_repair здесь не поможет.'
         )
     panel_id = data.get('message_id')
     if type(panel_id) is int and await _has_duplicate_panel_route(session, chat_id, key, panel_id):
         raise ValueError(
             'Темы лидеров используют одинаковый message_id панели. Требуется ручная сверка. '
-            + panel_repair_guidance(key)
+            'Проверьте /leaders_diag и устраните конфликт сохранённых маршрутов; '
+            '/leaders_repair здесь не поможет.'
         )
     return thread_id
 
