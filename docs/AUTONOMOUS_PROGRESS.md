@@ -87,7 +87,7 @@ Evidenced VERIFIED/ПРОВЕРЕНО remains **3** (C01, C02, E12). Denominator
 
 | ID | Requirement | Status | Remaining evidence / action |
 |---|---|---|---|
-| A01 | Registration and authorization full cycle | ВЫПУЩЕНО | Real fresh/resumed application, photo, approval and login |
+| A01 | Registration and authorization full cycle | CODE COMPLETE | Approval DM now includes general-chat invite via `general_chat_url` (ERA-55). Real fresh/resumed application, photo, approval+invite and login still need device acceptance — not VERIFIED. |
 | A02 | Roles and access boundaries | IN PROGRESS | Configured-admin guard and release evidence in [#542](https://github.com/davidbagh22/era-telegram-bot/pull/542). Real admin/leader/employee/participant matrix is BLOCKED: HUMAN ACCEPTANCE. |
 | A03 | Convenient main menu | CODE COMPLETE | #701 bot shell: admin hub + ticket RSVP + soft invites; device/legacy keyboard acceptance still open |
 | A04 | Remove «Мой путь» from profile | ВЫПУЩЕНО | Main ProfileScreen no longer renders «Мой путь»; real participant/mobile profile acceptance not confirmed |
@@ -176,3 +176,6 @@ Evidenced VERIFIED/ПРОВЕРЕНО remains **3** (C01, C02, E12). Denominator
 - #729 anniversary + GCal OFF + #582 docs → F01/#669 DEPLOYED (channel receipts open).
 - E13 #364 remains BLOCKED (human legal). E14 remains NOT STARTED / BLOCKED without device roles.
 - No new VERIFIED invented; acceptance stays 3/42.
+
+## ERA-55 — approval general chat invite (2026-12-10)
+- After positive registration approval the participant receives an extra plain Russian DM with the configured `general_chat_url` (button «Общий чат ЭРА»). Uses existing setting/env — no new hard-coded invite. Production: confirm `/bind general` and that `general_chat_url` (or `/setsetting general_chat_url`) points at the live invite. No mass broadcasts. A01 → CODE COMPLETE pending device acceptance.

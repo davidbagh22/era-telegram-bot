@@ -101,7 +101,11 @@ class NativeAdminTests(IsolatedAsyncioTestCase):
             assert await session.scalar(select(func.count()).select_from(PointTransaction).where(
                 PointTransaction.idempotency_key == f'registration_approval:{self.applicant.id}')) == 1
             assert await session.scalar(select(func.count()).select_from(AuditLog).where(AuditLog.action == 'user.approved')) == 1
-        assert self.bot.send_message.await_count == 1
+        # Decision notice + configured general-chat invite (idempotent delivery keys).
+        assert self.bot.send_message.await_count == 2
+        invite_text = self.bot.send_message.await_args_list[1].args[1]
+        assert 'Вступите в общий чат ЭРА' in invite_text
+        assert self.settings.general_chat_url in invite_text
 
     async def test_rejection_requires_comment_and_preserves_explicit_reason(self):
         call = self.call('reject')
@@ -130,7 +134,7 @@ class NativeAdminTests(IsolatedAsyncioTestCase):
             request = await session.scalar(select(PendingChatJoinRequest))
             assert request.status == 'approved'
         self.bot.approve_chat_join_request.assert_awaited_once_with(chat_id=-100123, user_id=22)
-        self.bot.send_message.assert_awaited_once()
+        assert self.bot.send_message.await_count == 2
 
     async def test_access_failure_is_retried_after_restart_with_a_bound(self):
         from aiogram.exceptions import TelegramForbiddenError
@@ -145,7 +149,8 @@ class NativeAdminTests(IsolatedAsyncioTestCase):
         for _ in range(4):
             await deliver_application_notices(self.bot, self.settings, self.sessions)
         assert self.bot.approve_chat_join_request.await_count == 3
-        self.bot.send_message.assert_awaited_once()
+        # Access sync retries before the decision DM; invite follows the decision receipt.
+        assert self.bot.send_message.await_count == 2
         async with self.sessions() as session:
             assert (await session.get(User, self.applicant.id)).application_status == ApplicationStatus.APPROVED
             assert (await session.scalar(select(PendingChatJoinRequest))).status == 'pending'

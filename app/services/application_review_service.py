@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,6 +11,7 @@ from app.services.audit_service import audit
 from app.services.digital_engagement_service import award_profile_completion
 from app.services.points_service import add_points
 from app.services.referral_service import award_registration_referral
+from app.utils import texts
 from app.utils.constants import ApplicationStatus, ParticipationStatus, Role
 
 
@@ -22,6 +24,69 @@ class ApplicationDecision:
 
 
 APPLICATION_REVIEW_ACTIONS = ('user.registered', 'user.resubmitted', 'user.approved', 'user.rejected', 'user.needs_info')
+
+
+def resolved_general_chat_url(settings) -> str | None:
+    """Prefer runtime/general_chat_url setting (bind + /setsetting), never invent a new link."""
+    url = str(getattr(settings, "general_chat_url", "") or "").strip()
+    return url or None
+
+
+def general_chat_invite_markup(url: str) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[InlineKeyboardButton(text="Общий чат ЭРА", url=url)]]
+    )
+
+
+_INVITE_TRANSIENT_ERRORS = frozenset({
+    "telegram_retry_after",
+    "delivery_ledger_unavailable",
+    "delivery_in_flight",
+    "delivery_retry_ledger_failed",
+})
+
+
+def invite_needs_retry(result, *, attempts: int, max_attempts: int = 3) -> bool:
+    """Retain intent only for definite transient invite failures (not uncertain)."""
+    if result is None:
+        return False
+    if result.status != "failed":
+        return False
+    if result.error_code not in _INVITE_TRANSIENT_ERRORS:
+        return False
+    return attempts < max_attempts
+
+
+async def send_approval_general_chat_invite(
+    bot,
+    settings,
+    telegram_id: int,
+    *,
+    user_id: int,
+    revision: int | None = None,
+):
+    """DM the configured general-chat invite after a positive registration answer.
+
+    Uses the existing ``general_chat_url`` setting (default env / AppSetting override).
+    Idempotent via ``safe_send_once`` so retries do not spam.
+    Returns the delivery result, or ``None`` when no URL is configured.
+    """
+    url = resolved_general_chat_url(settings)
+    if not url:
+        return None
+    from app.services.notification_service import safe_send_once
+
+    key = f"application-general-chat:{user_id}:{int(revision or 0)}"
+    return await safe_send_once(
+        bot,
+        settings,
+        telegram_id,
+        texts.application_general_chat_invite(url),
+        delivery_key=key,
+        notification_type="application_general_chat",
+        parse_mode=None,
+        reply_markup=general_chat_invite_markup(url),
+    )
 
 
 async def application_review_version(session: AsyncSession, user_id: int) -> int:
@@ -69,32 +134,59 @@ async def deliver_application_notices(bot, settings, session_factory, *, only_ke
                 await session.delete(row)
                 await session.commit()
                 continue
-            if payload['status'] in {ApplicationStatus.APPROVED, ApplicationStatus.REJECTED}:
-                attempts = int(payload.get('access_attempts', 0))
-                if attempts < 3:
-                    _, failed = await sync_user_chat_access(bot, settings, session, target)
-                    payload['access_attempts'] = attempts + 1
-                    row.value = json.dumps(payload, ensure_ascii=False)
-                    if failed and attempts + 1 < 3:
-                        # The committed decision survives transport failure. The
-                        # same notice worker resumes access synchronization.
-                        await session.commit()
-                        continue
-            markup = None
+            decision_done = bool(payload.get('decision_done'))
+            if not decision_done:
+                if payload['status'] in {ApplicationStatus.APPROVED, ApplicationStatus.REJECTED}:
+                    attempts = int(payload.get('access_attempts', 0))
+                    if attempts < 3:
+                        _, failed = await sync_user_chat_access(bot, settings, session, target)
+                        payload['access_attempts'] = attempts + 1
+                        row.value = json.dumps(payload, ensure_ascii=False)
+                        if failed and attempts + 1 < 3:
+                            # The committed decision survives transport failure. The
+                            # same notice worker resumes access synchronization.
+                            await session.commit()
+                            continue
+                markup = None
+                if payload['status'] == ApplicationStatus.APPROVED:
+                    from app.services.event_entry_service import with_pending_event_button
+                    markup = await with_pending_event_button(
+                        session, target.telegram_id,
+                        main_inline_keyboard(miniapp_url=settings.effective_miniapp_url))
+                result = await safe_send_once(bot, settings, target.telegram_id, payload['text'],
+                    delivery_key=key, notification_type='application_decision', parse_mode=None,
+                    reply_markup=markup)
+                permanent_failure = result.status == 'failed' and (
+                    result.error_code not in {
+                        'telegram_retry_after', 'delivery_ledger_unavailable',
+                        'delivery_in_flight', 'delivery_retry_ledger_failed',
+                    }
+                    or result.attempt_count >= 3)
+                terminal = permanent_failure or result.status in {
+                    'sent', 'blocked', 'unreachable', 'uncertain', 'skipped',
+                }
+                if not terminal:
+                    continue
+                payload['decision_done'] = True
+                row.value = json.dumps(payload, ensure_ascii=False)
+
             if payload['status'] == ApplicationStatus.APPROVED:
-                from app.services.event_entry_service import with_pending_event_button
-                markup = await with_pending_event_button(
-                    session, target.telegram_id,
-                    main_inline_keyboard(miniapp_url=settings.effective_miniapp_url))
-            result = await safe_send_once(bot, settings, target.telegram_id, payload['text'],
-                delivery_key=key, notification_type='application_decision', parse_mode=None,
-                reply_markup=markup)
-            permanent_failure = result.status == 'failed' and (
-                result.error_code not in {'telegram_retry_after', 'delivery_ledger_unavailable', 'delivery_in_flight', 'delivery_retry_ledger_failed'}
-                or result.attempt_count >= 3)
-            if permanent_failure or result.status in {'sent', 'blocked', 'unreachable', 'uncertain', 'skipped'}:
-                await session.delete(row)
-                await session.commit()
+                # Separate idempotent DM; retain this intent only for definite
+                # transient invite failures (never retry uncertain receipts).
+                revision = int(key.rsplit(':', 1)[-1])
+                invite_attempts = int(payload.get('invite_attempts', 0))
+                invite_result = await send_approval_general_chat_invite(
+                    bot, settings, target.telegram_id, user_id=target.id, revision=revision,
+                )
+                if invite_needs_retry(invite_result, attempts=invite_attempts + 1):
+                    payload['invite_attempts'] = invite_attempts + 1
+                    payload['decision_done'] = True
+                    row.value = json.dumps(payload, ensure_ascii=False)
+                    await session.commit()
+                    continue
+
+            await session.delete(row)
+            await session.commit()
 
 
 async def approve_application(

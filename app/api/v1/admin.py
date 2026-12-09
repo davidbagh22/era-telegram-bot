@@ -89,6 +89,7 @@ from app.services.application_review_service import (
     approve_application,
     reject_application,
     request_more_info,
+    send_approval_general_chat_invite,
 )
 from app.services.authorization_service import (
     active_global_permissions,
@@ -955,6 +956,9 @@ async def approve_user_application(
         )
         await safe_send(
             bot, target.telegram_id, "Перед стартом — короткие правила сообщества\n\n" + texts.CHAT_RULES
+        )
+        await send_approval_general_chat_invite(
+            bot, settings, target.telegram_id, user_id=target.id,
         )
         await sync_user_chat_access(bot, settings, session, target)
     return _to_application_out(target)

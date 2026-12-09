@@ -5,7 +5,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings
 from app.database.models import User
 from app.keyboards.participant import main_inline_keyboard
-from app.services.application_review_service import approve_application
+from app.services.application_review_service import (
+    approve_application,
+    send_approval_general_chat_invite,
+)
 from app.services.chat_access_service import sync_user_chat_access
 from app.services.notification_service import safe_send
 from app.utils import texts
@@ -58,4 +61,7 @@ async def approve_user_with_100_points(
         session, target.telegram_id, main_inline_keyboard(miniapp_url=settings.effective_miniapp_url))
     await safe_send(bot, target.telegram_id, texts.APPLICATION_APPROVED, approved_markup)
     await safe_send(bot, target.telegram_id, "Перед стартом — короткие правила сообщества\n\n" + texts.CHAT_RULES)
+    await send_approval_general_chat_invite(
+        bot, settings, target.telegram_id, user_id=target.id,
+    )
     await sync_user_chat_access(bot, settings, session, target)
