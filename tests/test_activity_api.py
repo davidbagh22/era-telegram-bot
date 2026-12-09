@@ -141,12 +141,14 @@ class EventsApiTests(unittest.TestCase):
         session = _event_session(event)
         app = _build_app(session)
         client = TestClient(app)
-        registration = SimpleNamespace(status="registered")
+        # id required: register_event enqueues owner Excel keyed on registration.id
+        registration = SimpleNamespace(id=99, status="registered", event_id=10, user_id=1)
         with (
             patch(
                 "app.api.v1.events.register_for_event",
                 new=AsyncMock(return_value=(registration, None)),
             ),
+            patch("app.api.v1.events.enqueue_owner_export", new=AsyncMock(return_value=None)),
             patch("app.api.v1.events.available_places", new=AsyncMock(return_value="4")),
             patch("app.api.v1.events.registered_count", new=AsyncMock(return_value=1)),
         ):
