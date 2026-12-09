@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.v1.admin_event_operations import read_event_participants
-from app.api.v1.events import register_event
+from app.api.v1.events import cancel_event_registration, register_event
 from app.config import Settings
 from app.database.base import Base
 from app.database.event_experience import EventExperience
@@ -358,6 +358,82 @@ class OwnerExcelTests(_OwnerExcelBase):
         rows = _sheet_rows(document)
         self.assertEqual(rows[1][0], "'=HYPERLINK(1)")
         self.assertEqual(rows[1][5:], ["Посетил", "27.11.2026 16:00"])
+
+    async def test_miniapp_without_bot_still_enqueues_and_recovery_delivers(self) -> None:
+        """Outbox must not depend on Telegram being injected into the API call."""
+        async with self.sessions() as session:
+            await register_event(
+                self.event_id,
+                await session.get(User, self.anna_id),
+                session,
+                None,
+                self.settings,
+            )
+        self.bot.send_document.assert_not_awaited()
+        rows = await self._rows()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].status, "queued")
+
+        await recover_owner_exports(self.bot, self.settings, self.sessions)
+        self.assertEqual(self.bot.send_document.await_count, 1)
+        self.assertEqual(self.bot.send_document.await_args.args[0], OWNER_TG)
+        self.assertEqual([row[0] for row in self._files()[0][0][1:]], ["Анна"])
+        self.assertEqual([row.status for row in await self._rows()], ["sent"])
+
+    async def test_waitlist_promotion_via_miniapp_sends_fresh_owner_excel(self) -> None:
+        async with self.sessions() as session:
+            (await session.get(Event, self.event_id)).participant_limit = 1
+            await session.commit()
+        await self._join_bot(self.anna_id)
+        await self._join_miniapp(self.boris_id)
+        self.bot.send_document.reset_mock()
+
+        async with self.sessions() as session:
+            await cancel_event_registration(
+                self.event_id,
+                await session.get(User, self.anna_id),
+                session,
+                self.bot,
+                self.settings,
+            )
+
+        self.assertEqual(self.bot.send_document.await_count, 1)
+        rows, caption = self._files()[0]
+        self.assertEqual(_status_by_name(rows), {"Анна": "Не сможет прийти", "Борис": "Зарегистрирован"})
+        self.assertIn("Добавлен: Борис Проверкин", caption)
+        self.assertIn("Зарегистрировано: 1", caption)
+        self.assertNotIn("В листе ожидания", caption)
+        owner_rows = [row for row in await self._rows() if row.notification_type == NOTICE_TYPE]
+        self.assertEqual(owner_rows[-1].status, "sent")
+
+    async def test_waitlist_promotion_via_bot_sends_fresh_owner_excel(self) -> None:
+        from app.handlers.participant.event_plans_changed import plans_changed
+
+        async with self.sessions() as session:
+            (await session.get(Event, self.event_id)).participant_limit = 1
+            await session.commit()
+        await self._join_bot(self.anna_id)
+        await self._join_miniapp(self.boris_id)
+        self.bot.send_document.reset_mock()
+
+        call = SimpleNamespace(
+            data=f"event:plans_changed:{self.event_id}",
+            answer=AsyncMock(),
+            bot=self.bot,
+            message=SimpleNamespace(answer=AsyncMock()),
+        )
+        async with self.sessions() as session:
+            await plans_changed(
+                call,
+                await session.get(User, self.anna_id),
+                session,
+                self.settings,
+            )
+
+        self.assertEqual(self.bot.send_document.await_count, 1)
+        rows, caption = self._files()[0]
+        self.assertEqual(_status_by_name(rows), {"Анна": "Не сможет прийти", "Борис": "Зарегистрирован"})
+        self.assertIn("Добавлен: Борис Проверкин", caption)
 
 
 class _NullContext:

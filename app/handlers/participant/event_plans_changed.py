@@ -1,9 +1,13 @@
+import logging
+
 from aiogram import F, Router
 from aiogram.types import CallbackQuery
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import Settings
 from app.database.models import User
 from app.keyboards.common import back_keyboard
+from app.services.event_owner_export_service import deliver_owner_export, enqueue_owner_export
 from app.services.event_registration_notice_service import (
     RegistrationNoticeKind,
     deliver_registration_notice,
@@ -12,6 +16,8 @@ from app.services.event_registration_notice_service import (
 from app.services.event_service import leave_event_registration, send_committed_registration_notice
 from app.utils import texts
 from app.utils.constants import ApplicationStatus, RegistrationStatus
+
+logger = logging.getLogger(__name__)
 
 router = Router(name="event_plans_changed")
 
@@ -48,7 +54,12 @@ def _event_id_from_callback(data: str | None) -> int | None:
 
 
 @router.callback_query(F.data.startswith("event:plans_changed:"))
-async def plans_changed(call: CallbackQuery, user: User | None, session: AsyncSession) -> None:
+async def plans_changed(
+    call: CallbackQuery,
+    user: User | None,
+    session: AsyncSession,
+    settings: Settings | None = None,
+) -> None:
     if not await _guard(call, user):
         return
 
@@ -90,6 +101,7 @@ async def plans_changed(call: CallbackQuery, user: User | None, session: AsyncSe
         return
 
     notice = None
+    owner_export = None
     if result.promoted is not None:
         promoted_user = await session.get(User, result.promoted.user_id)
         if promoted_user is not None:
@@ -99,10 +111,20 @@ async def plans_changed(call: CallbackQuery, user: User | None, session: AsyncSe
                 promoted_user.telegram_id,
                 RegistrationNoticeKind.PROMOTION,
             )
+        if settings is not None:
+            owner_export = await enqueue_owner_export(session, settings, result.promoted)
 
     await session.commit()
     if notice is not None:
         await deliver_registration_notice(session, notice, call.bot.send_message)
+    if owner_export is not None and settings is not None:
+        try:
+            await deliver_owner_export(session, owner_export, call.bot.send_document, settings)
+        except Exception:
+            logger.exception(
+                "Waitlist promotion saved, owner Excel delivery pending event_id=%s",
+                event.id,
+            )
     await send_committed_registration_notice(
         session,
         registration.id,
