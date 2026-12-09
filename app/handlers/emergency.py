@@ -35,6 +35,7 @@ from app.utils import texts
 from app.utils.constants import PRIVILEGED_ROLES
 from app.utils.deep_links import (
     ATTENDANCE_PREFIX,
+    miniapp_events_url,
     parse_activity_submit_payload,
     parse_attendance_payload,
     parse_task_submit_payload,
@@ -203,7 +204,12 @@ async def _try_start_task_submission_from_deep_link(
         or task.status in task_service.ARCHIVE_STATUSES
         or not await task_service.can_submit(session, task, user)
     ):
-        return False
+        # Recognized deep link must not fall through to a silent home screen.
+        await message.answer(
+            "Эта задача больше недоступна для отправки результата. "
+            "Откройте актуальный список задач в приложении ЭРА."
+        )
+        return True
     await state.set_state(TaskSubmissionStates.result)
     await state.update_data(task_id=task.id)
     await message.answer(
@@ -229,7 +235,10 @@ async def _try_start_activity_submission_from_deep_link(
         return False
     activity = await session.get(EventActivity, activity_id)
     if activity is None or not activity.is_active:
-        return False
+        await message.answer(
+            "Эта активность больше недоступна. Откройте карточку мероприятия в приложении ЭРА."
+        )
+        return True
     registration = await session.scalar(
         select(EventRegistration).where(
             EventRegistration.event_id == activity.event_id,
@@ -238,7 +247,10 @@ async def _try_start_activity_submission_from_deep_link(
         )
     )
     if registration is None:
-        return False
+        await message.answer(
+            "Отправка доступна только участникам с активной регистрацией на это мероприятие."
+        )
+        return True
     existing = await event_activity_service.get_submission(session, activity.id, user.id)
     if existing and existing.status == "approved":
         await message.answer("Эта активность уже принята. Повторная отправка закрыта.")
@@ -299,8 +311,8 @@ async def rescue_start(
             return
     if command and command.args and command.args.startswith("spy_"):
         from app.handlers.era_spyfall import activate_private
-        await activate_private(message, command.args, session, user)
-        return
+        if await activate_private(message, command.args, session, user):
+            return
     if command and command.args in {"admin_task_attention", "admin_question_attention"}:
         from app.services.admin_dashboard_service import has_dashboard_access
         if not has_dashboard_access(user, settings, message.from_user.id):
@@ -386,11 +398,34 @@ async def rescue_start(
         return
     if command and command.args == 'bookclub':
         from app.handlers.book_club import show_home
-        await show_home(message, user, settings)
+        await show_home(message, user, settings, session)
         return
     if command and command.args == 'tasks_catalog' and _approved(user):
         from app.services.public_task_catalog_service import show_catalog
         await show_catalog(message, session, user)
+        return
+    # Group-chat /links deep links (chat.py): must not fall through to a bare
+    # home screen — that looks like a broken button to the participant.
+    if command and command.args == "events":
+        if not _approved(user):
+            await message.answer(texts.APPLICATION_PENDING)
+            return
+        await message.answer(
+            texts.EVENTS_MOVED,
+            reply_markup=open_app_button(
+                miniapp_events_url(settings.effective_miniapp_url),
+                label="📅 Открыть афишу",
+            ),
+        )
+        return
+    if command and command.args == "project":
+        if not _approved(user):
+            await message.answer(texts.APPLICATION_PENDING)
+            return
+        await message.answer(
+            "💡 Проекты\n\nСоздавайте инициативы, дорабатывайте идеи и собирайте команду.",
+            reply_markup=project_menu_keyboard(),
+        )
         return
     if await try_handle_faq_payload(
         message,

@@ -159,7 +159,6 @@ if __name__ == "__main__":
 
 class CurrentPersistentKeyboardMigrationTests(unittest.IsolatedAsyncioTestCase):
     async def test_approved_admin_receives_statistics_keyboard_instead_of_remove(self):
-        from unittest.mock import patch
         from aiogram.types import ReplyKeyboardMarkup
         from app.config import Settings
         from app.utils.constants import ApplicationStatus, Role
@@ -178,12 +177,8 @@ class CurrentPersistentKeyboardMigrationTests(unittest.IsolatedAsyncioTestCase):
         settings = Settings(bot_token="1234567890:test-token")
         data = {"user": user, "event_chat": SimpleNamespace(id=42, type="private"), "bot": bot, "settings": settings}
         middleware = LegacyKeyboardCleanupMiddleware()
-        with patch(
-            "app.middlewares.legacy_keyboard_cleanup.anniversary.menu_available",
-            AsyncMock(return_value=False),
-        ):
-            await middleware(handler, object(), data)
-            await middleware(handler, object(), data)
+        await middleware(handler, object(), data)
+        await middleware(handler, object(), data)
         assert len(bot.sent) == 1
         markup = bot.sent[0][2]["reply_markup"]
         assert isinstance(markup, ReplyKeyboardMarkup)
@@ -192,6 +187,53 @@ class CurrentPersistentKeyboardMigrationTests(unittest.IsolatedAsyncioTestCase):
         assert labels == {"🔥 Открыть ЭРА", "❓ Помощь"}
         assert sum(len(row) for row in markup.keyboard) == 2
         assert user.legacy_reply_keyboard_removed
+
+    async def test_role_or_anniversary_flip_does_not_resend_menu_notice(self):
+        """Two-button shell ignores role flags — flipping them must not spam."""
+        from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+        from app.database.base import Base
+        from app.database.models import AppSetting
+        from app.config import Settings
+        from app.utils.constants import ApplicationStatus, Role
+
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        try:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            sessions = async_sessionmaker(engine, expire_on_commit=False)
+            user = SimpleNamespace(
+                telegram_id=42,
+                legacy_reply_keyboard_removed=True,
+                application_status=ApplicationStatus.APPROVED,
+                role=Role.PARTICIPANT,
+                is_blocked=False,
+                is_archived=False,
+                office_assignments=[],
+            )
+            bot = FakeBot()
+            middleware = LegacyKeyboardCleanupMiddleware()
+            async with sessions() as session:
+                session.add(AppSetting(key="private-menu:42", value={"version": PRIVATE_MENU_VERSION}))
+                await session.commit()
+                data = {
+                    "user": user,
+                    "event_chat": SimpleNamespace(id=42, type="private"),
+                    "bot": bot,
+                    "settings": Settings(
+                        bot_token="1234567890:test-token",
+                        miniapp_auth_secret="secret",
+                        miniapp_url="https://era.example/app/",
+                        admin_ids=[42],
+                    ),
+                    "session": session,
+                }
+                user.role = Role.ADMIN
+                for _ in range(3):
+                    await middleware(AsyncMock(), object(), data)
+                    await session.commit()
+            assert bot.sent == []
+        finally:
+            await engine.dispose()
 
 
 class VersionedPrivateMenuTests(unittest.IsolatedAsyncioTestCase):
