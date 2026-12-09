@@ -10,11 +10,11 @@ from fastapi.testclient import TestClient
 from app.api.deps import get_bot, get_current_user, get_session, get_settings
 from app.api.v1.router import api_router
 from app.config import Settings
-from app.utils.constants import ApplicationStatus, Role
+from app.utils.constants import ApplicationStatus, EventStatus, Role
 
 
 class ApprovedMembershipGateTests(unittest.TestCase):
-    def _client(self, **user_overrides) -> TestClient:
+    def _client(self, *, allow_event_lookup: bool = False, **user_overrides) -> TestClient:
         app = FastAPI()
         app.include_router(api_router)
         defaults = dict(
@@ -31,10 +31,35 @@ class ApprovedMembershipGateTests(unittest.TestCase):
         )
         defaults.update(user_overrides)
         viewer = SimpleNamespace(**defaults)
-        session = SimpleNamespace(
-            get=AsyncMock(side_effect=AssertionError("DB read must not run for unapproved user")),
-            scalar=AsyncMock(side_effect=AssertionError("DB read must not run for unapproved user")),
-        )
+
+        async def _deny_db(*_args, **_kwargs):
+            raise AssertionError("DB read must not run for unapproved user")
+
+        if allow_event_lookup:
+            # Event mutate routes must run the shared privacy oracle before the
+            # membership gate, so a visible published event is loaded first.
+            visible_event = SimpleNamespace(
+                id=1,
+                status=EventStatus.REGISTRATION_OPEN,
+            )
+
+            async def _get(model, key):
+                name = getattr(model, "__name__", str(model))
+                if name == "Event" and key == 1:
+                    return visible_event
+                if name == "EventExperience":
+                    return None
+                raise AssertionError(f"unexpected get({name}, {key})")
+
+            async def _scalar(*_args, **_kwargs):
+                return None
+
+            session = SimpleNamespace(get=AsyncMock(side_effect=_get), scalar=AsyncMock(side_effect=_scalar))
+        else:
+            session = SimpleNamespace(
+                get=AsyncMock(side_effect=_deny_db),
+                scalar=AsyncMock(side_effect=_deny_db),
+            )
 
         async def _session_override():
             yield session
@@ -59,6 +84,8 @@ class ApprovedMembershipGateTests(unittest.TestCase):
             ("POST", "/api/v1/projects", {"idea": "Идея"}),
             ("POST", "/api/v1/projects/1/submit", None),
             ("POST", "/api/v1/projects/1/workspace/applications", {"role_id": 1, "text": "Хочу"}),
+        ]
+        event_endpoints = [
             ("POST", "/api/v1/events/1/register", None),
             ("POST", "/api/v1/events/1/cancel", None),
         ]
@@ -73,5 +100,12 @@ class ApprovedMembershipGateTests(unittest.TestCase):
             for method, path, payload in endpoints:
                 with self.subTest(state=state_name, method=method, path=path):
                     response = client.request(method, path, json=payload)
+                    self.assertEqual(response.status_code, 403)
+                    self.assertEqual(response.json()["detail"], "approved_membership_required")
+
+            event_client = self._client(allow_event_lookup=True, **overrides)
+            for method, path, payload in event_endpoints:
+                with self.subTest(state=state_name, method=method, path=path, events=True):
+                    response = event_client.request(method, path, json=payload)
                     self.assertEqual(response.status_code, 403)
                     self.assertEqual(response.json()["detail"], "approved_membership_required")

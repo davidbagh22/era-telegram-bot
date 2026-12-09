@@ -74,7 +74,9 @@ class MediaWorkspaceAnonymousBoundaryTests(TestCase):
                     (False, True, "user_archived"),
                 ):
                     lookup.return_value = SimpleNamespace(
-                        is_blocked=blocked, is_archived=archived
+                        telegram_id=123456,
+                        is_blocked=blocked,
+                        is_archived=archived,
                     )
                     for method, path, payload in (
                         ("GET", "/media/workspaces", None),
