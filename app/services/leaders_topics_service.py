@@ -17,6 +17,22 @@ TOPICS = {
     "important": ("📢 Важно", "Здесь размещаем важные объявления и решения для команды. Обсуждения остаются в общей теме, поручения — в Задачах, итоги недели — в Пульсе."),
 }
 
+# Stable substrings of pinned forum panels. Used by /leaders_repair so a reply
+# to a task card (also from the bot, same thread) is not mistaken for the panel.
+PANEL_SIGNATURES = {
+    "tasks": "РАБОЧИЙ ЦЕНТР ЭРА",
+    "important": "ВАЖНЫЕ ОПОВЕЩЕНИЯ",
+    "pulse": "итоги недели",
+}
+
+
+def is_leaders_panel_message(key: str, text: str | None) -> bool:
+    """True when reply text looks like the durable Leaders panel for this key."""
+    marker = PANEL_SIGNATURES.get(key)
+    if not marker or not isinstance(text, str):
+        return False
+    return marker.casefold() in text.casefold()
+
 
 async def _try_pin_panel(bot, chat_id: int, message_id: int) -> bool:
     """Pin a Leaders panel once; treat already-pinned as success.
@@ -71,9 +87,11 @@ def panel_repair_guidance(key: str) -> str:
     already hold the card after a timeout. Recovery is reply-based repair only.
     """
     label = TOPICS.get(key, ("тема",))[0]
+    marker = PANEL_SIGNATURES.get(key, "панель")
     return (
-        f"Ответьте /leaders_repair {key} на существующую панель бота в теме «{label}», "
-        "затем повторите отправку в Mini App. Новую панель не создавайте."
+        f"Долгое нажатие на закреплённую панель «{marker}» в теме «{label}» → Ответить → "
+        f"/leaders_repair {key}, затем повторите отправку в Mini App. "
+        "Не отвечайте на карточку поручения; новую панель не создавайте."
     )
 
 

@@ -11,7 +11,8 @@ class LeadersPanelRepairGuidanceTests(IsolatedAsyncioTestCase):
         hint = panel_repair_guidance("tasks")
         self.assertIn("/leaders_repair tasks", hint)
         self.assertIn("Задачи", hint)
-        self.assertIn("Новую панель не создавайте", hint)
+        self.assertIn("РАБОЧИЙ ЦЕНТР ЭРА", hint)
+        self.assertIn("новую панель не создавайте", hint.casefold())
 
     async def test_delivery_blocks_with_tasks_repair_steps(self):
         session = SimpleNamespace(
