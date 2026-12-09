@@ -387,6 +387,11 @@ export function AdminLeadersTasksPanel({ initialOpenCreate = false }: { initialO
                     ? "Отправка в чат лидеров требует проверки вручную (чтобы не создать дубль)."
                     : `Не доставлено в чат лидеров${t.delivery_error ? `: ${t.delivery_error}` : "."}`}
                 </span>
+                {t.delivery_status !== "review_required" && Boolean(t.delivery_error?.includes("/leaders_repair")) && (
+                  <span style={{ fontSize: "0.78rem", color: "var(--era-text-muted)", overflowWrap: "anywhere" }}>
+                    Сначала подтвердите панель в Telegram командой из сообщения выше, иначе повтор снова упрётся в ту же блокировку.
+                  </span>
+                )}
                 {t.delivery_status !== "review_required" && (
                   <button
                     type="button"
@@ -394,7 +399,9 @@ export function AdminLeadersTasksPanel({ initialOpenCreate = false }: { initialO
                     onClick={() => void retryTaskDelivery(t.id)}
                     style={{ alignSelf: "flex-start" }}
                   >
-                    Повторить отправку в чат
+                    {t.delivery_error?.includes("/leaders_repair")
+                      ? "После сверки: повторить отправку"
+                      : "Повторить отправку в чат"}
                   </button>
                 )}
               </div>

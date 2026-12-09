@@ -327,11 +327,21 @@ async def leaders_readonly_diagnostics(
             lines.append("  Карточка: чужая квитанция панели, доставка не подтверждена.")
         elif message_state in ("sending", "uncertain"):
             lines.append("  Карточка: доставка не подтверждена, требуется сверка.")
+            if data.get("mode") in (None, "forum"):
+                lines.append(
+                    f"  Восстановление: ответьте /leaders_repair {key} на существующую "
+                    f"панель бота в теме «{label}» (новую панель не создавайте)."
+                )
         elif (
             message_state not in (None, "sent")
             or (message_id is not None and (type(message_id) is not int or message_id <= 0))
         ):
             lines.append("  Карточка: данные квитанции повреждены; нужна ручная сверка.")
+            if data.get("mode") in (None, "forum"):
+                lines.append(
+                    f"  Восстановление: ответьте /leaders_repair {key} на существующую "
+                    f"панель бота в теме «{label}» (новую панель не создавайте)."
+                )
         elif row is not None and data.get("mode") in (None, "forum") and (
             message_id is None or message_state is None
         ):
@@ -340,6 +350,10 @@ async def leaders_readonly_diagnostics(
             # the same uncertainty, not silently omit the panel line or show
             # an unconfirmed message ID as a delivered card.
             lines.append("  Карточка: подтверждённая панель темы отсутствует; нужна ручная сверка.")
+            lines.append(
+                f"  Восстановление: ответьте /leaders_repair {key} на существующую "
+                f"панель бота в теме «{label}» (новую панель не создавайте)."
+            )
         elif type(message_id) is int and message_id > 0:
             lines.append(f"  Карточка message_id={message_id} (из БД).")
 

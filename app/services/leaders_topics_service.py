@@ -64,6 +64,19 @@ def _forum_panel_receipt_is_unsafe(data: dict) -> bool:
     return state != "sent" or type(panel_id) is not int or panel_id <= 0
 
 
+def panel_repair_guidance(key: str) -> str:
+    """Tell operators how to confirm an existing panel without posting a duplicate.
+
+    Auto-sending a replacement panel is intentionally forbidden: Telegram may
+    already hold the card after a timeout. Recovery is reply-based repair only.
+    """
+    label = TOPICS.get(key, ("тема",))[0]
+    return (
+        f"Ответьте /leaders_repair {key} на существующую панель бота в теме «{label}», "
+        "затем повторите отправку в Mini App. Новую панель не создавайте."
+    )
+
+
 async def _has_duplicate_thread_route(session, chat_id: int, key: str, thread_id: int) -> bool:
     """Never route into a thread claimed by another Leaders destination."""
     other_keys = [
@@ -148,7 +161,10 @@ async def delivery_topic(session, chat_id, key):
         message_id = primary.get('message_id')
         if (type(message_id) is not int or message_id <= 0
                 or primary.get('message_state') != 'sent'):
-            raise ValueError('Панель задач в обычном чате не подтверждена. Требуется ручная сверка.')
+            raise ValueError(
+                'Панель задач в обычном чате не подтверждена. Требуется ручная сверка. '
+                'Проверьте /leaders_diag; не отправляйте новую панель повторно.'
+            )
         return None
     # An unknown persisted mode is not proof that the saved thread belongs
     # to this forum. Never route a task into a potentially unrelated topic.
@@ -160,14 +176,26 @@ async def delivery_topic(session, chat_id, key):
         raise ValueError('Создание темы не подтверждено. Требуется ручная сверка.')
     thread_id = data.get('thread_id')
     if type(thread_id) is not int or thread_id <= 0:
-        raise ValueError('Рабочая тема не настроена. Проверьте привязку чата лидеров.')
+        raise ValueError(
+            'Рабочая тема не настроена. Проверьте привязку чата лидеров '
+            '(/bind leaders в отдельной супергруппе-форуме).'
+        )
     if _forum_panel_receipt_is_unsafe(data):
-        raise ValueError('Панель темы лидеров не подтверждена. Требуется ручная сверка.')
+        raise ValueError(
+            'Панель темы лидеров не подтверждена. Требуется ручная сверка. '
+            + panel_repair_guidance(key)
+        )
     if await _has_duplicate_thread_route(session, chat_id, key, thread_id):
-        raise ValueError('Темы лидеров используют одинаковый thread_id. Требуется ручная сверка.')
+        raise ValueError(
+            'Темы лидеров используют одинаковый thread_id. Требуется ручная сверка. '
+            + panel_repair_guidance(key)
+        )
     panel_id = data.get('message_id')
     if type(panel_id) is int and await _has_duplicate_panel_route(session, chat_id, key, panel_id):
-        raise ValueError('Темы лидеров используют одинаковый message_id панели. Требуется ручная сверка.')
+        raise ValueError(
+            'Темы лидеров используют одинаковый message_id панели. Требуется ручная сверка. '
+            + panel_repair_guidance(key)
+        )
     return thread_id
 
 
