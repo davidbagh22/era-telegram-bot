@@ -21,9 +21,10 @@
   - #729 anniversary activation + GCal adapter OFF + #582 shared-read docs
 - #669 / F01 anniversary: OWNER_RENDER_ACTIVATE on Render writes `ACTIVE_KEY` and scheduler delivers initial posts (past reminder slots skipped). Admin `/activate_anniversary2026` + `/anniversary2026_status` available. **DEPLOYED**, not VERIFIED — channel receipts on @era_leaders1 / announcements topic required before VERIFIED.
 - #321 48 laws literature: CODE COMPLETE prep / **not launched**. JSON store `app/content/laws_48_analyses.json` (48 RU analyses, `audio_url=null`). Admin preview `/literature_48_preview` + Mini App `GET /api/v1/workcenter/book-club/laws48-preview` — no public send. Public path gated by `literature_48_laws_publish_enabled=False` **and** existing exact-day series approval. Do not flip the flag or approve launches without owner OK.
+- #565 Render LIVE stale monitor: CODE COMPLETE — schedule-only GH workflow + in-app classifier reuse `render_release_lag`; admin DM gated by `FEATURE_RENDER_LIVE_STALE_ALERTS` (default OFF) via `safe_send_once`. Not a checksPass gate; exact LIVE still needs Render API secret on the Actions job.
 - #664 Google Calendar: adapter DEPLOYED, default OFF until Render `GOOGLE_CALENDAR_*` secrets; durable outbox on publish/edit/cancel.
 - #582: owner-approved shared-read for media-hub; writes area-scoped (documented + tests).
-- Still blocked for full VERIFIED: E14 device/role evidence, E13 #364 legal human, #616 expert platform, GCal credentials. Do not invent legal or device acceptance.
+- Still blocked for full VERIFIED: E14 device/role evidence, E13 #364 legal human, GCal credentials. Do not invent legal or device acceptance. Do not enable `experts_platform_enabled` on Render until intentional.
 - Campaign/media DM flags remain off unless separately enabled.
 - #616 G01 slice (#733): ExpertProfile/Invite/Suggestion schema + invite/claim/suggest/list APIs + Mini App expert feed («Для тебя» / «Эксперты» / «Библиотека», suggest form); `experts_platform_enabled` defaults False. Not articles/OTP/email/admin editorial.
 - Bot + Mini App task list tidy: expired tasks excluded from open lists & claims with deadline-aware `overdue` status; template media tasks resolve and store real event/project titles & dates; grouped paginated lists in Bot (`cabinet:tasks` / `tasks:list:*`) and Mini App (`TasksTab`).
