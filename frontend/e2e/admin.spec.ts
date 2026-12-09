@@ -93,6 +93,19 @@ test("admin opens on Аналитика with «Нужно внимание» fir
   await expect(analytics.getByRole("button", { name: /Новые заявки/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /Все инструменты/ })).toHaveCount(1);
   await expect(page.getByText("(0/0)")).toHaveCount(0);
+  const periodBlocks = page.locator(".era-admin-block");
+  await expect(periodBlocks.getByText("Выдано / взяли")).toHaveCount(0);
+  await expect(periodBlocks.getByText("Сдали / приняли")).toHaveCount(0);
+  await expect(periodBlocks.getByText("Впервые / повторно")).toHaveCount(0);
+  await expect(periodBlocks.getByText("Запуски бота", { exact: true })).toHaveCount(0);
+  await expect(periodBlocks.getByText(/\d+\s*\/\s*\d+/)).toHaveCount(0);
+  await expect(periodBlocks.getByText("Новые профили", { exact: true })).toBeVisible();
+  await expect(periodBlocks.getByText("Выдано", { exact: true })).toBeVisible();
+  await expect(periodBlocks.getByText("Взяли", { exact: true })).toBeVisible();
+  await expect(periodBlocks.getByText("Сдали", { exact: true })).toBeVisible();
+  await expect(periodBlocks.getByText("Приняли", { exact: true })).toBeVisible();
+  await expect(periodBlocks.getByText("Впервые активны", { exact: true })).toBeVisible();
+  await expect(periodBlocks.getByText("Повторно активны", { exact: true })).toBeVisible();
 
   await adminTab(page, "События").click();
   await expect(page.getByRole("heading", { level: 1, name: "События" })).toBeVisible();
@@ -411,6 +424,29 @@ test("analytics quick action opens the actual tasks workspace", async ({ page })
   await page.getByRole("button", { name: "Задания и лидеры", exact: true }).click();
   await page.getByRole("button", { name: "Открыть задачи →", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Поручения лидерам" })).toBeVisible();
+});
+
+test("analytics period drilldown shows an error instead of a blank list", async ({ page }) => {
+  await page.route("**/api/v1/admin/analytics/blocks/community/items**", (route) =>
+    route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "boom" }) }),
+  );
+  await enterAdminWorkspace(page);
+  await page.getByRole("button", { name: "Сообщество", exact: true }).click();
+  await expect(page.getByText("Не удалось загрузить детали блока.", { exact: true })).toBeVisible();
+});
+
+test("analytics summary keeps loading and error states without fake zeros", async ({ page }) => {
+  await page.route("**/api/v1/admin/dashboard", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ detail: "down" }) });
+  });
+  await page.goto(`/app/?devTelegramId=${ADMIN_TELEGRAM_ID}`);
+  await profileTab(page).click();
+  await page.getByRole("button", { name: /Управление ЭРА/ }).click();
+  const summary = page.getByTestId("admin-analytics-summary");
+  await expect(summary.getByText("Считаем текущие показатели…")).toBeVisible();
+  await expect(summary.getByText("Не удалось загрузить сводку. Значения не подменяются нулями.")).toBeVisible();
+  await expect(summary.getByRole("button", { name: /Участники/ })).toHaveCount(0);
 });
 
 test("analytics shows observed zero counters and excludes personal-list shortcuts", async ({ page }) => {

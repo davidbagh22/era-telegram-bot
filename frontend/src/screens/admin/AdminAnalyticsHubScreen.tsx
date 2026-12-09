@@ -75,6 +75,7 @@ export function AdminAnalyticsHubScreen({ onAction }: { onAction: (action: Analy
   const [openBlock, setOpenBlock] = useState<EnrichedBlockKey | null>(null);
   const [drillItems, setDrillItems] = useState<AnalyticsBlockItemsResponse | null>(null);
   const [drillLoading, setDrillLoading] = useState(false);
+  const [drillError, setDrillError] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
   const canLoad = period !== "custom" || (Boolean(startDate) && Boolean(endDate));
@@ -87,15 +88,19 @@ export function AdminAnalyticsHubScreen({ onAction }: { onAction: (action: Analy
     if (openBlock === block) {
       setOpenBlock(null);
       setDrillItems(null);
+      setDrillError(false);
       return;
     }
     setOpenBlock(block);
     setDrillLoading(true);
+    setDrillError(false);
+    setDrillItems(null);
     try {
       const data = await fetchAnalyticsBlockItems(block, period, 0, 20, startDate || undefined, endDate || undefined);
       setDrillItems(data);
     } catch {
       setDrillItems(null);
+      setDrillError(true);
     } finally {
       setDrillLoading(false);
     }
@@ -104,6 +109,7 @@ export function AdminAnalyticsHubScreen({ onAction }: { onAction: (action: Analy
   const loadMore = async () => {
     if (!openBlock || !drillItems?.has_more) return;
     setDrillLoading(true);
+    setDrillError(false);
     try {
       const next = await fetchAnalyticsBlockItems(
         openBlock,
@@ -114,6 +120,8 @@ export function AdminAnalyticsHubScreen({ onAction }: { onAction: (action: Analy
         endDate || undefined,
       );
       setDrillItems({ ...next, items: [...drillItems.items, ...next.items] });
+    } catch {
+      setDrillError(true);
     } finally {
       setDrillLoading(false);
     }
@@ -136,6 +144,7 @@ export function AdminAnalyticsHubScreen({ onAction }: { onAction: (action: Analy
               setPeriod(value);
               setOpenBlock(null);
               setDrillItems(null);
+              setDrillError(false);
             }}
           >
             {label}
@@ -174,14 +183,16 @@ export function AdminAnalyticsHubScreen({ onAction }: { onAction: (action: Analy
               <>
                 <Stat value={data.community.confirmed_joins} label="Вступления" note={formatDelta(data.community.confirmed_joins, data.community.confirmed_joins_prev)} />
                 <Stat value={data.community.active_users} label="Активные" note={formatDelta(data.community.active_users, data.community.active_users_prev)} />
-                <Stat value={data.community.bot_starts} label="Запуски бота" />
-                <Stat value={`${data.community.first_time_active} / ${data.community.repeat_active}`} label="Впервые / повторно" />
+                <Stat value={data.community.bot_starts} label="Новые профили" note="Записи User за период" />
+                <Stat value={data.community.first_time_active} label="Впервые активны" />
+                <Stat value={data.community.repeat_active} label="Повторно активны" />
               </>
             }
           >
             <p style={{ color: "var(--era-text-muted)" }}>{data.community.definition}</p>
             <p>Новички с первой задачей за 14 дней: <strong>{ratioValue(data.community.newcomers_first_task_14d)}</strong> · {ratioNote(data.community.newcomers_first_task_14d)}</p>
             {drillLoading && <p>Загружаем список…</p>}
+            {drillError && openBlock === "community" && <EmptyState text="Не удалось загрузить детали блока." />}
             {drillItems?.block === "community" && drillItems.items.map((item) => (
               <p key={item.id}>• {item.title} · {statusLabel(item.status)}</p>
             ))}
@@ -198,7 +209,7 @@ export function AdminAnalyticsHubScreen({ onAction }: { onAction: (action: Analy
               <>
                 <Stat value={data.events.registrations} label="Регистрации" note={formatDelta(data.events.registrations, data.events.registrations_prev)} />
                 <Stat value={data.events.cancellations} label="Отмены" />
-                <Stat value={data.events.confirmed_attendances} label="Посещения" />
+                <Stat value={data.events.confirmed_attendances} label="Посещения" note="Все подтверждённые за период" />
                 <Stat value={ratioValue(data.events.attendance_rate)} label="Явка" note={ratioNote(data.events.attendance_rate)} />
               </>
             }
@@ -212,6 +223,7 @@ export function AdminAnalyticsHubScreen({ onAction }: { onAction: (action: Analy
                 </p>
               ))
             )}
+            {drillError && openBlock === "events" && <EmptyState text="Не удалось загрузить детали блока." />}
             <button type="button" onClick={() => onAction("events")}>Открыть события →</button>
           </Block>
 
@@ -221,8 +233,10 @@ export function AdminAnalyticsHubScreen({ onAction }: { onAction: (action: Analy
             onToggle={() => void toggleBlock("tasks_leaders")}
             stats={
               <>
-                <Stat value={`${data.tasks_leaders.issued} / ${data.tasks_leaders.claimed}`} label="Выдано / взяли" />
-                <Stat value={`${data.tasks_leaders.submitted} / ${data.tasks_leaders.accepted}`} label="Сдали / приняли" />
+                <Stat value={data.tasks_leaders.issued} label="Выдано" note={formatDelta(data.tasks_leaders.issued, data.tasks_leaders.issued_prev)} />
+                <Stat value={data.tasks_leaders.claimed} label="Взяли" />
+                <Stat value={data.tasks_leaders.submitted} label="Сдали" />
+                <Stat value={data.tasks_leaders.accepted} label="Приняли" />
                 <Stat value={ratioValue(data.tasks_leaders.on_time_rate)} label="Вовремя" note={ratioNote(data.tasks_leaders.on_time_rate)} />
                 <Stat value={data.tasks_leaders.leaders_active_count} label="Активных лидеров" />
               </>
@@ -237,6 +251,7 @@ export function AdminAnalyticsHubScreen({ onAction }: { onAction: (action: Analy
             {data.tasks_leaders.by_direction.map((d) => (
               <p key={String(d.direction_id)}>• {d.name}: {d.count}</p>
             ))}
+            {drillError && openBlock === "tasks_leaders" && <EmptyState text="Не удалось загрузить детали блока." />}
             <button type="button" onClick={() => onAction("tasks")}>Открыть задачи →</button>
           </Block>
 
@@ -262,6 +277,7 @@ export function AdminAnalyticsHubScreen({ onAction }: { onAction: (action: Analy
                 </p>
               ))
             )}
+            {drillError && openBlock === "broadcasts" && <EmptyState text="Не удалось загрузить детали блока." />}
           </Block>
         </div>
       )}

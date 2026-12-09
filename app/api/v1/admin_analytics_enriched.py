@@ -267,6 +267,9 @@ async def _events_metrics(
         ).all():
             regs_by_event[r.event_id].append(r)
 
+    # «Посещения» counts every confirmed attendance in the event-date window.
+    # Rate still uses only completed events so live events never invent a percent.
+    confirmed_attendances = 0
     completed_attended = 0
     completed_registered = 0
     breakdown = []
@@ -281,6 +284,7 @@ async def _events_metrics(
         cancelled_r = sum(
             1 for r in ev_regs if r.status in {RegistrationStatus.CANCELLED, RegistrationStatus.NOT_COMING}
         )
+        confirmed_attendances += attended_r
         is_completed = ev.status in {EventStatus.COMPLETED, EventStatus.REPORT_SUBMITTED}
         if is_completed and active_r > 0:
             completed_attended += attended_r
@@ -300,7 +304,7 @@ async def _events_metrics(
         "registrations": registrations_count,
         "registrations_prev": regs_prev,
         "cancellations": cancellations_count,
-        "confirmed_attendances": completed_attended,
+        "confirmed_attendances": confirmed_attendances,
         "attendance_rate": _ratio(completed_attended, completed_registered),
         "events_count": len(events_in_window),
         "events": breakdown[:20],
