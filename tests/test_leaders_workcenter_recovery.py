@@ -468,8 +468,14 @@ class RecoveryTests(unittest.IsolatedAsyncioTestCase):
                     f'leaders-card:{delivery.id}:0',
                 )
                 self.assertEqual(safe.await_args.kwargs['message_thread_id'], 7)
-                # The direct, untracked send must never be used.
-                bot.send_message.assert_not_awaited()
+                # Card publish stays on durable safe_send_once. Direct send is
+                # only the assignee DM (same as Mini App create_assigned_task).
+                for call in bot.send_message.await_args_list:
+                    self.assertEqual(call.args[0], assignee.telegram_id)
+                self.assertNotIn(
+                    settings.leaders_chat_id,
+                    [call.args[0] for call in bot.send_message.await_args_list],
+                )
                 state.clear.assert_awaited_once()
                 if status == 'uncertain':
                     await sync_one_card(session, bot, settings, task)
