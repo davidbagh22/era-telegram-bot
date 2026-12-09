@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 
 from aiogram import Bot, F, Router
 from aiogram.exceptions import TelegramAPIError
@@ -13,6 +14,7 @@ from app.config import Settings
 from app.database.models import AppSetting, ChatGreeting, User
 from app.utils.constants import Role
 
+logger = logging.getLogger(__name__)
 router = Router(name="chat_binding")
 
 
@@ -20,7 +22,8 @@ router = Router(name="chat_binding")
 async def repair_leaders_panel(message: Message, user: User | None, settings: Settings,
                                session: AsyncSession, bot: Bot) -> None:
     from app.services.leaders_topics_service import (
-        TOPICS, _topic_data, _has_duplicate_thread_route, _has_duplicate_panel_route, panel,
+        TOPICS, PANEL_SIGNATURES, _topic_data, _has_duplicate_thread_route,
+        _has_duplicate_panel_route, is_leaders_panel_message, panel,
     )
     if (not message.from_user or message.chat.id != settings.leaders_chat_id
             or message.chat.id == settings.general_chat_id
@@ -31,7 +34,20 @@ async def repair_leaders_panel(message: Message, user: User | None, settings: Se
     source = message.reply_to_message
     if (key not in TOPICS or source is None or not source.from_user
             or source.from_user.id != bot.id or source.chat.id != message.chat.id):
-        await message.reply('Ответьте /leaders_repair important на существующую панель этого бота в теме «Важно». Также доступны tasks и pulse.')
+        await message.reply(
+            'Ответьте /leaders_repair tasks на закреплённую панель бота '
+            '(«РАБОЧИЙ ЦЕНТР ЭРА») в теме «Задачи»: долгое нажатие на само сообщение → Ответить. '
+            'Не на карточку поручения. Также: important, pulse.'
+        )
+        return
+    # A bot task card lives in the same topic; only the durable panel may be confirmed.
+    source_text = source.text or source.caption
+    if not is_leaders_panel_message(key, source_text):
+        marker = PANEL_SIGNATURES.get(key, 'панель')
+        await message.reply(
+            f'Это не панель «{marker}». Откройте закреплённое сообщение панели в этой теме, '
+            f'ответьте именно на него: /leaders_repair {key}. Настройки не изменены; новая панель не отправлялась.'
+        )
         return
     # Serialize repairs across workers; never authorize a different destination.
     if session.bind.dialect.name == 'postgresql':
@@ -52,18 +68,46 @@ async def repair_leaders_panel(message: Message, user: User | None, settings: Se
         return
     me = await bot.get_me()
     content, keyboard = await panel(session, message.chat.id, key, me.username)
+    edit_note = ''
     try:
         await bot.edit_message_text(chat_id=message.chat.id, message_id=source.message_id,
             text=content, reply_markup=keyboard)
     except TelegramAPIError as exc:
-        if 'message is not modified' not in str(exc).lower():
-            await message.reply('Telegram не подтвердил панель. Настройки не изменены; повторная панель не отправлялась.')
+        detail = str(exc)
+        lower = detail.lower()
+        if 'message is not modified' in lower:
+            pass
+        elif 'message to edit not found' in lower:
+            await message.reply(
+                'Telegram: сообщение панели не найдено (возможно удалено). '
+                'Настройки не изменены; повторная панель не отправлялась. '
+                f'Деталь: {detail[:160]}'
+            )
             return
+        else:
+            # Reply proves the panel message still exists in this topic. Refusing
+            # to confirm solely because edit_text failed (markup quirks, protected
+            # content, etc.) leaves delivery blocked forever. Record the receipt
+            # without posting a replacement panel.
+            edit_note = (
+                f' Текст панели обновить не удалось ({detail[:120]}), '
+                'но квитанция сохранена по ответу на существующую панель.'
+            )
+            logger.warning(
+                'Leaders panel repair edit failed chat_id=%s key=%s message_id=%s: %s',
+                message.chat.id, key, source.message_id, detail[:300],
+            )
+    panel_snapshot = {'text': content, 'keyboard': keyboard.model_dump(mode='json') if keyboard else None}
+    # Prefer the freshly rendered snapshot when edit succeeded; if edit failed we
+    # still store it as the intended panel so the next scheduler pass can retry.
     row.value = json.dumps({**data, 'mode': 'forum', 'thread_state': 'ready',
         'message_id': source.message_id, 'message_state': 'sent',
-        'panel': {'text': content, 'keyboard': keyboard.model_dump(mode='json') if keyboard else None}})
+        'panel': panel_snapshot})
     await session.commit()
-    await message.reply('Существующая панель подтверждена. Вернитесь к сохранённому черновику рассылки и выберите доставку заново.')
+    await message.reply(
+        'Существующая панель подтверждена.' + edit_note
+        + ' Вернитесь в Mini App и повторите отправку поручения / доставку.'
+    )
 
 CHAT_KEYS = {
     "general": ("general_chat_id", "general", "Общий чат"),
@@ -327,11 +371,21 @@ async def leaders_readonly_diagnostics(
             lines.append("  Карточка: чужая квитанция панели, доставка не подтверждена.")
         elif message_state in ("sending", "uncertain"):
             lines.append("  Карточка: доставка не подтверждена, требуется сверка.")
+            if data.get("mode") in (None, "forum"):
+                lines.append(
+                    f"  Восстановление: ответьте /leaders_repair {key} на существующую "
+                    f"панель бота в теме «{label}» (новую панель не создавайте)."
+                )
         elif (
             message_state not in (None, "sent")
             or (message_id is not None and (type(message_id) is not int or message_id <= 0))
         ):
             lines.append("  Карточка: данные квитанции повреждены; нужна ручная сверка.")
+            if data.get("mode") in (None, "forum"):
+                lines.append(
+                    f"  Восстановление: ответьте /leaders_repair {key} на существующую "
+                    f"панель бота в теме «{label}» (новую панель не создавайте)."
+                )
         elif row is not None and data.get("mode") in (None, "forum") and (
             message_id is None or message_state is None
         ):
@@ -340,6 +394,10 @@ async def leaders_readonly_diagnostics(
             # the same uncertainty, not silently omit the panel line or show
             # an unconfirmed message ID as a delivered card.
             lines.append("  Карточка: подтверждённая панель темы отсутствует; нужна ручная сверка.")
+            lines.append(
+                f"  Восстановление: ответьте /leaders_repair {key} на существующую "
+                f"панель бота в теме «{label}» (новую панель не создавайте)."
+            )
         elif type(message_id) is int and message_id > 0:
             lines.append(f"  Карточка message_id={message_id} (из БД).")
 

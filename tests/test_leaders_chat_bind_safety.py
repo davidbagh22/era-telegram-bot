@@ -607,6 +607,7 @@ class LeadersReadOnlyDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         result = self.message.answer.await_args.args[0]
         self.assertIn("Задачи: thread_id=31 (из БД, не проверен в Telegram)", result)
         self.assertIn("Карточка: подтверждённая панель темы отсутствует", result)
+        self.assertIn("/leaders_repair tasks", result)
         self.assertNotIn("Карточка message_id=", result)
         self.assertEqual(self.session.scalar.await_count, 3)
         self.session.commit.assert_not_awaited()
@@ -630,6 +631,7 @@ class LeadersReadOnlyDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
         )
         result = self.message.answer.await_args.args[0]
         self.assertIn("Карточка: подтверждённая панель темы отсутствует", result)
+        self.assertIn("/leaders_repair tasks", result)
         self.assertNotIn("Карточка message_id=101", result)
         self.assertIn("Карточка message_id=102 (из БД)", result)
         self.assertEqual(self.session.scalar.await_count, 3)
@@ -682,8 +684,12 @@ class LeadersTopicRoutingSafetyTests(unittest.IsolatedAsyncioTestCase):
                     scalars=AsyncMock(),
                 )
                 self.assertIsNone(await topic_id(session, -1001, "tasks"))
-                with self.assertRaisesRegex(ValueError, "Панель темы"):
+                with self.assertRaisesRegex(
+                    ValueError,
+                    r"Панель темы лидеров не подтверждена.*\/leaders_repair tasks",
+                ) as raised:
                     await delivery_topic(session, -1001, "tasks")
+                self.assertIn("новую панель не создавайте", str(raised.exception).lower())
                 session.scalars.assert_not_awaited()
 
     async def test_forum_confirmed_panel_receipt_still_allows_routing(self):
