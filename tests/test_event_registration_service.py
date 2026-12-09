@@ -78,6 +78,38 @@ class EventRegistrationServiceOperationsTests(unittest.IsolatedAsyncioTestCase):
             svc.set_attendance(reg, False)
             self.assertEqual(reg.status, RegistrationStatus.NO_SHOW)
 
+    async def test_digital_registration_points_do_not_block_attendance_award(self) -> None:
+        """Signup digital points share related_event_id but must not look like
+        visit credit — otherwise confirm/bulk award skip points_for_visit."""
+        from app.services.digital_engagement_service import award_event_registration
+        from app.services.points_service import total_points
+
+        async with self.session_factory() as session:
+            admin = await self._make_user(session, 1)
+            participant = await self._make_user(session, 2)
+            event = self._event(created_by=admin.id, points=25)
+            session.add(event)
+            await session.flush()
+            session.add(
+                EventRegistration(
+                    event_id=event.id,
+                    user_id=participant.id,
+                    status=RegistrationStatus.ATTENDED,
+                )
+            )
+            await award_event_registration(session, user_id=participant.id, event_id=event.id)
+            await session.flush()
+
+            self.assertFalse(
+                await svc.event_points_already_awarded(
+                    session, event_id=event.id, user_id=participant.id
+                )
+            )
+            newly = await svc.award_attendance_points(session, event, approved_by_id=admin.id)
+            self.assertEqual([user.id for user in newly], [participant.id])
+            # digital registration (10) + visit (25)
+            self.assertEqual(await total_points(session, participant.id), 35)
+
     async def test_award_attendance_points_only_pays_attended_once(self) -> None:
         async with self.session_factory() as session:
             admin = await self._make_user(session, 1)

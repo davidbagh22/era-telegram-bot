@@ -61,18 +61,27 @@ async def approve_proof(
     if registration:
         registration.status = RegistrationStatus.ATTENDED
 
-    points = (event.points_for_visit if event else 5) + 5
-    await add_points(
-        session,
-        user_id=proof.user_id,
-        points=points,
-        reason="Подтверждённое участие в мероприятии",
-        approved_by=reviewer.id,
-        related_event_id=proof.event_id,
-        source_type="attendance_proof",
-        source_id=proof.id,
-        idempotency_key=f"attendance_proof:{proof.id}:approval",
-    )
+    # Photo-proof approval is an alternate attendance path. If visit points were
+    # already paid (code confirmation / bulk award / earlier proof), do not pay
+    # visit+bonus again under a different idempotency key.
+    from app.services.event_registration_service import event_points_already_awarded
+
+    points = 0
+    if event is None or not await event_points_already_awarded(
+        session, event_id=event.id, user_id=proof.user_id
+    ):
+        points = (event.points_for_visit if event else 5) + 5
+        await add_points(
+            session,
+            user_id=proof.user_id,
+            points=points,
+            reason="Подтверждённое участие в мероприятии",
+            approved_by=reviewer.id,
+            related_event_id=proof.event_id,
+            source_type="attendance_proof",
+            source_id=proof.id,
+            idempotency_key=f"attendance_proof:{proof.id}:approval",
+        )
     await add_portfolio_item(
         session,
         user_id=proof.user_id,

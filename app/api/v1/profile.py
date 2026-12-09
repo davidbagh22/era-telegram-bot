@@ -3,17 +3,23 @@ from __future__ import annotations
 import json
 from dataclasses import asdict
 
-from fastapi import APIRouter, Depends, Response
+from aiogram import Bot
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_session
+from app.api.deps import get_bot, get_current_user, get_session
 from app.database.models import User
-from app.services import career_service, data_rights_service
-from app.services.career_pdf_service import build_career_resume
+from app.services import data_rights_service
 from app.services.growth_service import GrowthProgress, growth_progress_for
 from app.services.portfolio_service import build_portfolio_data
 from app.services.progression_service import GrowthCriteria, growth_criteria_for
+from app.services.resume_export_service import (
+    ResumeAttachmentError,
+    assemble_resume_export,
+    encode_manifest_header,
+    telegram_file_fetcher,
+)
 
 router = APIRouter(prefix="/profile", tags=["profile"])
 
@@ -146,22 +152,34 @@ async def read_profile(
 async def read_profile_resume(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
+    bot: Bot | None = Depends(get_bot),
 ) -> Response:
-    """Backward-compatible resume URL serving the new universal career CV."""
-    portfolio = await build_portfolio_data(session, user, preview_limit=None)
-    career_profile = await career_service.get_or_create_profile(session, user.id)
-    career_items = await career_service.list_items(session, user.id)
-    pdf_bytes = build_career_resume(
-        user,
-        career_profile,
-        portfolio,
-        career_items,
-        purpose="universal",
-    )
+    """Backward-compatible resume URL: universal portfolio PDF with certificates attached.
+
+    Certificate pages are required on this path (Smart Portfolio / TZ). A selected
+    attachment that cannot be built returns 409 instead of a silent CV-only PDF.
+    """
+    try:
+        export = await assemble_resume_export(
+            session,
+            user,
+            purpose="universal",
+            mode="portfolio",
+            attach=True,
+            fetch_file=telegram_file_fetcher(bot),
+        )
+    except ResumeAttachmentError as exc:
+        raise HTTPException(status_code=409, detail=exc.detail()) from exc
     return Response(
-        content=pdf_bytes,
+        content=export.pdf,
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="ERA_CV_{user.id}_universal.pdf"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="ERA_CV_{user.id}_universal.pdf"',
+            "X-ERA-Resume-Manifest": encode_manifest_header(export.manifest),
+            "X-ERA-Attached-Count": str(len(export.manifest["attached"])),
+            "Access-Control-Expose-Headers": "X-ERA-Resume-Manifest, X-ERA-Attached-Count",
+            "Cache-Control": "private, no-store",
+        },
     )
 
 
