@@ -362,8 +362,10 @@ async def rescue_start(
     if user.application_status in {'rejected', 'needs_info'}:
         from app.handlers.registration import application_status_message
         from app.keyboards.registration import pending_registration_keyboard
+        from app.handlers.registration import can_ask_as_rejected
         await message.answer(application_status_message(user.application_status), reply_markup=pending_registration_keyboard(
-            settings.era_channel_url, can_reapply=not user.is_archived and not user.is_blocked))
+            settings.era_channel_url, can_reapply=not user.is_archived and not user.is_blocked,
+            can_ask=can_ask_as_rejected(user)))
         return
     if command and command.args == "miniapp" and _approved(user):
         # Recover old simple-mode buttons and replace the persistent keyboard
