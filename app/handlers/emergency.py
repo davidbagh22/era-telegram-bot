@@ -80,6 +80,12 @@ async def _send_miniapp_entry(message: Message, user: User, settings: Settings) 
     )
 
 
+async def _answer_unapproved(message: Message, user: User | None, settings: Settings | None) -> None:
+    from app.handlers.registration import answer_unapproved_status
+
+    await answer_unapproved_status(message, user, settings)
+
+
 @router.message(CommandStart(), F.chat.type != "private")
 async def group_start(message: Message, bot: Bot, state: FSMContext) -> None:
     await state.clear()
@@ -408,7 +414,7 @@ async def rescue_start(
     # home screen — that looks like a broken button to the participant.
     if command and command.args == "events":
         if not _approved(user):
-            await message.answer(texts.APPLICATION_PENDING)
+            await _answer_unapproved(message, user, settings)
             return
         await message.answer(
             texts.EVENTS_MOVED,
@@ -420,7 +426,7 @@ async def rescue_start(
         return
     if command and command.args == "project":
         if not _approved(user):
-            await message.answer(texts.APPLICATION_PENDING)
+            await _answer_unapproved(message, user, settings)
             return
         await message.answer(
             "💡 Проекты\n\nСоздавайте инициативы, дорабатывайте идеи и собирайте команду.",
@@ -467,7 +473,7 @@ async def cancel_any(
     if user is None:
         await message.answer(texts.WELCOME, reply_markup=registration_keyboard())
         return
-    await message.answer(texts.APPLICATION_PENDING)
+    await _answer_unapproved(message, user, settings)
 
 
 @persistent_navigation_router.message(
@@ -500,7 +506,7 @@ async def rescue_menu_button(
 ) -> None:
     await state.clear()
     if not _approved(user):
-        await message.answer(texts.APPLICATION_PENDING)
+        await _answer_unapproved(message, user, settings)
         return
 
     text = message.text or ""
