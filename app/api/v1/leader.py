@@ -5,7 +5,7 @@ from typing import Literal
 
 from aiogram import Bot
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_bot, get_current_user, get_session, get_settings
@@ -148,10 +148,16 @@ async def read_overview(
     )
 
 
+# tasks.title is VARCHAR(255); descriptions are relayed in Telegram messages
+# (4096 chars max), so bound both before they reach the service/DB.
+TASK_TITLE_MAX_LENGTH = 255
+TASK_DESCRIPTION_MAX_LENGTH = 3500
+
+
 class AssignedTaskCreateIn(BaseModel):
     assignee_id: int
-    title: str
-    description: str
+    title: str = Field(max_length=TASK_TITLE_MAX_LENGTH)
+    description: str = Field(max_length=TASK_DESCRIPTION_MAX_LENGTH)
     deadline: datetime
     points: int = 10
 
@@ -265,8 +271,8 @@ async def read_open_tasks(
 
 
 class OpenTaskCreateIn(BaseModel):
-    title: str
-    description: str
+    title: str = Field(max_length=TASK_TITLE_MAX_LENGTH)
+    description: str = Field(max_length=TASK_DESCRIPTION_MAX_LENGTH)
     deadline: datetime
     points: int = 10
     max_participants: int = 1

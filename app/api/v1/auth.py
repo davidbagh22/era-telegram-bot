@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session, get_settings
 from app.api.rate_limit import enforce_rate_limit
+from app.api.session_revocation import SESSION_TTL_SECONDS
 from app.api.security import InitDataError, create_session_token, verify_init_data
 from app.api.v1.schemas import MiniAppUserSummary, summarize_user
 from app.config import Settings
@@ -21,8 +22,6 @@ DEV_AUTH_RATE_LIMIT = 240
 AUTH_RATE_LIMIT_WINDOW_SECONDS = 60
 
 router = APIRouter(tags=["miniapp-auth"])
-
-SESSION_TTL_SECONDS = 3600
 
 
 class MiniAppAuthRequest(BaseModel):

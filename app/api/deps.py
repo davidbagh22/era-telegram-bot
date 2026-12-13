@@ -8,6 +8,7 @@ from fastapi import Depends, Header, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.security import SessionTokenError, decode_session_token
+from app.api.session_revocation import is_session_revoked, redis_from_app
 from app.config import Settings
 from app.config import get_settings as get_app_settings
 from app.database.models import User
@@ -65,6 +66,7 @@ def get_bot(
 
 
 async def get_current_user(
+    request: Request,
     authorization: str | None = Header(default=None),
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
@@ -77,6 +79,10 @@ async def get_current_user(
         payload = decode_session_token(token, settings.miniapp_auth_secret)
     except SessionTokenError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
+    if await is_session_revoked(
+        redis_from_app(request.app), payload.telegram_id, payload.issued_at_ms
+    ):
+        raise HTTPException(status_code=401, detail="session_revoked")
 
     user = await get_user_by_telegram_id(session, payload.telegram_id)
     if user is None:

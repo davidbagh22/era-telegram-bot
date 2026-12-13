@@ -607,7 +607,11 @@ async def security_headers_middleware(request: Request, call_next):
             del response.headers["X-Frame-Options"]
     else:
         response.headers["X-Frame-Options"] = "SAMEORIGIN"
-    if request.url.scheme == "https":
+    # Uvicorn only trusts proxy headers from 127.0.0.1 by default, so behind
+    # Render the ASGI scheme is "http" and HSTS was never sent. Browsers ignore
+    # HSTS on plain HTTP, so honouring a forged X-Forwarded-Proto is harmless.
+    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",")[-1].strip().lower()
+    if request.url.scheme == "https" or forwarded_proto == "https":
         response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
     return response
 

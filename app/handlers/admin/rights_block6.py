@@ -8,6 +8,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.session_revocation import revoke_user_sessions
 from app.config import Settings
 from app.database.models import PermissionGrant, User
 from app.keyboards.participant import main_inline_keyboard
@@ -463,6 +464,7 @@ async def block_toggle(
     settings: Settings,
     session: AsyncSession,
     bot: Bot,
+    state: FSMContext | None = None,
 ) -> None:
     if not await _guard(call, user, settings, permissions=True):
         return
@@ -478,6 +480,9 @@ async def block_toggle(
         await call.message.answer(decision.reason)
         return
     target.is_blocked = action == "block"
+    await revoke_user_sessions(
+        getattr(getattr(state, "storage", None), "redis", None), target.telegram_id
+    )
     await audit(
         session,
         actor_id=user.id if user else None,
