@@ -30,14 +30,10 @@ async def show_home(
             reply_markup=pending_registration_keyboard(settings.era_channel_url),
         )
         return
-    if user.application_status == ApplicationStatus.REJECTED:
-        await message.answer(texts.APPLICATION_REJECTED)
-        return
-    if user.application_status == ApplicationStatus.NEEDS_INFO:
-        await message.answer(
-            texts.APPLICATION_PENDING,
-            reply_markup=pending_registration_keyboard(settings.era_channel_url),
-        )
+    if user.application_status in {ApplicationStatus.REJECTED, ApplicationStatus.NEEDS_INFO}:
+        from app.handlers.registration import answer_unapproved_status
+
+        await answer_unapproved_status(message, user, settings)
         return
     featured = session is not None and await anniversary.menu_available(session)
     anniversary_registered = bool(

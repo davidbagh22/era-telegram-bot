@@ -80,6 +80,12 @@ async def _send_miniapp_entry(message: Message, user: User, settings: Settings) 
     )
 
 
+async def _answer_unapproved(message: Message, user: User | None, settings: Settings | None) -> None:
+    from app.handlers.registration import answer_unapproved_status
+
+    await answer_unapproved_status(message, user, settings)
+
+
 @router.message(CommandStart(), F.chat.type != "private")
 async def group_start(message: Message, bot: Bot, state: FSMContext) -> None:
     await state.clear()
@@ -356,8 +362,10 @@ async def rescue_start(
     if user.application_status in {'rejected', 'needs_info'}:
         from app.handlers.registration import application_status_message
         from app.keyboards.registration import pending_registration_keyboard
+        from app.handlers.registration import can_ask_as_rejected
         await message.answer(application_status_message(user.application_status), reply_markup=pending_registration_keyboard(
-            settings.era_channel_url, can_reapply=not user.is_archived and not user.is_blocked))
+            settings.era_channel_url, can_reapply=not user.is_archived and not user.is_blocked,
+            can_ask=can_ask_as_rejected(user)))
         return
     if command and command.args == "miniapp" and _approved(user):
         # Recover old simple-mode buttons and replace the persistent keyboard
@@ -408,7 +416,7 @@ async def rescue_start(
     # home screen — that looks like a broken button to the participant.
     if command and command.args == "events":
         if not _approved(user):
-            await message.answer(texts.APPLICATION_PENDING)
+            await _answer_unapproved(message, user, settings)
             return
         await message.answer(
             texts.EVENTS_MOVED,
@@ -420,7 +428,7 @@ async def rescue_start(
         return
     if command and command.args == "project":
         if not _approved(user):
-            await message.answer(texts.APPLICATION_PENDING)
+            await _answer_unapproved(message, user, settings)
             return
         await message.answer(
             "💡 Проекты\n\nСоздавайте инициативы, дорабатывайте идеи и собирайте команду.",
@@ -467,7 +475,7 @@ async def cancel_any(
     if user is None:
         await message.answer(texts.WELCOME, reply_markup=registration_keyboard())
         return
-    await message.answer(texts.APPLICATION_PENDING)
+    await _answer_unapproved(message, user, settings)
 
 
 @persistent_navigation_router.message(
@@ -500,7 +508,7 @@ async def rescue_menu_button(
 ) -> None:
     await state.clear()
     if not _approved(user):
-        await message.answer(texts.APPLICATION_PENDING)
+        await _answer_unapproved(message, user, settings)
         return
 
     text = message.text or ""

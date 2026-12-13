@@ -9,6 +9,7 @@ from app.api.deps import get_bot, get_current_user, get_session, get_settings
 from app.config import Settings
 from app.database.models import User
 from app.services.application_review_service import reject_application
+from app.services.audit_service import audit
 from app.services.authorization_service import is_full_admin
 from app.services.chat_access_service import sync_user_chat_access
 from app.services.notification_service import safe_send
@@ -31,6 +32,7 @@ class ApplicationOut(BaseModel):
     motivation: str | None
     application_status: str
     created_at: str
+    notified: bool | None = None
 
 
 def _out(user: User) -> ApplicationOut:
@@ -78,9 +80,19 @@ async def reject_application_with_access_sync(
     if not result.changed:
         raise HTTPException(status_code=409, detail=result.code)
 
+    notified: bool | None = None
     if bot is not None:
         # Business rule: rejection reason is internal-only. Do not echo the
         # review comment into Telegram.
-        await safe_send(bot, target.telegram_id, texts.APPLICATION_REJECTED)
+        notified = bool(await safe_send(bot, target.telegram_id, texts.APPLICATION_REJECTED))
         await sync_user_chat_access(bot, settings, session, target)
-    return _out(target)
+        if not notified:
+            await audit(
+                session,
+                actor_id=admin.id,
+                action="application.notify_failed",
+                entity_type="user",
+                entity_id=target.id,
+                new_value={"decision": "rejected"},
+            )
+    return _out(target).model_copy(update={"notified": notified})

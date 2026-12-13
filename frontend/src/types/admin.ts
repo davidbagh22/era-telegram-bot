@@ -104,6 +104,8 @@ export interface PendingApplication {
   photo_attached: boolean;
   photo_data_url: string | null;
   created_at: string;
+  /** Only on decision responses: false — Telegram did not deliver the notice. */
+  notified?: boolean | null;
 }
 
 export type ProjectDecisionAction =
