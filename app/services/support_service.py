@@ -1,10 +1,10 @@
 """Existing UserQuestion intake: canonical permission check and durable notices."""
 import json
 import hashlib
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.database.models import AppSetting, SupportMessage, User, UserQuestion
 from app.services.staff_access_service import can_operate_queue, can_operate_support_category
@@ -15,6 +15,8 @@ from app.utils.constants import ApplicationStatus
 
 CATEGORIES = {'general': 'Общий вопрос', 'events': 'Мероприятия', 'projects': 'Проекты и задачи',
               'points': 'Баллы и достижения', 'access': 'Доступ и профиль'}
+REJECTED_QUESTION_LIMIT = 3
+REJECTED_QUESTION_WINDOW = timedelta(days=7)
 THREAD_STATUSES = {'thread_waiting', 'thread_answered', 'thread_closed'}
 
 
@@ -278,8 +280,8 @@ async def create_support_question(session, *, user_id, source_key, text, file_id
         raise ValueError('invalid_question')
     actor = await session.scalar(select(User).where(User.id == user_id).with_for_update()
                                  .execution_options(populate_existing=True))
-    if (actor is None or actor.application_status != ApplicationStatus.APPROVED
-            or actor.is_blocked or actor.is_archived):
+    if actor is None or actor.is_blocked or actor.is_archived or actor.application_status not in {
+            ApplicationStatus.APPROVED, ApplicationStatus.REJECTED}:
         raise PermissionError('approved_participant_required')
     digest = hashlib.sha256(source_key.encode()).hexdigest()[:32]
     key = f'support-intake-source:{user_id}:{digest}'
@@ -297,6 +299,13 @@ async def create_support_question(session, *, user_id, source_key, text, file_id
         if question is None or question.user_id != user_id or question.text != text or question.file_id != file_id:
             raise ValueError('question_source_conflict')
         return question, False
+    if actor.application_status == ApplicationStatus.REJECTED:
+        # Rejected applicants may ask why, but only a few times a week.
+        since = datetime.now(timezone.utc) - REJECTED_QUESTION_WINDOW
+        recent = await session.scalar(select(func.count(UserQuestion.id)).where(
+            UserQuestion.user_id == user_id, UserQuestion.created_at >= since))
+        if (recent or 0) >= REJECTED_QUESTION_LIMIT:
+            raise PermissionError('rejected_question_limit')
     question = UserQuestion(user_id=user_id, text=text, file_id=file_id)
     session.add(question)
     await session.flush()
