@@ -252,12 +252,18 @@ function ApplicationCard({
   );
 }
 
+export function undeliveredWarning(result: { notified?: boolean | null; first_name?: string } | null | undefined): string | null {
+  if (result?.notified !== false) return null;
+  return `Решение сохранено, но бот не смог доставить уведомление в Telegram (${result.first_name ?? "участник"}). Свяжитесь с участником вручную.`;
+}
+
 export function AdminApplicationsScreen({ initialApplicationId = null }: { initialApplicationId?: number | null }) {
   const [refreshKey, setRefreshKey] = useState(0);
   const state = useAsync(() => fetchAdminApplications(), [refreshKey]);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [comments, setComments] = useState<Record<number, string>>({});
   const [actionError, setActionError] = useState<string | null>(null);
+  const [deliveryWarning, setDeliveryWarning] = useState<string | null>(null);
 
   const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
 
@@ -265,8 +271,10 @@ export function AdminApplicationsScreen({ initialApplicationId = null }: { initi
     async (userId: number) => {
       setBusyId(userId);
       setActionError(null);
+      setDeliveryWarning(null);
       try {
-        await approveApplication(userId);
+        const result = await approveApplication(userId);
+        setDeliveryWarning(undeliveredWarning(result));
         refresh();
       } catch (error) {
         setActionError(describeActionError(error));
@@ -283,8 +291,10 @@ export function AdminApplicationsScreen({ initialApplicationId = null }: { initi
       if (!comment) return;
       setBusyId(userId);
       setActionError(null);
+      setDeliveryWarning(null);
       try {
-        await rejectApplication(userId, comment);
+        const result = await rejectApplication(userId, comment);
+        setDeliveryWarning(undeliveredWarning(result));
         refresh();
       } catch (error) {
         setActionError(describeActionError(error));
@@ -301,8 +311,10 @@ export function AdminApplicationsScreen({ initialApplicationId = null }: { initi
       if (!comment) return;
       setBusyId(userId);
       setActionError(null);
+      setDeliveryWarning(null);
       try {
-        await requestApplicationInfo(userId, comment);
+        const result = await requestApplicationInfo(userId, comment);
+        setDeliveryWarning(undeliveredWarning(result));
         refresh();
       } catch (error) {
         setActionError(describeActionError(error));
@@ -372,6 +384,9 @@ export function AdminApplicationsScreen({ initialApplicationId = null }: { initi
       </div>
       {actionError && (
         <p style={{ color: "var(--era-error)", fontSize: "0.8125rem", margin: 0 }}>{actionError}</p>
+      )}
+      {deliveryWarning && (
+        <p role="status" style={{ color: "var(--era-warning)", fontSize: "0.8125rem", margin: 0 }}>{deliveryWarning}</p>
       )}
       {applications.map((application) => {
         const fullName = `${application.first_name} ${application.last_name ?? ""}`.trim();
