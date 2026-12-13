@@ -15,6 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database.models import AppSetting, PointTransaction, User
 from app.services.points_service import add_points
 from app.utils.constants import DIGITAL_ENGAGEMENT_POINTS, ApplicationStatus, PointCategory
+from app.utils.local_time import community_tz as _local_tz
+from app.utils.local_time import local_today
 
 DAILY_OPEN_SOURCE = "digital_daily_open"
 STREAK_SOURCE = "digital_streak_7day"
@@ -47,13 +49,13 @@ def _month_bounds(month: str) -> tuple[datetime, datetime]:
     start = date(year, month_num, 1)
     next_month = (start.replace(day=28) + timedelta(days=4)).replace(day=1)
     return (
-        datetime.combine(start, datetime.min.time()).astimezone(),
-        datetime.combine(next_month, datetime.min.time()).astimezone(),
+        datetime.combine(start, datetime.min.time(), tzinfo=_local_tz()),
+        datetime.combine(next_month, datetime.min.time(), tzinfo=_local_tz()),
     )
 
 
 def _to_local_date(value: datetime) -> date:
-    return value.astimezone().date() if value.tzinfo else value.date()
+    return value.astimezone(_local_tz()).date() if value.tzinfo else value.date()
 
 
 def is_digitally_engaged(user: User) -> bool:
@@ -106,7 +108,7 @@ async def digital_monthly_cap(session: AsyncSession) -> int:
 async def digital_points_this_month(
     session: AsyncSession, user_id: int, *, month: str | None = None
 ) -> int:
-    month = month or _month_key(datetime.now().astimezone().date())
+    month = month or _month_key(local_today())
     start, end = _month_bounds(month)
     return int(
         await session.scalar(
@@ -153,10 +155,29 @@ async def _award_digital(
     )
 
 
+# user_id -> local day already awarded in this process. Lets callers that fire
+# on every request (Mini App auth, bot middleware) skip the DB round-trips.
+_daily_open_seen: dict[int, date] = {}
+
+
+async def award_daily_open_once(session: AsyncSession, user: User) -> PointTransaction | None:
+    """Cheap per-request wrapper: hits the DB at most once per user per day
+    per process. The DB idempotency key stays the source of truth."""
+    today = local_today()
+    if _daily_open_seen.get(user.id) == today:
+        return None
+    result = await award_daily_open(session, user)
+    if result is not None:
+        if len(_daily_open_seen) > 50_000:
+            _daily_open_seen.clear()
+        _daily_open_seen[user.id] = today
+    return result
+
+
 async def award_daily_open(session: AsyncSession, user: User) -> PointTransaction | None:
     if not is_digitally_engaged(user):
         return None
-    today = datetime.now().astimezone().date()
+    today = local_today()
     transaction = await _award_digital(
         session,
         user_id=user.id,
@@ -175,7 +196,7 @@ async def _current_streak_length(session: AsyncSession, user_id: int, today: dat
         select(PointTransaction.created_at).where(
             PointTransaction.user_id == user_id,
             PointTransaction.source_type == DAILY_OPEN_SOURCE,
-            PointTransaction.created_at >= datetime.combine(since, datetime.min.time()).astimezone(),
+            PointTransaction.created_at >= datetime.combine(since, datetime.min.time(), tzinfo=_local_tz()),
         )
     )
     open_dates = {_to_local_date(row) for row in rows}
@@ -273,7 +294,7 @@ async def award_material_acknowledgement(
     identity = (material_key.strip(), material_version.strip())
     if identity not in allowed:
         raise ValueError("important_material_not_found")
-    month = _month_key(datetime.now().astimezone().date())
+    month = _month_key(local_today())
     key = f"digital:material:{user.id}:{identity[0]}:{identity[1]}"
     existing = await _existing_transaction(session, key)
     if existing is not None:

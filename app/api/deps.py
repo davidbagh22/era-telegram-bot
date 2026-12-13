@@ -12,7 +12,7 @@ from app.config import Settings
 from app.config import get_settings as get_app_settings
 from app.database.models import User
 from app.repositories.users import get_user_by_telegram_id
-from app.services.digital_engagement_service import award_daily_open
+from app.services.digital_engagement_service import award_daily_open_once
 from app.utils.constants import ApplicationStatus
 
 logger = logging.getLogger(__name__)
@@ -93,7 +93,7 @@ async def get_current_user(
     # "opened the app today" signal. Best effort: a bug here must never
     # break the actual request.
     try:
-        await award_daily_open(session, user)
+        await award_daily_open_once(session, user)
     except Exception:
         logger.exception("digital engagement award_daily_open failed for user %s", user.id)
     return user

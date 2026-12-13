@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -9,13 +11,16 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.database.base import Base
 from app.database.models import PointTransaction, User
 from app.services.digital_engagement_service import (
+    _daily_open_seen,
     _maybe_award_streak,
     award_daily_open,
+    award_daily_open_once,
     award_event_registration,
     award_goal_completed,
     award_goal_set,
     award_vector_monthly_checkin,
     award_vector_weekly_pulse,
+    local_today,
 )
 from app.services.points_service import add_points, total_points
 from app.utils.constants import ApplicationStatus
@@ -27,6 +32,7 @@ class DigitalEngagementServiceTests(unittest.IsolatedAsyncioTestCase):
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
         self.session_factory = async_sessionmaker(self.engine, expire_on_commit=False)
+        _daily_open_seen.clear()
 
     async def asyncTearDown(self) -> None:
         await self.engine.dispose()
@@ -78,6 +84,31 @@ class DigitalEngagementServiceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(first.id, second.id)
             self.assertEqual(await total_points(session, user.id), 5)
 
+    def test_local_today_uses_yerevan_not_server_utc(self) -> None:
+        # 21:30 UTC on Dec 31 is already 01:30 Jan 1 in Yerevan (UTC+4).
+        fake_now = datetime(2026, 12, 31, 21, 30, tzinfo=ZoneInfo("UTC"))
+
+        class _FakeDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return fake_now.astimezone(tz) if tz else fake_now
+
+        with patch("app.utils.local_time.datetime", _FakeDatetime):
+            self.assertEqual(local_today(), date(2027, 1, 1))
+
+    async def test_daily_open_once_skips_db_after_first_award(self) -> None:
+        async with self.session_factory() as session:
+            user = await self._make_user(session)
+            first = await award_daily_open_once(session, user)
+            self.assertIsNotNone(first)
+            with patch(
+                "app.services.digital_engagement_service.award_daily_open"
+            ) as inner:
+                second = await award_daily_open_once(session, user)
+            inner.assert_not_called()
+            self.assertIsNone(second)
+            self.assertEqual(await total_points(session, user.id), 5)
+
     async def test_daily_open_skipped_for_unapproved_user(self) -> None:
         async with self.session_factory() as session:
             user = await self._make_user(
@@ -96,7 +127,7 @@ class DigitalEngagementServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_streak_awarded_on_seventh_consecutive_day(self) -> None:
         async with self.session_factory() as session:
             user = await self._make_user(session)
-            today = date.today()
+            today = local_today()
             for offset in range(6, 0, -1):
                 await self._seed_daily_open(session, user.id, today - timedelta(days=offset))
 
@@ -116,7 +147,7 @@ class DigitalEngagementServiceTests(unittest.IsolatedAsyncioTestCase):
     async def test_streak_not_awarded_at_six_days(self) -> None:
         async with self.session_factory() as session:
             user = await self._make_user(session)
-            today = date.today()
+            today = local_today()
             # 5 seeded days + today = 6 consecutive days, one short of the
             # 7-day threshold.
             for offset in range(5, 0, -1):
@@ -138,7 +169,7 @@ class DigitalEngagementServiceTests(unittest.IsolatedAsyncioTestCase):
         streak length and never catch the day-7 one."""
         async with self.session_factory() as session:
             user = await self._make_user(session)
-            today = date.today()
+            today = local_today()
             for offset in range(13, -1, -1):
                 day = today - timedelta(days=offset)
                 await self._seed_daily_open(session, user.id, day)
