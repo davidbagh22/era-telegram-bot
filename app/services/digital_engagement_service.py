@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import AppSetting, PointTransaction, User
@@ -168,9 +168,16 @@ async def award_daily_open_once(session: AsyncSession, user: User) -> PointTrans
         return None
     result = await award_daily_open(session, user)
     if result is not None:
-        if len(_daily_open_seen) > 50_000:
-            _daily_open_seen.clear()
-        _daily_open_seen[user.id] = today
+        user_id = user.id
+
+        # Remember only after the enclosing transaction commits: if the
+        # request fails and rolls back, the award is lost and must be retried.
+        def _remember(_session) -> None:
+            if len(_daily_open_seen) > 50_000:
+                _daily_open_seen.clear()
+            _daily_open_seen[user_id] = today
+
+        event.listen(session.sync_session, "after_commit", _remember, once=True)
     return result
 
 

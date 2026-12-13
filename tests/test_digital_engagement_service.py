@@ -101,12 +101,27 @@ class DigitalEngagementServiceTests(unittest.IsolatedAsyncioTestCase):
             user = await self._make_user(session)
             first = await award_daily_open_once(session, user)
             self.assertIsNotNone(first)
+            await session.commit()
             with patch(
                 "app.services.digital_engagement_service.award_daily_open"
             ) as inner:
                 second = await award_daily_open_once(session, user)
             inner.assert_not_called()
             self.assertIsNone(second)
+            self.assertEqual(await total_points(session, user.id), 5)
+
+    async def test_daily_open_once_retries_after_rollback(self) -> None:
+        async with self.session_factory() as session:
+            user = await self._make_user(session)
+            await session.commit()
+            await award_daily_open_once(session, user)
+            user_id = user.id
+            await session.rollback()  # request failed after auth
+            self.assertNotIn(user_id, _daily_open_seen)
+            await session.refresh(user)
+            again = await award_daily_open_once(session, user)
+            self.assertIsNotNone(again)
+            await session.commit()
             self.assertEqual(await total_points(session, user.id), 5)
 
     async def test_daily_open_skipped_for_unapproved_user(self) -> None:
