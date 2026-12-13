@@ -31,6 +31,19 @@ def test_sentry_init_without_pii(monkeypatch):
     assert "cookies" not in scrubbed["request"] and "data" not in scrubbed["request"]
 
 
+def test_sentry_init_with_locked_real_sdk(monkeypatch):
+    sentry_sdk = __import__("sentry_sdk")
+    monkeypatch.setenv("SENTRY_DSN", "https://key@example.invalid/1")
+    try:
+        assert observability.init_sentry(release="abc123") is True
+        options = sentry_sdk.get_client().options
+        assert options["send_default_pii"] is False
+        assert options["release"] == "abc123"
+    finally:
+        sentry_sdk.get_client().close(timeout=0)
+        sentry_sdk.init(dsn=None)
+
+
 def _names(text: str) -> set[str]:
     names = set()
     for line in text.splitlines():
