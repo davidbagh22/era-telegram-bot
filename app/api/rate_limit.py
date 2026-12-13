@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import logging
 import time
 
 from fastapi import HTTPException, Request
+
+logger = logging.getLogger(__name__)
 
 
 async def enforce_rate_limit(
@@ -32,7 +35,8 @@ async def enforce_rate_limit(
         count = await redis.incr(key)
         if count == 1:
             await redis.expire(key, window_seconds)
-    except Exception:
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Rate limiter unavailable, failing open: %s", type(exc).__name__)
         return
 
     if count > limit:

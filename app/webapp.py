@@ -30,6 +30,7 @@ from app.api.v1.router import api_router
 from app.bot import create_bot, create_dispatcher
 from app.config import get_settings
 from app.database.session import create_engine_and_sessionmaker
+from app.observability import init_sentry
 from app.request_context import RequestIDLogFilter, new_request_id, request_id_var
 from app.services.ai_service import AIService
 from app.services.chat_permissions_service import enforce_general_chat_writable
@@ -398,6 +399,7 @@ async def lifespan(app: FastAPI):
     for handler in logging.getLogger().handlers:
         handler.addFilter(RequestIDLogFilter())
     logger.info("Starting ERA bot, commit=%s", DEPLOYED_COMMIT)
+    init_sentry(release=os.environ.get("RENDER_GIT_COMMIT") or None)
 
     engine, session_factory = create_engine_and_sessionmaker(settings.database_url)
     async with session_factory() as session:
@@ -625,7 +627,7 @@ async def ready(request: Request) -> dict[str, str]:
             await session.execute(text("SELECT 1"))
     except Exception:
         logger.exception("Readiness check failed: database unreachable")
-        raise HTTPException(status_code=503, detail="database_unavailable")
+        raise HTTPException(status_code=503, detail="database_unavailable") from None
     return {"status": "ready"}
 
 

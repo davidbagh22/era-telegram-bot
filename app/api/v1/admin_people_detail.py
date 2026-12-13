@@ -184,7 +184,7 @@ async def _photo_data_url(bot: Bot | None, profile: SocialProfile | None) -> str
         if not raw:
             return None
         return "data:image/jpeg;base64," + base64.b64encode(raw).decode("ascii")
-    except Exception:
+    except Exception:  # noqa: BLE001
         # A Telegram media lookup must never make the whole participant card unusable.
         return None
 

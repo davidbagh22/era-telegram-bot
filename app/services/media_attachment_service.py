@@ -212,7 +212,7 @@ async def post_missing_media_task_cards(
                 .limit(1)
             )
         ).all()
-        for task, link in rows:
+        for task, _link in rows:
             notice_key = f"media-task-card:{task.id}"
             exists = await session.scalar(
                 select(MediaChatNotice.id).where(MediaChatNotice.notice_key == notice_key)

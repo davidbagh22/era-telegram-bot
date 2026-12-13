@@ -1,3 +1,10 @@
+[lint]
+# E9/F: correctness. B: bugbear. BLE: blind `except Exception` must log or re-raise.
+# Existing reviewed blind excepts are marked `# noqa: BLE001`; new ones must log.
+select = ["E9", "F", "B", "BLE"]
+# B008: FastAPI Depends() defaults. B905: zip(strict=) would change behaviour.
+ignore = ["B008", "B905"]
+
 [lint.per-file-ignores]
 "app/api/v1/admin_recruitment.py" = ["F401"]
 "app/commission_bot_plus.py" = ["F401"]

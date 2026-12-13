@@ -339,7 +339,7 @@ class CommissionBot:
                 try:
                     await self.send_broadcast(t["chat_id"],b,False,reminder)
                     await self.execute("INSERT INTO deliveries(broadcast_id,reminder_id,channel,recipient_key,status,dedupe_key,sent_at) VALUES($1,$2,'telegram_target',$3,'sent',$4,NOW()) ON CONFLICT DO NOTHING",bid,reminder_id,str(t["chat_id"]),key)
-                except Exception as e:
+                except Exception as e:  # noqa: BLE001
                     await self.execute("INSERT INTO deliveries(broadcast_id,reminder_id,channel,recipient_key,status,error,dedupe_key) VALUES($1,$2,'telegram_target',$3,'failed',$4,$5) ON CONFLICT DO NOTHING",bid,reminder_id,str(t["chat_id"]),str(e)[:500],key)
                 await asyncio.sleep(0.05)
 
@@ -354,7 +354,7 @@ class CommissionBot:
                 try:
                     await self.send_broadcast(u["telegram_id"],b,True,reminder)
                     await self.execute("INSERT INTO deliveries(broadcast_id,reminder_id,channel,recipient_key,status,dedupe_key,sent_at) VALUES($1,$2,'telegram_dm',$3,'sent',$4,NOW()) ON CONFLICT DO NOTHING",bid,reminder_id,str(u["telegram_id"]),key)
-                except Exception as e:
+                except Exception as e:  # noqa: BLE001
                     await self.execute("INSERT INTO deliveries(broadcast_id,reminder_id,channel,recipient_key,status,error,dedupe_key) VALUES($1,$2,'telegram_dm',$3,'failed',$4,$5) ON CONFLICT DO NOTHING",bid,reminder_id,str(u["telegram_id"]),str(e)[:500],key)
                 await asyncio.sleep(0.05)
 
@@ -366,7 +366,8 @@ class CommissionBot:
                 try:
                     await self.send_broadcast(u["telegram_id"],b,True,True)
                     await self.execute("INSERT INTO deliveries(broadcast_id,reminder_id,channel,recipient_key,status,dedupe_key,sent_at) VALUES($1,$2,'telegram_dm',$3,'sent',$4,NOW()) ON CONFLICT DO NOTHING",bid,reminder_id,str(u["telegram_id"]),key)
-                except Exception: pass
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("Broadcast DM delivery failed: %s", type(exc).__name__)
         if not reminder:
             await self.execute("UPDATE broadcasts SET status='published',published_at=COALESCE(published_at,NOW()),updated_at=NOW() WHERE id=$1",bid)
 

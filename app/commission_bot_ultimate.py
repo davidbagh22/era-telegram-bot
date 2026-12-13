@@ -69,7 +69,7 @@ def _localize(dt: datetime | None, tz_name: str | None) -> str:
         return ""
     try:
         z = ZoneInfo(tz_name or DEFAULT_TZ)
-    except Exception:
+    except Exception:  # noqa: BLE001
         z = ZoneInfo(DEFAULT_TZ)
     label = TZ_LABELS.get(tz_name or DEFAULT_TZ, tz_name or DEFAULT_TZ)
     return dt.astimezone(z).strftime("%d.%m.%Y %H:%M") + f" · {label}"
@@ -78,7 +78,7 @@ def _parse_local(text: str, tz_name: str) -> datetime | None:
     try:
         naive = datetime.strptime(text.strip(), "%d.%m.%Y %H:%M")
         return naive.replace(tzinfo=ZoneInfo(tz_name)).astimezone(timezone.utc)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return None
 
 class CommissionBotUltimate(CommissionBotPlus):
@@ -174,7 +174,7 @@ class CommissionBotUltimate(CommissionBotPlus):
             except (TelegramNetworkError, TelegramServerError) as e:
                 last = e
                 await asyncio.sleep(attempt * 1.5)
-            except Exception as e:
+            except Exception as e:  # noqa: BLE001
                 last = e
                 break
         return None, 3, last
@@ -287,11 +287,11 @@ class CommissionBotUltimate(CommissionBotPlus):
         for d in rows:
             try:
                 await self.bot.edit_message_text(text, chat_id=int(d["recipient_key"]), message_id=d["message_id"], disable_web_page_preview=True)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 try:
                     await self.bot.send_message(int(d["recipient_key"]), "✏️ <b>Обновление мероприятия</b>\n\n" + text, disable_web_page_preview=True)
-                except Exception:
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("Event update notice not delivered: %s", type(exc).__name__)
 
     def _register_handlers(self):
         r = self.router
@@ -302,7 +302,7 @@ class CommissionBotUltimate(CommissionBotPlus):
             payload = (m.text or "").split("checkin_", 1)[1].strip().split()[0]
             try:
                 bid_s, token = payload.split("_", 1); bid = int(bid_s)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 return await m.answer("Некорректный QR-код.")
             b = await self.fetchrow("SELECT id,title,checkin_token FROM broadcasts WHERE id=$1", bid)
             if not b or not b["checkin_token"] or not secrets.compare_digest(b["checkin_token"], token):
@@ -388,7 +388,7 @@ class CommissionBotUltimate(CommissionBotPlus):
                     try:
                         p["capacity"]=int(text)
                         if p["capacity"]<=0: raise ValueError
-                    except Exception: return await m.answer("Введите положительное число или /skip.")
+                    except Exception: return await m.answer("Введите положительное число или /skip.")  # noqa: BLE001
                 await self.state_set(u["telegram_id"],"b:deadline",p)
                 return await m.answer(f"Дедлайн регистрации по часовому поясу <b>{TZ_LABELS.get(p.get('event_timezone',tz_name),p.get('event_timezone',tz_name))}</b>: <code>14.10.2026 20:00</code> или /skip.")
             if state=="b:regurl":
@@ -428,7 +428,8 @@ class CommissionBotUltimate(CommissionBotPlus):
                     WHERE id=$1 AND status='pending' RETURNING *""",bid,text[:1000],u["telegram_id"]); await self.state_clear(u["telegram_id"])
                 if b:
                     try: await self.bot.send_message(b["created_by"],f"Публикация #{bid} возвращена на доработку.\n\nКомментарий: {_safe(text[:1000])}",reply_markup=_kb([[('✏️ Исправить',f"edit:broadcast:{bid}")]]))
-                    except Exception: pass
+                    except Exception as exc:  # noqa: BLE001
+                        log.warning("Revision notice not delivered: %s", type(exc).__name__)
                 return await m.answer("Возвращено редактору ✅")
             if state.startswith("edit:title:"):
                 bid=int(state.split(":")[2]); await self.execute("UPDATE broadcasts SET title=$2,updated_at=NOW() WHERE id=$1",bid,text[:180]); await self.state_clear(u["telegram_id"])
@@ -481,7 +482,7 @@ class CommissionBotUltimate(CommissionBotPlus):
             await self.state_clear(c.from_user.id); admins=await self.fetch("SELECT telegram_id FROM users WHERE role IN ('admin','owner')")
             for a in admins:
                 try: await self.bot.send_message(a["telegram_id"],f"Новая публикация на согласовании:\n<b>{_safe(b['title'])}</b>",reply_markup=_kb([[('Проверить',f"review:{b['id']}")]]))
-                except Exception: pass
+                except Exception: pass  # noqa: BLE001
             await c.message.answer(f"Отправлено на согласование ✅\nПубликация #{b['id']}")
 
         @r.callback_query(F.data.startswith("review:approve:"))
@@ -528,7 +529,7 @@ class CommissionBotUltimate(CommissionBotPlus):
             admins=await self.fetch("SELECT telegram_id FROM users WHERE role IN ('admin','owner')")
             for a in admins:
                 try: await self.bot.send_message(a["telegram_id"],f"Публикация #{bid} повторно отправлена на согласование.",reply_markup=_kb([[('Проверить',f"review:{bid}")]]))
-                except Exception: pass
+                except Exception: pass  # noqa: BLE001
             await c.message.answer("Повторно отправлено на согласование ✅")
 
         @r.callback_query(F.data == "b:mine")
