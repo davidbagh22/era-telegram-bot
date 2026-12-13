@@ -4,7 +4,7 @@ Session tokens are stateless HMAC tokens (``app.api.security``). Blocking or
 archiving a user already rejects their next request (checked against the DB
 in ``get_current_user``), but an unblock inside the token TTL would revive an
 old, possibly leaked token. On every access-status change we store
-"sessions issued at or before <now> are invalid" in Redis; the marker lives
+"sessions issued at or before <now, in ms> are invalid" in Redis; the marker lives
 for one token TTL, after which every older token has expired anyway.
 """
 from __future__ import annotations
@@ -31,14 +31,16 @@ async def revoke_user_sessions(redis, telegram_id: int | None) -> bool:
     if redis is None or not telegram_id:
         return False
     try:
-        await redis.set(_key(telegram_id), int(time.time()), ex=SESSION_TTL_SECONDS + 60)
+        await redis.set(
+            _key(telegram_id), int(time.time() * 1000), ex=SESSION_TTL_SECONDS + 60
+        )
         return True
     except Exception:
         logger.warning("session revocation not stored for user (redis unavailable)")
         return False
 
 
-async def is_session_revoked(redis, telegram_id: int, issued_at: int | None) -> bool:
+async def is_session_revoked(redis, telegram_id: int, issued_at_ms: int | None) -> bool:
     """True when the token was issued at/before the user's revocation marker.
 
     Redis errors fail open: the DB-backed is_blocked/is_archived check in
@@ -56,4 +58,4 @@ async def is_session_revoked(redis, telegram_id: int, issued_at: int | None) -> 
         revoked_before = int(raw)
     except (TypeError, ValueError):
         return False
-    return (issued_at or 0) <= revoked_before
+    return (issued_at_ms or 0) <= revoked_before

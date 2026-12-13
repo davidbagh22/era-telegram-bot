@@ -35,7 +35,7 @@ class SessionRevocationTests(unittest.IsolatedAsyncioTestCase):
     async def test_new_tokens_carry_issued_at(self) -> None:
         token, _ = create_session_token(telegram_id=42, secret=SECRET, ttl_seconds=60)
         payload = decode_session_token(token, SECRET)
-        self.assertIsNotNone(payload.issued_at)
+        self.assertIsNotNone(payload.issued_at_ms)
 
     async def test_legacy_two_field_token_still_decodes(self) -> None:
         raw = f"42:{int(time.time()) + 60}"
@@ -43,17 +43,23 @@ class SessionRevocationTests(unittest.IsolatedAsyncioTestCase):
         enc = base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
         payload = decode_session_token(f"{enc}.{sig}", SECRET)
         self.assertEqual(payload.telegram_id, 42)
-        self.assertIsNone(payload.issued_at)
+        self.assertIsNone(payload.issued_at_ms)
 
     async def test_revocation_invalidates_older_tokens_only(self) -> None:
         redis = _FakeRedis()
-        now = int(time.time())
-        self.assertFalse(await is_session_revoked(redis, 42, now - 10))
+        old_token, _ = create_session_token(telegram_id=42, secret=SECRET, ttl_seconds=60)
+        old = decode_session_token(old_token, SECRET).issued_at_ms
+        time.sleep(0.002)
+        self.assertFalse(await is_session_revoked(redis, 42, old))
         self.assertTrue(await revoke_user_sessions(redis, 42))
-        self.assertTrue(await is_session_revoked(redis, 42, now - 10))
+        self.assertTrue(await is_session_revoked(redis, 42, old))
         self.assertTrue(await is_session_revoked(redis, 42, None))
-        self.assertFalse(await is_session_revoked(redis, 42, now + 5))
-        self.assertFalse(await is_session_revoked(redis, 43, now - 10))
+        self.assertFalse(await is_session_revoked(redis, 43, old))
+        # Re-auth right after revocation (same wall-clock second) must work.
+        time.sleep(0.002)
+        fresh_token, _ = create_session_token(telegram_id=42, secret=SECRET, ttl_seconds=60)
+        fresh = decode_session_token(fresh_token, SECRET).issued_at_ms
+        self.assertFalse(await is_session_revoked(redis, 42, fresh))
 
     async def test_redis_errors_fail_open(self) -> None:
         broken = SimpleNamespace(get=AsyncMock(side_effect=RuntimeError("down")),

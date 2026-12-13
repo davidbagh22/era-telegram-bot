@@ -80,7 +80,7 @@ async def get_current_user(
     except SessionTokenError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
     if await is_session_revoked(
-        redis_from_app(request.app), payload.telegram_id, payload.issued_at
+        redis_from_app(request.app), payload.telegram_id, payload.issued_at_ms
     ):
         raise HTTPException(status_code=401, detail="session_revoked")
 

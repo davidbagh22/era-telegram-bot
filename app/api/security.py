@@ -100,8 +100,9 @@ def verify_init_data(
 class SessionTokenPayload:
     telegram_id: int
     expires_at: int
-    # None for legacy two-field tokens issued before revocation support.
-    issued_at: int | None = None
+    # Issue time in milliseconds (ms precision lets a session issued right
+    # after a revocation outlive it). None for legacy two-field tokens.
+    issued_at_ms: int | None = None
 
 
 def create_session_token(
@@ -109,9 +110,10 @@ def create_session_token(
 ) -> tuple[str, int]:
     if not secret:
         raise SessionTokenError("missing_secret")
-    issued_at = int(time.time())
-    expires_at = issued_at + ttl_seconds
-    payload = f"{telegram_id}:{expires_at}:{issued_at}"
+    now = time.time()
+    issued_at_ms = int(now * 1000)
+    expires_at = int(now) + ttl_seconds
+    payload = f"{telegram_id}:{expires_at}:{issued_at_ms}"
     signature = hmac.new(secret.encode(), payload.encode(), hashlib.sha256).hexdigest()
     encoded_payload = base64.urlsafe_b64encode(payload.encode()).decode().rstrip("=")
     return f"{encoded_payload}.{signature}", expires_at
@@ -147,7 +149,7 @@ def decode_session_token(token: str, secret: str) -> SessionTokenPayload:
     try:
         telegram_id = int(parts[0])
         expires_at = int(parts[1])
-        issued_at = int(parts[2]) if len(parts) == 3 else None
+        issued_at_ms = int(parts[2]) if len(parts) == 3 else None
     except ValueError as exc:
         raise SessionTokenError("malformed_token") from exc
 
@@ -159,5 +161,5 @@ def decode_session_token(token: str, secret: str) -> SessionTokenPayload:
         raise SessionTokenError("expired")
 
     return SessionTokenPayload(
-        telegram_id=telegram_id, expires_at=expires_at, issued_at=issued_at
+        telegram_id=telegram_id, expires_at=expires_at, issued_at_ms=issued_at_ms
     )
