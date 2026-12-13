@@ -889,6 +889,22 @@ class ApplicationOut(BaseModel):
     motivation: str | None
     application_status: str
     created_at: str
+    # None — бот не настроен/не вызывался; False — Telegram не доставил
+    # уведомление участнику (админ должен связаться вручную).
+    notified: bool | None = None
+
+
+async def audit_undelivered_application_notice(
+    session: AsyncSession, *, actor_id: int, target: User, decision: str
+) -> None:
+    await audit(
+        session,
+        actor_id=actor_id,
+        action="application.notify_failed",
+        entity_type="user",
+        entity_id=target.id,
+        new_value={"decision": decision},
+    )
 
 
 def _to_application_out(user: User) -> ApplicationOut:
@@ -940,12 +956,13 @@ async def approve_user_application(
     result = await approve_application(session, target, actor_id=admin.id)
     if not result.changed:
         raise HTTPException(status_code=409, detail=result.code)
+    notified: bool | None = None
     if bot is not None:
         # Mirrors app/handlers/admin/panel.py::approve_user exactly, so a
         # Mini App approval looks identical to the Bot one to the user.
         from app.services.event_entry_service import with_pending_event_button
 
-        await safe_send(
+        notified = bool(await safe_send(
             bot,
             target.telegram_id,
             texts.APPLICATION_APPROVED,
@@ -953,7 +970,7 @@ async def approve_user_application(
                 session, target.telegram_id,
                 main_inline_keyboard(miniapp_url=settings.effective_miniapp_url),
             ),
-        )
+        ))
         await safe_send(
             bot, target.telegram_id, "Перед стартом — короткие правила сообщества\n\n" + texts.CHAT_RULES
         )
@@ -961,7 +978,9 @@ async def approve_user_application(
             bot, settings, target.telegram_id, user_id=target.id,
         )
         await sync_user_chat_access(bot, settings, session, target)
-    return _to_application_out(target)
+        if not notified:
+            await audit_undelivered_application_notice(session, actor_id=admin.id, target=target, decision="approved")
+    return _to_application_out(target).model_copy(update={"notified": notified})
 
 
 @router.post("/applications/{user_id}/reject", response_model=ApplicationOut)
@@ -1007,9 +1026,14 @@ async def request_more_info_endpoint(
     result = await request_more_info(session, target, actor_id=admin.id, comment=payload.comment)
     if not result.changed:
         raise HTTPException(status_code=409, detail=result.code)
+    notified: bool | None = None
     if bot is not None:
-        await safe_send(bot, target.telegram_id, texts.APPLICATION_NEEDS_INFO.format(comment=payload.comment))
-    return _to_application_out(target)
+        notified = bool(await safe_send(
+            bot, target.telegram_id, texts.APPLICATION_NEEDS_INFO.format(comment=payload.comment)
+        ))
+        if not notified:
+            await audit_undelivered_application_notice(session, actor_id=admin.id, target=target, decision="needs_info")
+    return _to_application_out(target).model_copy(update={"notified": notified})
 
 
 class ProjectModerationOut(BaseModel):
