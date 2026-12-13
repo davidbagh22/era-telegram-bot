@@ -84,6 +84,30 @@ def application_status_message(status: str) -> str:
     return texts.APPLICATION_PENDING
 
 
+async def answer_unapproved_status(message: Message, user: User | None, settings: Settings | None = None) -> None:
+    """Answer a non-approved profile with its real application status.
+
+    Pending (and blocked/archived) profiles keep the plain pending text; only
+    ``needs_info``/``rejected`` get the truthful status plus the reapply
+    keyboard, mirroring ``/start``.
+    """
+    status = getattr(user, "application_status", None)
+    if (
+        user is None
+        or user.is_blocked
+        or user.is_archived
+        or status not in {ApplicationStatus.REJECTED, ApplicationStatus.NEEDS_INFO}
+    ):
+        await message.answer(texts.APPLICATION_PENDING)
+        return
+    markup = (
+        pending_registration_keyboard(settings.era_channel_url, can_reapply=True)
+        if settings is not None
+        else None
+    )
+    await message.answer(application_status_message(status), reply_markup=markup)
+
+
 def _platform_from_url(url: str) -> str:
     host = urlparse(url).netloc.lower().removeprefix("www.")
     for domain, platform in PLATFORMS.items():

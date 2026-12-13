@@ -96,7 +96,8 @@ async def _send_main_menu(
     message: Message, user: User | None, settings: Settings | None = None, *, session: AsyncSession | None = None,
 ) -> None:
     if not _approved(user):
-        await message.answer(texts.APPLICATION_PENDING)
+        from app.handlers.registration import answer_unapproved_status
+        await answer_unapproved_status(message, user, settings)
         return
     from app.services.media_leadership_service import is_media_chair
     featured = session is not None and await anniversary.menu_available(session)
@@ -136,7 +137,8 @@ async def send_help_hub(
     message: Message, user: User | None, settings: Settings | None, session: AsyncSession | None = None,
 ) -> None:
     if not _approved(user):
-        await message.answer(texts.APPLICATION_PENDING)
+        from app.handlers.registration import answer_unapproved_status
+        await answer_unapproved_status(message, user, settings)
         return
     from app.services.media_leadership_service import is_media_chair
     featured = session is not None and await anniversary.menu_available(session)
