@@ -138,7 +138,7 @@ python-multipart==0.0.34
     # via -r requirements.txt
 pyyaml==6.0.4
     # via uvicorn
-redis==5.3.1
+redis==8.2.0
     # via -r requirements.txt
 reportlab==4.5.1
     # via -r requirements.txt
