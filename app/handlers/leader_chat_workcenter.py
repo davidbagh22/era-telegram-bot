@@ -55,7 +55,7 @@ async def _refresh_leaders_card(session: AsyncSession, bot, settings: Settings, 
         logger.exception("Leaders card refresh failed task=%s", getattr(task, "id", None))
         try:
             await session.rollback()
-        except Exception:
+        except Exception:  # noqa: BLE001
             pass
         return False
 
@@ -741,7 +741,7 @@ async def finish_group_task(
     try:
         await sync_one_card(session, bot, settings, task)
         await session.commit()
-    except Exception:
+    except Exception:  # noqa: BLE001
         # The Telegram result may be unknown. Never retry a direct send here.
         await session.rollback()
         await message.reply(

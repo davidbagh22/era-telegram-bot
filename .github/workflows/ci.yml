@@ -42,7 +42,7 @@ jobs:
       - name: Install application dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements.txt -c requirements-lock.txt
           python -m pip install pytest
       - name: Compile application
         run: python -m compileall -q app
@@ -51,13 +51,13 @@ jobs:
       - name: Lint correctness in isolated environment
         run: |
           python -m venv /tmp/era-ruff
-          /tmp/era-ruff/bin/python -m pip install --disable-pip-version-check --no-input ruff
-          /tmp/era-ruff/bin/python -m ruff check app --select E9,F
+          /tmp/era-ruff/bin/python -m pip install --disable-pip-version-check --no-input ruff==0.17.7
+          /tmp/era-ruff/bin/python -m ruff check app
       - name: Audit Python dependencies in isolated environment
         run: |
           python -m venv /tmp/era-pip-audit
           /tmp/era-pip-audit/bin/python -m pip install --disable-pip-version-check --no-input pip-audit
-          /tmp/era-pip-audit/bin/pip-audit -r requirements.txt --strict
+          /tmp/era-pip-audit/bin/pip-audit -r requirements-lock.txt --strict
       - name: Run tests against application environment
         run: python -m pytest -q --durations=25
 
@@ -89,7 +89,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install backend dependencies
-        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt -c requirements-lock.txt
       - name: Rehearse reversible public listing migration on isolated PostgreSQL
         run: python scripts/postgres_event_public_listing_probe.py
       - name: Prove the last event seat cannot be double-booked on PostgreSQL
@@ -221,7 +221,7 @@ jobs:
           python-version: "3.12"
           cache: pip
       - name: Install backend dependencies
-        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt -c requirements-lock.txt
       - uses: actions/setup-node@v7
         with:
           node-version: "20"

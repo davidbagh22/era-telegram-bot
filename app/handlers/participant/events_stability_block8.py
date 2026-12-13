@@ -349,7 +349,7 @@ async def _drop_join_button(message: Message, event_id: int, leave_button: str |
         rows.insert(0, [InlineKeyboardButton(text=leave_button, callback_data=leave_data)])
     try:
         await message.edit_reply_markup(reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
-    except Exception:
+    except Exception:  # noqa: BLE001
         return
 
 

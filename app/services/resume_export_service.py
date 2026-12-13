@@ -308,7 +308,7 @@ def _merge_with_outline(base_pdf: bytes, parts: list[tuple[AttachmentCandidate, 
                 writer.add_page(page)
             label = _label({"title": candidate.title, "number": candidate.number})
             writer.add_outline_item(label, start)
-        except Exception:
+        except Exception:  # noqa: BLE001
             failures.append(_failure(candidate, "merge_failed"))
             continue
         attached.append({**_entry(candidate), "pages": pages, "first_page": start + 1})
@@ -379,7 +379,7 @@ async def assemble_resume_export(
                     if fetch_file is None or not candidate.file_id:
                         raise ValueError("file_unavailable")
                     pdf, pages = normalize_attachment_to_pdf(await fetch_file(candidate.file_id))
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 reason = str(exc) if isinstance(exc, ValueError) else "build_failed"
                 failures.append(_failure(candidate, reason))
                 continue

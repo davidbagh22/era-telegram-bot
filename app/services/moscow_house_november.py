@@ -177,7 +177,7 @@ async def _restyle_published(bot, settings, session):
 
     # No send_message, send_photo, create_forum_topic or new announcement key.
     # A failed edit leaves this receipt incomplete and the job retries edits.
-    for event, exp, message_id, registration, styled in items:
+    for event, _exp, message_id, registration, styled in items:
         markup = InlineKeyboardMarkup(inline_keyboard=[[
             InlineKeyboardButton(text="Зарегистрироваться", url=registration)
         ]])

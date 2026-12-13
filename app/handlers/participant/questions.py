@@ -147,7 +147,7 @@ async def _save_question(
     )
     try:
         await deliver_support_intake_notices(bot, settings, async_sessionmaker(session.bind, expire_on_commit=False))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         logger.warning("Support intake notice deferred code=%s", type(exc).__name__)
 
 
@@ -253,5 +253,5 @@ async def question_followup(message: Message, state: FSMContext, user: User | No
     await message.answer('✅ Дополнение сохранено. Ответ появится здесь и в истории /my_questions.')
     try:
         await deliver_support_thread_messages(bot, settings, async_sessionmaker(session.bind, expire_on_commit=False))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         logger.warning('Support thread delivery deferred code=%s', type(exc).__name__)

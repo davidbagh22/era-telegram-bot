@@ -85,7 +85,7 @@ async def _load_photo_data_url(
             return None
         encoded = base64.b64encode(raw).decode("ascii")
         return f"data:image/jpeg;base64,{encoded}"
-    except Exception:
+    except Exception:  # noqa: BLE001
         # Do not log exception details here: Telegram exceptions can contain
         # request metadata. Only the internal DB user id is safe and useful.
         logger.warning("Could not load registration photo for user_id=%s", user_id)

@@ -173,7 +173,7 @@ async def support_answer(message: Message, user: User | None, settings: Settings
         await message.answer('✅ Ответ сохранён. Его доставка и история доступны в карточке обращения.')
         try:
             await deliver_support_thread_messages(bot, settings, async_sessionmaker(session.bind, expire_on_commit=False))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.warning('Support thread delivery deferred code=%s', type(exc).__name__)
         return
     if file_id:

@@ -1098,7 +1098,7 @@ async def publish_content(
             await session.commit()
             await _notify_publish_failed(session, bot, settings, item, reason=type(exc).__name__)
             return PublishResult(False, "delivery_uncertain")
-        except Exception as exc:  # network/runtime ambiguity: never blind retry
+        except Exception as exc:  # network/runtime ambiguity: never blind retry  # noqa: BLE001
             delivery.status = "uncertain"
             delivery.last_error = type(exc).__name__
             await session.commit()

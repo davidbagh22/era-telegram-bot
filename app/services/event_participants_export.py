@@ -47,7 +47,7 @@ def format_registered_at(value: datetime | None, timezone_name: str) -> str:
         value = value.replace(tzinfo=timezone.utc)
     try:
         zone = ZoneInfo(timezone_name)
-    except Exception:
+    except Exception:  # noqa: BLE001
         zone = timezone.utc
     return value.astimezone(zone).strftime("%d.%m.%Y %H:%M")
 

@@ -380,7 +380,7 @@ async def setup_leaders_topics(bot, settings, session_factory) -> dict:
                 seen_threads.add(saved_thread)
                 seen_messages.add(saved_message)
             result = {}
-            for key, (name, description) in TOPICS.items():
+            for key, (name, _description) in TOPICS.items():
                 setting_key = f"leaders_forum:{chat_id}:{key}"
                 row = await session.scalar(select(AppSetting).where(AppSetting.key == setting_key))
                 data = _topic_data(row)
@@ -458,6 +458,6 @@ async def setup_leaders_topics(bot, settings, session_factory) -> dict:
                         await session.commit()
                 result[key] = data
             return {"status": "ready", "chat_id": chat_id, "topics": result}
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.warning("Leaders forum setup: %s", type(exc).__name__)
             return {"status": "error", "error": str(exc)[:500]}
