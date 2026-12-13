@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_bot, get_current_user, get_session, get_settings
 from app.api.rate_limit import enforce_rate_limit
+from app.api.session_revocation import redis_from_app, revoke_user_sessions
 from app.config import Settings
 from app.database.event_experience import EventExperience
 from app.database.models import (
@@ -2214,6 +2215,7 @@ class BlockIn(BaseModel):
 
 @router.post("/users/{user_id}/block", response_model=UserDetailOut)
 async def set_user_blocked(
+    request: Request,
     user_id: int,
     payload: BlockIn,
     manager: User = Depends(require_permissions_manager),
@@ -2230,6 +2232,7 @@ async def set_user_blocked(
     )
     if not decision.allowed:
         raise HTTPException(status_code=409, detail=decision.reason or "cannot_change_access")
+    await revoke_user_sessions(redis_from_app(request.app), target.telegram_id)
     if bot is not None:
         await sync_user_chat_access(bot, settings, session, target)
     return await _build_user_detail_out(session, target, manager, settings)
@@ -2241,6 +2244,7 @@ class ArchiveIn(BaseModel):
 
 @router.post("/users/{user_id}/archive", response_model=UserDetailOut)
 async def set_user_archived(
+    request: Request,
     user_id: int,
     payload: ArchiveIn,
     manager: User = Depends(require_permissions_manager),
@@ -2257,6 +2261,7 @@ async def set_user_archived(
     )
     if not decision.allowed:
         raise HTTPException(status_code=409, detail=decision.reason or "cannot_change_access")
+    await revoke_user_sessions(redis_from_app(request.app), target.telegram_id)
     if bot is not None:
         await sync_user_chat_access(bot, settings, session, target)
     return await _build_user_detail_out(session, target, manager, settings)

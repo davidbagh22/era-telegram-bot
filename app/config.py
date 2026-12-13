@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     experts_platform_enabled: bool = False
     dev_auth_enabled: bool = False
     init_data_max_age_seconds: int = 3600
+    # Number of reverse proxies in front of the app that append to
+    # X-Forwarded-For. 0 keeps the legacy leftmost-entry behaviour; N>0 takes
+    # the N-th entry from the right, which a client cannot spoof.
+    rate_limit_trusted_proxy_hops: int = 0
     miniapp_url: str = ""
     miniapp_auth_secret: str = ""
     bot_username: str = ""

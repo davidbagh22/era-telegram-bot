@@ -145,7 +145,7 @@ async def sync_published_event(session, settings, event, experience) -> str | No
             attempts = int(row.value.get("attempts") or 0)
         except (TypeError, ValueError):
             attempts = 0
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
         token = await _access_token(settings, client)
         headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
         if existing_id:
