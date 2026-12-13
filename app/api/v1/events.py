@@ -2,13 +2,15 @@ from __future__ import annotations
 
 import hashlib
 import logging
+from dataclasses import dataclass, field
 
 from typing import Any
 
 from aiogram import Bot
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.orm import defer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_bot, get_current_user, get_session, get_settings, require_approved_user
@@ -131,15 +133,107 @@ def _display_status(
     return "Скоро"
 
 
+_COUNTED_STATUSES = (
+    RegistrationStatus.REGISTERED,
+    RegistrationStatus.WILL_COME,
+    RegistrationStatus.ATTENDED,
+)
+
+
+@dataclass
+class _EventCardContext:
+    """Batch-loaded data for many event cards (avoids N+1 in GET /events)."""
+
+    experiences: dict[int, EventExperience] = field(default_factory=dict)
+    counts: dict[int, int] = field(default_factory=dict)
+    creator_names: dict[int, str] = field(default_factory=dict)
+    posters: set[int] = field(default_factory=set)
+
+
+def _full_name(first_name: str | None, last_name: str | None) -> str:
+    return f"{first_name} {last_name or ''}".strip()
+
+
+async def _load_event_card_context(session: AsyncSession, events: list[Event]) -> _EventCardContext:
+    ids = list({event.id for event in events})
+    if not ids:
+        return _EventCardContext()
+    # poster_bytes is a blob: never load it for the list, only check presence.
+    experiences = (
+        await session.scalars(
+            select(EventExperience)
+            .options(defer(EventExperience.poster_bytes, raiseload=True))
+            .where(EventExperience.event_id.in_(ids))
+        )
+    ).all()
+    posters = set(
+        (
+            await session.scalars(
+                select(EventExperience.event_id).where(
+                    EventExperience.event_id.in_(ids), EventExperience.poster_bytes.is_not(None)
+                )
+            )
+        ).all()
+    )
+    counts = dict(
+        (
+            await session.execute(
+                select(EventRegistration.event_id, func.count())
+                .where(
+                    EventRegistration.event_id.in_(ids),
+                    EventRegistration.status.in_(_COUNTED_STATUSES),
+                )
+                .group_by(EventRegistration.event_id)
+            )
+        ).all()
+    )
+    creator_ids = list({event.created_by for event in events if event.created_by is not None})
+    # Only names are needed: avoid loading User relationships per creator.
+    creator_rows = (
+        (
+            await session.execute(
+                select(User.id, User.first_name, User.last_name).where(User.id.in_(creator_ids))
+            )
+        ).all()
+        if creator_ids
+        else []
+    )
+    return _EventCardContext(
+        experiences={exp.event_id: exp for exp in experiences},
+        counts={int(k): int(v) for k, v in counts.items()},
+        creator_names={uid: _full_name(first, last) for uid, first, last in creator_rows},
+        posters=posters,
+    )
+
+
 async def _to_event_out(
-    session: AsyncSession, event: Event, registration: EventRegistration | None, user: User
+    session: AsyncSession,
+    event: Event,
+    registration: EventRegistration | None,
+    user: User,
+    ctx: _EventCardContext | None = None,
 ) -> EventOut:
-    experience = await session.get(EventExperience, event.id)
+    if ctx is not None:
+        experience = ctx.experiences.get(event.id)
+    else:
+        experience = await session.get(EventExperience, event.id)
     guest_event = (
         anniversary.is_public_anniversary(event) and event.status in anniversary.DISPLAY_STATUSES
     )
-    count = await anniversary.attendee_count(session, event) if guest_event else await registered_count(session, event.id)
-    places = await available_places(session, event)
+    if guest_event:
+        count = await anniversary.attendee_count(session, event)
+    elif ctx is not None:
+        count = ctx.counts.get(event.id, 0)
+    else:
+        count = await registered_count(session, event.id)
+    if ctx is not None:
+        places = (
+            "без ограничений"
+            if event.participant_limit is None
+            else str(max(0, event.participant_limit - ctx.counts.get(event.id, 0)))
+        )
+    else:
+        places = await available_places(session, event)
     if guest_event and event.participant_limit is not None:
         places = str(max(0, event.participant_limit - count))
     remaining = None if event.participant_limit is None else max(0, event.participant_limit - count)
@@ -152,9 +246,12 @@ async def _to_event_out(
     # For events hosted by other organizers, the ERA admin who shared the
     # listing is not necessarily its organizer.
     if not organizer and not external_signup:
-        creator = await session.get(User, event.created_by)
-        if creator is not None:
-            organizer = f"{creator.first_name} {creator.last_name or ''}".strip()
+        if ctx is not None:
+            organizer = ctx.creator_names.get(event.created_by)
+        else:
+            creator = await session.get(User, event.created_by)
+            if creator is not None:
+                organizer = _full_name(creator.first_name, creator.last_name)
 
     registration_required = experience.registration_required if experience else True
     waitlist_enabled = experience.waitlist_enabled if experience else False
@@ -250,8 +347,16 @@ async def _to_event_out(
         anniversary_defaults=anniversary_defaults,
         program=list(experience.program or []) if experience else [],
         participant_tasks=list(experience.participant_tasks or []) if experience else [],
-        poster_url=(f"/api/v1/events/{event.id}/poster" if experience and experience.poster_bytes else None),
+        poster_url=(f"/api/v1/events/{event.id}/poster" if _has_poster(event, experience, ctx) else None),
     )
+
+
+def _has_poster(event: Event, experience: EventExperience | None, ctx: _EventCardContext | None) -> bool:
+    if experience is None:
+        return False
+    if ctx is not None:
+        return event.id in ctx.posters
+    return bool(experience.poster_bytes)
 
 
 async def _get_registration(
@@ -295,7 +400,8 @@ async def read_events(
         ):
             rows.append((event, None))
             rows.sort(key=lambda row: (row[0].event_date, row[0].event_time), reverse=scope == "past")
-    return [await _to_event_out(session, event, registration, user) for event, registration in rows]
+    ctx = await _load_event_card_context(session, [event for event, _ in rows])
+    return [await _to_event_out(session, event, registration, user, ctx) for event, registration in rows]
 
 
 @router.get("/{event_id}/poster")

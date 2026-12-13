@@ -217,7 +217,7 @@ function TaskDetail({ task, onClaim, pending, error }: { task: TaskItem; onClaim
           <strong style={{ display: "block", marginTop: 3 }}>{task.deliverable}</strong>
         </Card>
       )}
-      {error && <p style={{ margin: 0, color: "var(--era-error)" }}>{error}</p>}
+      {error && <p role="alert" style={{ margin: 0, color: "var(--era-error)" }}>{error}</p>}
       {!task.is_joined_or_assigned && ["new", "published"].includes(task.status) && (
         <button type="button" className="era-btn-primary" disabled={pending} onClick={onClaim}>
           {pending
@@ -301,9 +301,17 @@ export function TasksTab({ initialItemId }: TasksTabProps = {}) {
         </div>
       )}
 
-      {actionError && <p style={{ color: "var(--era-error)", fontSize: "0.8125rem", margin: 0 }}>{actionError}</p>}
+      {actionError && <p role="alert" style={{ color: "var(--era-error)", fontSize: "0.8125rem", margin: 0 }}>{actionError}</p>}
       {state.status === "loading" && <SkeletonList count={3} />}
-      {state.status === "error" && <EmptyState text="Не удалось загрузить задачи." />}
+      {state.status === "error" && (
+        <div role="alert">
+          <EmptyState
+            text="Не удалось загрузить задачи."
+            actionLabel="Повторить"
+            onAction={() => setRefreshKey((key) => key + 1)}
+          />
+        </div>
+      )}
       {state.status === "ready" && allTasks.length === 0 && (
         <EmptyState
           text={
