@@ -350,7 +350,7 @@ async def setup_media_topics(bot, settings, session_factory):
             if not await _reopen_topic_once(bot, session_factory, chat_id, key, thread_id):
                 return {"status": "needs_attention", "topics": topics}
         lines = ["Медиа ЭРА · навигация", "", "Выберите раздел:"]
-        for (key, name), thread_id in zip(TOPICS.items(), ids):
+        for (_key, name), thread_id in zip(TOPICS.items(), ids):
             lines.append(f"{name} — https://t.me/c/{str(chat_id)[4:]}/{thread_id}")
         result = await safe_send_once(
             bot, settings, chat_id, "\n".join(lines),

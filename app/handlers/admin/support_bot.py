@@ -21,6 +21,7 @@ from app.services.support_service import (CATEGORIES, append_support_message, su
 from app.services.feature_flags import Feature, feature_enabled
 from app.handlers.support_thread_views import show_support_thread, STATUS_LABELS as THREAD_LABELS
 from app.utils import texts
+from app.utils.constants import ApplicationStatus
 
 router = Router(name='native_support_inbox')
 PAGE_SIZE = 8
@@ -99,7 +100,10 @@ async def support_item(call: CallbackQuery, user: User | None, settings: Setting
         return
     await call.answer()
     owner = await session.get(User, item.user_id)
-    owner_enabled = owner and feature_enabled(settings, Feature.SUPPORT_THREADS, owner.telegram_id)
+    # Rejected applicants cannot open threads (support_actor), so keep them on
+    # the plain-text admin reply path.
+    owner_enabled = (owner and owner.application_status == ApplicationStatus.APPROVED
+                     and feature_enabled(settings, Feature.SUPPORT_THREADS, owner.telegram_id))
     if (user and feature_enabled(settings, Feature.SUPPORT_THREADS, call.from_user.id)
             and (owner_enabled or item.status.startswith('thread_')) and ':file:' not in call.data):
         if ':reply:' in call.data:
@@ -173,7 +177,7 @@ async def support_answer(message: Message, user: User | None, settings: Settings
         await message.answer('✅ Ответ сохранён. Его доставка и история доступны в карточке обращения.')
         try:
             await deliver_support_thread_messages(bot, settings, async_sessionmaker(session.bind, expire_on_commit=False))
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             logger.warning('Support thread delivery deferred code=%s', type(exc).__name__)
         return
     if file_id:

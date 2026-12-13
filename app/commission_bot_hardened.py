@@ -45,7 +45,7 @@ def _json_list(value) -> list[str]:
         try:
             decoded = json.loads(value)
             return [str(x) for x in decoded] if isinstance(decoded, list) else []
-        except Exception:
+        except Exception:  # noqa: BLE001
             return []
     return []
 
@@ -514,8 +514,8 @@ class CommissionBotHardened(CommissionBotResilient):
                                 f"Новая площадка найдена: <b>{html.escape(str(row['title']))}</b>",
                                 reply_markup=_kb([[("Настроить", f"tg:open:{row['chat_id']}")]]),
                             )
-                        except Exception:
-                            pass
+                        except Exception as exc:  # noqa: BLE001
+                            log.warning("Telegram target setup notice not delivered: %s", type(exc).__name__)
                 return
             if status in {ChatMemberStatus.LEFT, ChatMemberStatus.KICKED}:
                 await self.execute(
@@ -586,7 +586,7 @@ class CommissionBotHardened(CommissionBotResilient):
             await c.answer()
             try:
                 target_id = int(c.data.split(":", 2)[2])
-            except Exception:
+            except Exception:  # noqa: BLE001
                 return
             await self._edit_or_send(
                 c,
@@ -606,7 +606,7 @@ class CommissionBotHardened(CommissionBotResilient):
             await c.answer()
             try:
                 target_id = int(c.data.split(":", 2)[2])
-            except Exception:
+            except Exception:  # noqa: BLE001
                 return
             row = await self._sync_target(target_id, c.from_user.id)
             if not row:
@@ -618,7 +618,7 @@ class CommissionBotHardened(CommissionBotResilient):
             await c.answer()
             try:
                 target_id = int(c.data.split(":", 2)[2])
-            except Exception:
+            except Exception:  # noqa: BLE001
                 return
             await self._show_target_card(c, target_id)
 
@@ -628,7 +628,7 @@ class CommissionBotHardened(CommissionBotResilient):
             try:
                 _, _, tid, region = c.data.split(":", 3)
                 target_id = int(tid)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 return
             if region not in REGION_COUNTRIES:
                 return
@@ -645,7 +645,7 @@ class CommissionBotHardened(CommissionBotResilient):
                 _, _, tid, region, page = c.data.split(":", 4)
                 target_id = int(tid)
                 page_num = int(page)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 return
             if region not in REGION_COUNTRIES:
                 return
@@ -715,8 +715,8 @@ class CommissionBotHardened(CommissionBotResilient):
                     log.exception("Could not release Commission poller lock")
             try:
                 await self.pool.release(lock_conn)
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Lock connection release failed: %s", type(exc).__name__)
             if self.pool:
                 await self.pool.close()
             await self.bot.session.close()

@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 
 import aiogram
 from aiogram import Bot as AiogramBot
@@ -8,6 +9,7 @@ from aiogram.client.default import DefaultBotProperties
 from app.bot import create_bot, create_dispatcher
 from app.config import get_settings
 from app.database.session import create_engine_and_sessionmaker
+from app.observability import init_sentry
 from app.services.channel_public_content_service import run_daily_channel_content
 from app.services.scheduler_service import create_scheduler
 from app.services.seed_service import seed_reference_data
@@ -39,6 +41,7 @@ async def main() -> None:
         level=getattr(logging, settings.log_level.upper(), logging.INFO),
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     )
+    init_sentry(release=os.environ.get("RENDER_GIT_COMMIT") or None)
     engine, session_factory = create_engine_and_sessionmaker(settings.database_url)
     async with session_factory() as session:
         await seed_reference_data(session, settings)

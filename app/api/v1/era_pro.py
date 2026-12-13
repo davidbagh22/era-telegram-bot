@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from datetime import datetime, timezone
 from typing import Literal
 
@@ -19,6 +21,8 @@ from app.services.audit_service import audit
 from app.services.feature_flags import Feature
 from app.services.notification_service import notify_admins
 from app.services.points_service import total_points
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["era-pro"])
 
@@ -332,8 +336,8 @@ async def decide_era_pro_application(
         }[payload.decision]
         try:
             await bot.send_message(applicant.telegram_id, text)
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("ERA Pro decision notification not delivered: %s", type(exc).__name__)
 
     points = await total_points(session, applicant.id)
     base = _application_out(application)

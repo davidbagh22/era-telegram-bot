@@ -514,7 +514,7 @@ async def build_home_snapshot(session: AsyncSession, user: User) -> HomeSnapshot
     active_task = returned_task or await _active_task(session, user.id)
     if returned_task is not None and active_task is not None:
         # Ephemeral UI flag — not persisted.
-        setattr(active_task, "_home_needs_revision", True)
+        active_task._home_needs_revision = True
     nearest_event_row = await _nearest_event(session, user.id)
     active_project = await _active_project(session, user.id)
     growth = growth_progress_for(user)

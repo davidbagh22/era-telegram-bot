@@ -33,7 +33,7 @@ def _label(mapping: dict, value: object, fallback: str = "не указан") ->
         return fallback
     try:
         return mapping.get(type(next(iter(mapping)))(value), str(value))
-    except Exception:
+    except Exception:  # noqa: BLE001
         return mapping.get(value, str(value))
 
 

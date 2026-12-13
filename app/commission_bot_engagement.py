@@ -284,7 +284,7 @@ def _dict(value: Any) -> dict[str, Any]:
         try:
             decoded = json.loads(value)
             return decoded if isinstance(decoded, dict) else {}
-        except Exception:
+        except Exception:  # noqa: BLE001
             return {}
     return {}
 
@@ -473,7 +473,7 @@ class CommissionBotEngagement(CommissionBotAnalytics):
             except (TelegramNetworkError, TelegramServerError) as exc:
                 last = exc
                 await asyncio.sleep(attempt * 1.5)
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 last = exc
                 break
         return None, 3, last
@@ -583,7 +583,7 @@ class CommissionBotEngagement(CommissionBotAnalytics):
                     "UPDATE survey_recipients SET status='sent',attempts=attempts+1,error=NULL,invited_at=NOW() WHERE run_id=$1 AND telegram_id=$2",
                     run_id, recipient["telegram_id"],
                 )
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001
                 await self.execute(
                     "UPDATE survey_recipients SET status='failed',attempts=attempts+1,error=$3 WHERE run_id=$1 AND telegram_id=$2",
                     run_id, recipient["telegram_id"], str(exc)[:500],

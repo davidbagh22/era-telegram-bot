@@ -95,8 +95,8 @@ async def refresh_sources(session, bot, settings, *, now=None):
         try:
             chat = await bot.get_chat('@' + settings.era_channel_username.removeprefix('@'))
             settings.era_channel_id = chat.id
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("ERA channel lookup failed: %s", type(exc).__name__)
     acknowledgements = []
     for kind, chat_id in source_targets(settings).items():
         gap_version = _coverage_gaps.get(chat_id)
@@ -111,7 +111,7 @@ async def refresh_sources(session, bot, settings, *, now=None):
                         status, detail = 'limited', 'privacy_mode_limits_messages'
                 else:
                     status, detail = 'unavailable', 'bot_is_not_administrator'
-        except Exception:
+        except Exception:  # noqa: BLE001
             # Do not persist exception strings: they can contain URLs or sensitive metadata.
             status, detail = 'unavailable', 'telegram_permission_check_failed'
         row = await session.get(TelegramAnalyticsSource, chat_id)

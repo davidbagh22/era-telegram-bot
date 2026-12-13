@@ -77,7 +77,7 @@ def _local_now(tz_name: str, now_utc: datetime | None = None) -> datetime:
     base = now_utc or datetime.now(timezone.utc)
     try:
         return base.astimezone(ZoneInfo(tz_name))
-    except Exception:
+    except Exception:  # noqa: BLE001
         return base.astimezone(ZoneInfo(DEFAULT_TZ))
 
 
@@ -235,7 +235,7 @@ class CommissionBotResilient(CommissionBotOnlineOnly):
     async def _edit_or_send(self, c: CallbackQuery, text: str, markup) -> None:
         try:
             await c.message.edit_text(text, reply_markup=markup)
-        except Exception:
+        except Exception:  # noqa: BLE001
             await c.message.answer(text, reply_markup=markup)
 
     async def _show_event_date_picker(self, chat_id: int, uid: int, p: dict) -> None:
@@ -623,7 +623,7 @@ class CommissionBotResilient(CommissionBotOnlineOnly):
                         value = int(text)
                         if value <= 0:
                             raise ValueError
-                    except Exception:
+                    except Exception:  # noqa: BLE001
                         return await m.answer("Введи положительное число или /skip.")
                     p["capacity"] = value
                 return await self._show_deadline_picker(m.chat.id, user["telegram_id"], p)
@@ -689,7 +689,7 @@ class CommissionBotResilient(CommissionBotOnlineOnly):
                 day = date.fromisoformat(chosen_date)
                 tz_name = p.get("event_timezone") or DEFAULT_TZ
                 local_dt = datetime.combine(day, time(hh, mm), tzinfo=ZoneInfo(tz_name))
-            except Exception:
+            except Exception:  # noqa: BLE001
                 return
             await self._advance_after_event_datetime(
                 c.message.chat.id, c.from_user.id, p, local_dt.astimezone(timezone.utc)

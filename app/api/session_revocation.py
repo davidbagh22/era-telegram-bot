@@ -35,8 +35,8 @@ async def revoke_user_sessions(redis, telegram_id: int | None) -> bool:
             _key(telegram_id), int(time.time() * 1000), ex=SESSION_TTL_SECONDS + 60
         )
         return True
-    except Exception:
-        logger.warning("session revocation not stored for user (redis unavailable)")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Session revocation not stored (redis unavailable): %s", type(exc).__name__)
         return False
 
 
@@ -50,7 +50,8 @@ async def is_session_revoked(redis, telegram_id: int, issued_at_ms: int | None) 
         return False
     try:
         raw = await redis.get(_key(telegram_id))
-    except Exception:
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Session revocation check skipped (redis unavailable): %s", type(exc).__name__)
         return False
     if raw is None:
         return False

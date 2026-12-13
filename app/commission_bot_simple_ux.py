@@ -442,7 +442,7 @@ class CommissionBotSimpleUX(CommissionBotHardened):
             try:
                 dt = datetime.fromisoformat(p["event_at"])
                 event_at = _localize(dt, p.get("event_timezone") or DEFAULT_TZ)
-            except Exception:
+            except Exception:  # noqa: BLE001
                 event_at = str(p.get("event_at"))
         reg_labels = {"internal": "В боте", "external": "По ссылке", "none": "Не нужна"}
         reminders = p.get("reminders") or []

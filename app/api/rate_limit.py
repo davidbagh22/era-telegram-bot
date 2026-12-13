@@ -69,8 +69,11 @@ async def enforce_rate_limit(
             count = await redis.incr(key)
             if count == 1:
                 await redis.expire(key, window_seconds)
-        except Exception:
-            logger.warning("rate limit redis unavailable; using in-process fallback")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "Rate limiter redis unavailable, using in-process fallback: %s",
+                type(exc).__name__,
+            )
             count = None
     if count is None:
         count = _local_incr(key, bucket)

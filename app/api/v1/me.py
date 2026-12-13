@@ -56,5 +56,5 @@ async def update_ui_preferences(
     try:
         row = await ui_prefs.set_accent_color(session, user.id, payload.accent_color)
     except ui_prefs.InvalidAccentColor:
-        raise HTTPException(status_code=422, detail="invalid_accent_color")
+        raise HTTPException(status_code=422, detail="invalid_accent_color") from None
     return _preferences_out(row)

@@ -396,8 +396,8 @@ class CommissionBotPlus(CommissionBot):
                         f"Новая публикация на согласовании:\n<b>{_safe(b['title'])}</b>",
                         reply_markup=_kb([[('Проверить', f"review:{b['id']}")]]),
                     )
-                except Exception:
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("Review request notification not delivered: %s", type(exc).__name__)
             await c.message.answer(f"Отправлено на согласование ✅\nПубликация #{b['id']}")
 
         @r.callback_query(F.data == "team:menu")
@@ -508,8 +508,8 @@ class CommissionBotPlus(CommissionBot):
             await c.message.answer(f"Готово ✅ Новая роль: <b>{_role_label(role)}</b>")
             try:
                 await self.bot.send_message(uid, f"Ваша роль в боте изменена: <b>{_role_label(role)}</b>")
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Role change notice not delivered: %s", type(exc).__name__)
 
         @r.callback_query(F.data == "regadmin:list")
         async def registration_admin_list(c: CallbackQuery):
