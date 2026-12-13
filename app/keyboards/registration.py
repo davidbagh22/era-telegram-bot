@@ -191,11 +191,15 @@ def registration_resume_keyboard() -> InlineKeyboardMarkup:
     ])
 
 
-def pending_registration_keyboard(channel_url: str, *, can_reapply: bool = False) -> InlineKeyboardMarkup:
+def pending_registration_keyboard(
+    channel_url: str, *, can_reapply: bool = False, can_ask: bool = False,
+) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=([
             [InlineKeyboardButton(text="✏️ Дополнить и подать повторно", callback_data="registration:reapply")]
-        ] if can_reapply else []) + [
+        ] if can_reapply else []) + ([
+            [InlineKeyboardButton(text="❓ Задать вопрос", callback_data="question:start")]
+        ] if can_ask else []) + [
             [
                 InlineKeyboardButton(
                     text="Проверить статус заявки",

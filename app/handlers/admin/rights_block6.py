@@ -42,14 +42,14 @@ router = Router(name="admin_rights_block6")
 def _role_label(value: str | Role | None) -> str:
     try:
         return ROLE_LABELS[Role(value)]
-    except Exception:
+    except Exception:  # noqa: BLE001
         return str(value or "не указана")
 
 
 def _status_label(value: str | ParticipationStatus | None) -> str:
     try:
         return STATUS_LABELS[ParticipationStatus(value)]
-    except Exception:
+    except Exception:  # noqa: BLE001
         return str(value or "не указан")
 
 

@@ -33,8 +33,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && pg_dump --version \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements.txt requirements-lock.txt ./
+RUN pip install --no-cache-dir -r requirements.txt -c requirements-lock.txt
 
 COPY . .
 COPY --from=miniapp-build /miniapp/dist ./frontend/dist

@@ -45,7 +45,7 @@ async def version_command(
     try:
         me = await bot.get_me()
         bot_identity = f"@{me.username} (номер {me.id})"
-    except Exception:
+    except Exception:  # noqa: BLE001
         bot_identity = "ошибка запроса к Telegram"
 
     try:
@@ -54,7 +54,7 @@ async def version_command(
         menu_button_line = menu_types.get(menu_button.type, menu_button.type)
         if menu_button.type == "web_app":
             menu_button_line += f" → {menu_button.web_app.url}"
-    except Exception:
+    except Exception:  # noqa: BLE001
         menu_button_line = "ошибка запроса к Telegram"
 
     try:
@@ -65,13 +65,13 @@ async def version_command(
             + (f", последняя ошибка: {webhook_info.last_error_message}" if webhook_info.last_error_message else "")
             + ")"
         )
-    except Exception:
+    except Exception:  # noqa: BLE001
         webhook_line = "ошибка запроса к Telegram"
 
     try:
         await session.execute(sql_text("SELECT 1"))
         db_line = "доступна"
-    except Exception:
+    except Exception:  # noqa: BLE001
         db_line = "НЕДОСТУПНА"
 
     environment_label = "Render" if environment == "render" else "локальная / другая"

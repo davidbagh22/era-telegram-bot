@@ -55,9 +55,42 @@ async def _refresh_leaders_card(session: AsyncSession, bot, settings: Settings, 
         logger.exception("Leaders card refresh failed task=%s", getattr(task, "id", None))
         try:
             await session.rollback()
-        except Exception:
+        except Exception:  # noqa: BLE001
             pass
         return False
+
+
+async def _notify_assignee(
+    session: AsyncSession,
+    bot,
+    task: Task,
+    assignee: User,
+    text: str,
+    *,
+    actor_id: int,
+    decision: str,
+    reply_to: Message | None,
+) -> bool:
+    """DM the assignee; on failure tell the leaders chat and write an audit row."""
+    if await safe_send(bot, assignee.telegram_id, text):
+        return True
+    await audit(
+        session,
+        actor_id=actor_id,
+        action="task.participant_notify_failed",
+        entity_type="task",
+        entity_id=task.id,
+        new_value={"decision": decision, "assignee_id": assignee.id},
+    )
+    if reply_to is not None:
+        try:
+            await reply_to.reply(
+                f"⚠️ Участнику не доставлено уведомление по задаче #{task.id}: "
+                "бот не смог написать в личку. Свяжитесь с исполнителем вручную."
+            )
+        except TelegramAPIError:
+            logger.exception("Could not warn leaders chat about undelivered task #%s", task.id)
+    return False
 
 
 @router.message(Command("team_tasks"), F.chat.type == "private")
@@ -370,10 +403,10 @@ async def handle_leaders_task_card_action(
         await _refresh_leaders_card(session, bot, settings, task)
         await call.answer("Результат принят. Баллы начислены по правилам ЭРА.")
         if result.participant_notice:
-            try:
-                await bot.send_message(assignee.telegram_id, result.participant_notice)
-            except TelegramAPIError:
-                pass
+            await _notify_assignee(
+                session, bot, task, assignee, result.participant_notice,
+                actor_id=user.id, decision="approved", reply_to=call.message,
+            )
         return
     await call.answer()
 
@@ -539,10 +572,10 @@ async def return_leaders_task_result(
         entity_id=task.id,
     )
     if result.participant_notice:
-        try:
-            await bot.send_message(assignee.telegram_id, result.participant_notice)
-        except TelegramAPIError:
-            pass
+        await _notify_assignee(
+            session, bot, task, assignee, result.participant_notice,
+            actor_id=user.id, decision="revision", reply_to=message,
+        )
     await state.clear()
     synced = await _refresh_leaders_card(session, bot, settings, task)
     suffix = " Карточка обновлена." if synced else ""
@@ -741,7 +774,7 @@ async def finish_group_task(
     try:
         await sync_one_card(session, bot, settings, task)
         await session.commit()
-    except Exception:
+    except Exception:  # noqa: BLE001
         # The Telegram result may be unknown. Never retry a direct send here.
         await session.rollback()
         await message.reply(

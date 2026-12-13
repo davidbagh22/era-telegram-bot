@@ -148,7 +148,7 @@ class CommissionBotOnlineOps(CommissionBotEngagement):
     def _event_join_url(self, b) -> str | None:
         try:
             return b["join_url"] or (b["event_location"] if b["event_format"] == "online" and str(b["event_location"] or "").startswith(("http://", "https://")) else None)
-        except Exception:
+        except Exception:  # noqa: BLE001
             return None
 
     async def register(self, chat_id: int, user, bid: int):
@@ -256,7 +256,7 @@ class CommissionBotOnlineOps(CommissionBotEngagement):
             await self.bot.send_message(uid, text, reply_markup=markup, disable_web_page_preview=True)
             await self.execute("UPDATE event_service_notifications SET status='sent',error=NULL,sent_at=NOW() WHERE dedupe_key=$1", key)
             return True
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001
             await self.execute("UPDATE event_service_notifications SET status='failed',error=$2 WHERE dedupe_key=$1", key, str(exc)[:500])
             return False
 
@@ -597,7 +597,7 @@ class CommissionBotOnlineOps(CommissionBotEngagement):
                 if not (m.document.file_name or "").lower().endswith(".xlsx"):return await m.answer("Нужен файл .xlsx.")
                 file=await self.bot.get_file(m.document.file_id); buf=io.BytesIO(); await self.bot.download_file(file.file_path,destination=buf); buf.seek(0)
                 try: wb=load_workbook(buf,read_only=True,data_only=True); ws=wb.active; headers=[str(x.value or "").strip().lower() for x in ws[1]]
-                except Exception:return await m.answer("Не смог прочитать Excel. Проверь, что это обычный .xlsx файл.")
+                except Exception:return await m.answer("Не смог прочитать Excel. Проверь, что это обычный .xlsx файл.")  # noqa: BLE001
                 def col(*names):
                     for n in names:
                         if n in headers:return headers.index(n)
@@ -609,7 +609,7 @@ class CommissionBotOnlineOps(CommissionBotEngagement):
                     source_col=col("source","источник")
                     for row in ws.iter_rows(min_row=2,values_only=True):
                         try: uid=int(row[id_col])
-                        except Exception: bad+=1; continue
+                        except Exception: bad+=1; continue  # noqa: BLE001
                         if not await self.fetchrow("SELECT 1 FROM users WHERE telegram_id=$1",uid): unknown+=1; continue
                         source=str(row[source_col] or "excel")[:100] if source_col>=0 else "excel"
                         await self.execute("""INSERT INTO registrations(broadcast_id,telegram_id,status,source,updated_at) VALUES($1,$2,'registered',$3,NOW())
@@ -619,7 +619,7 @@ class CommissionBotOnlineOps(CommissionBotEngagement):
                     if url_col<0:return await m.answer("Не найден столбец certificate_url.")
                     for row in ws.iter_rows(min_row=2,values_only=True):
                         try: uid=int(row[id_col]); url=str(row[url_col] or "").strip()
-                        except Exception: bad+=1; continue
+                        except Exception: bad+=1; continue  # noqa: BLE001
                         if not url.startswith(("http://","https://")): bad+=1; continue
                         if not await self.fetchrow("SELECT 1 FROM users WHERE telegram_id=$1",uid): unknown+=1; continue
                         await self.execute("""INSERT INTO event_certificates(broadcast_id,telegram_id,certificate_url) VALUES($1,$2,$3)

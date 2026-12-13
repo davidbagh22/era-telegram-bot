@@ -40,7 +40,10 @@ type EventBoard = EventItem[] | "loading" | "error";
 let cachedEventBoard: EventItem[] | null = null;
 
 function greeting() {
-  const hour = new Date().getHours();
+  // Community lives in Yerevan; don't depend on the device clock's timezone.
+  const hour = Number(
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Yerevan", hour: "2-digit", hourCycle: "h23" }).format(new Date()),
+  );
   if (hour < 5) return "Доброй ночи";
   if (hour < 12) return "Доброе утро";
   if (hour < 18) return "Добрый день";

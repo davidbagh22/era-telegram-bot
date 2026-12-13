@@ -1,0 +1,199 @@
+# Exact versions used by Docker and CI (pip install -r requirements.txt -c requirements-lock.txt).
+# Regenerate with: bash scripts/update_requirements_lock.sh
+aiofiles==25.1.0
+    # via aiogram
+aiogram==3.34.0
+    # via -r requirements.txt
+aiohappyeyeballs==2.7.1
+    # via aiohttp
+aiohttp==3.14.5
+    # via aiogram
+aiosignal==1.4.0
+    # via aiohttp
+aiosqlite==0.22.1
+    # via -r requirements.txt
+alembic==1.20.1
+    # via -r requirements.txt
+annotated-doc==0.0.7
+    # via fastapi
+annotated-types==0.8.0
+    # via pydantic
+anyio==4.16.0
+    # via
+    #   fastapi
+    #   httpx
+    #   httpx2
+    #   openai
+    #   starlette
+    #   watchfiles
+apscheduler==3.11.3
+    # via -r requirements.txt
+asyncpg==0.32.0
+    # via -r requirements.txt
+attrs==26.1.0
+    # via aiohttp
+certifi==2026.11.20
+    # via
+    #   aiogram
+    #   httpcore
+    #   httpx
+    #   sentry-sdk
+cffi==2.1.1
+    # via cryptography
+charset-normalizer==3.5.3
+    # via reportlab
+click==8.5.1
+    # via uvicorn
+cryptography==51.0.1
+    # via pyjwt
+distro==1.9.0
+    # via openai
+et-xmlfile==2.0.0
+    # via openpyxl
+fastapi==0.168.0
+    # via -r requirements.txt
+frozenlist==1.8.0
+    # via
+    #   aiohttp
+    #   aiosignal
+greenlet==3.5.6
+    # via
+    #   -r requirements.txt
+    #   sqlalchemy
+h11==0.16.0
+    # via
+    #   httpcore
+    #   httpcore2
+    #   uvicorn
+httpcore==1.0.9
+    # via httpx
+httpcore2==2.18.1
+    # via httpx2
+httptools==0.9.0
+    # via uvicorn
+httpx==0.29.0
+    # via
+    #   -r requirements.txt
+    #   openai
+httpx2==2.18.1
+    # via -r requirements.txt
+idna==3.22
+    # via
+    #   anyio
+    #   httpx
+    #   httpx2
+    #   yarl
+jiter==0.19.0
+    # via openai
+lxml==6.2.1
+    # via python-docx
+magic-filter==1.0.12
+    # via aiogram
+mako==1.4.3
+    # via alembic
+markupsafe==3.0.4
+    # via mako
+multidict==7.2.1
+    # via
+    #   aiohttp
+    #   yarl
+openai==1.109.1
+    # via -r requirements.txt
+openpyxl==3.1.5
+    # via -r requirements.txt
+opentelemetry-api==1.46.1
+    # via fastapi
+pillow==13.0.0
+    # via reportlab
+propcache==0.5.4
+    # via
+    #   aiohttp
+    #   yarl
+pycparser==3.12
+    # via cffi
+pydantic==2.14.4
+    # via
+    #   aiogram
+    #   fastapi
+    #   openai
+    #   pydantic-settings
+pydantic-core==2.50.5
+    # via pydantic
+pydantic-settings==2.16.4
+    # via -r requirements.txt
+pyjwt==2.15.1
+    # via
+    #   -r requirements.txt
+    #   redis
+pypdf==6.21.4
+    # via -r requirements.txt
+python-docx==1.2.0
+    # via -r requirements.txt
+python-dotenv==1.2.4
+    # via
+    #   -r requirements.txt
+    #   pydantic-settings
+    #   uvicorn
+python-multipart==0.0.34
+    # via -r requirements.txt
+pyyaml==6.0.4
+    # via uvicorn
+redis==5.3.1
+    # via -r requirements.txt
+reportlab==4.5.1
+    # via -r requirements.txt
+segno==1.6.6
+    # via -r requirements.txt
+sentry-sdk==2.78.0
+    # via -r requirements.txt
+sniffio==1.3.1
+    # via openai
+sqlalchemy==2.1.10
+    # via
+    #   -r requirements.txt
+    #   alembic
+starlette==1.10.0
+    # via fastapi
+tqdm==4.70.1
+    # via openai
+truststore==0.10.5
+    # via
+    #   httpcore2
+    #   httpx2
+typing-extensions==4.16.0
+    # via
+    #   aiogram
+    #   aiohttp
+    #   aiosignal
+    #   alembic
+    #   anyio
+    #   fastapi
+    #   httpx2
+    #   openai
+    #   opentelemetry-api
+    #   pydantic
+    #   pydantic-core
+    #   pydantic-settings
+    #   python-docx
+    #   sqlalchemy
+    #   starlette
+    #   typing-inspection
+typing-inspection==0.4.5
+    # via
+    #   fastapi
+    #   pydantic
+    #   pydantic-settings
+tzlocal==5.4.5
+    # via apscheduler
+urllib3==2.8.0
+    # via sentry-sdk
+uvicorn==0.56.0
+    # via -r requirements.txt
+uvloop==0.24.0
+    # via uvicorn
+watchfiles==1.3.0
+    # via uvicorn
+websockets==17.4
+    # via uvicorn
+yarl==1.25.1
+    # via aiohttp

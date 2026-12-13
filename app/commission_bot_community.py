@@ -93,7 +93,7 @@ def _json_list(value) -> list:
         try:
             decoded = json.loads(value)
             return decoded if isinstance(decoded, list) else []
-        except Exception:
+        except Exception:  # noqa: BLE001
             return []
     return []
 
@@ -408,8 +408,8 @@ class CommissionBotCommunity(CommissionBotUX):
                     f"<b>{_safe(prefix)} · #{ticket_id}</b>\n\n👤 {_safe(name)}\n🌍 {_safe(ticket['country_name'] or '—')}\nТема: {_safe(SUPPORT_TOPICS.get(ticket['topic'], ticket['topic']))}",
                     reply_markup=_kb([[("Открыть обращение", f"support:staff:{ticket_id}")]]),
                 )
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Support staff notification not delivered: %s", type(exc).__name__)
 
     async def _show_support_inbox(self, chat_id: int, user) -> None:
         if user["role"] not in {"owner", "admin", "editor"}:
@@ -633,8 +633,8 @@ class CommissionBotCommunity(CommissionBotUX):
             if ticket:
                 try:
                     await self.bot.send_message(ticket["user_id"], f"Обращение #{ticket_id} закрыто ✅\nЕсли появится новый вопрос — создай новое обращение в разделе «Связаться».")
-                except Exception:
-                    pass
+                except Exception as exc:  # noqa: BLE001
+                    log.warning("Support ticket close notice not delivered: %s", type(exc).__name__)
             await c.message.answer("Обращение закрыто ✅")
 
         @r.callback_query(F.data.startswith("regadmin:export:"))
@@ -697,7 +697,7 @@ class CommissionBotCommunity(CommissionBotUX):
                     age = int(text)
                     if age < 10 or age > 100:
                         raise ValueError
-                except Exception:
+                except Exception:  # noqa: BLE001
                     return await m.answer("Отправь возраст числом от 10 до 100.")
                 await self.execute("UPDATE users SET age=$2,updated_at=NOW() WHERE telegram_id=$1", user["telegram_id"], age)
                 await self.state_set(user["telegram_id"], "regprofile10:city", payload)

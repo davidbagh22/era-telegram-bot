@@ -14,6 +14,7 @@ from app.services.support_service import create_support_question, deliver_suppor
 from app.services.support_service import (CATEGORIES, append_support_message, support_actor,
     support_thread, deliver_support_thread_messages, support_attachment, support_message_input)
 from app.services.feature_flags import Feature, feature_enabled
+from app.handlers.registration import can_ask_as_rejected
 from app.handlers.support_thread_views import show_my_support, show_support_thread
 from app.states.question import QuestionStates
 from app.utils import texts
@@ -21,6 +22,7 @@ from app.utils.constants import ApplicationStatus
 from app.utils.validators import clean_text
 
 router = Router(name="questions")
+REJECTED_LIMIT_TEXT = "Вы уже отправили несколько вопросов за неделю. Команда ЭРА ответит на них в этом чате."
 logger = logging.getLogger(__name__)
 
 
@@ -28,11 +30,14 @@ async def _begin_question(
     message: Message, state: FSMContext, user: User | None, faq_context: dict | None = None,
     settings: Settings | None = None,
 ) -> None:
-    if not user or user.application_status != ApplicationStatus.APPROVED or user.is_blocked or user.is_archived:
+    rejected = can_ask_as_rejected(user)
+    if not rejected and (
+        not user or user.application_status != ApplicationStatus.APPROVED or user.is_blocked or user.is_archived
+    ):
         await message.answer(texts.APPLICATION_PENDING)
         return
     await state.clear()
-    if settings and feature_enabled(settings, Feature.SUPPORT_THREADS, user.telegram_id) and not faq_context:
+    if not rejected and settings and feature_enabled(settings, Feature.SUPPORT_THREADS, user.telegram_id) and not faq_context:
         await state.set_state(QuestionStates.category)
         await message.answer('💬 Обращение в ЭРА\n\nВыберите тему. Переписку видите вы и уполномоченные администраторы. '
             'Обращение не анонимное. Ориентир первого ответа — 24 часа.',
@@ -131,11 +136,13 @@ async def _save_question(
             text=(f"Тема: {topic}\n\n" if topic else "") + value, file_id=file_id,
             context={"category": context.get("category"), "question": context.get("question")} if context else None,
         )
-    except PermissionError:
+    except PermissionError as exc:
         await state.clear()
-        await message.answer(texts.APPLICATION_PENDING)
+        await message.answer(REJECTED_LIMIT_TEXT if str(exc) == 'rejected_question_limit' else texts.APPLICATION_PENDING)
         return
-    if created and settings and feature_enabled(settings, Feature.SUPPORT_THREADS, user.telegram_id):
+    threads = user.application_status == ApplicationStatus.APPROVED and bool(
+        settings and feature_enabled(settings, Feature.SUPPORT_THREADS, user.telegram_id))
+    if created and threads:
         question.category = data.get('support_category', 'general')
     await session.commit()
     await state.clear()
@@ -143,11 +150,11 @@ async def _save_question(
         texts.QUESTION_DONE + f"\n\nНомер обращения: #{question.id}",
         reply_markup=(get_faq_answer_keyboard(context["back"]) if context else
             InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='💬 Мои обращения', callback_data='support:mine:page:0')]])
-            if feature_enabled(settings, Feature.SUPPORT_THREADS, user.telegram_id) else None),
+            if threads else None),
     )
     try:
         await deliver_support_intake_notices(bot, settings, async_sessionmaker(session.bind, expire_on_commit=False))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         logger.warning("Support intake notice deferred code=%s", type(exc).__name__)
 
 
@@ -253,5 +260,5 @@ async def question_followup(message: Message, state: FSMContext, user: User | No
     await message.answer('✅ Дополнение сохранено. Ответ появится здесь и в истории /my_questions.')
     try:
         await deliver_support_thread_messages(bot, settings, async_sessionmaker(session.bind, expire_on_commit=False))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         logger.warning('Support thread delivery deferred code=%s', type(exc).__name__)

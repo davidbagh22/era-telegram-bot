@@ -194,7 +194,7 @@ async def _delivery_check(session) -> HealthCheck:
             )
             or 0
         )
-    except Exception as exc:  # pragma: no cover
+    except Exception as exc:  # pragma: no cover  # noqa: BLE001
         return HealthCheck(
             "task_delivery",
             "Доставка задач",
@@ -232,7 +232,7 @@ async def _points_integrity_check(session) -> HealthCheck:
                 )
             ).scalars()
         )
-    except Exception as exc:  # pragma: no cover
+    except Exception as exc:  # pragma: no cover  # noqa: BLE001
         return HealthCheck(
             "points_integrity",
             "Целостность баллов",
@@ -281,7 +281,7 @@ async def _backup_check(session) -> HealthCheck:
         latest = await session.scalar(
             select(BackupHistory).order_by(BackupHistory.created_at.desc()).limit(1)
         )
-    except Exception as exc:  # pragma: no cover
+    except Exception as exc:  # pragma: no cover  # noqa: BLE001
         return HealthCheck(
             "backup",
             "Резервное копирование",
