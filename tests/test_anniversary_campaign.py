@@ -19,27 +19,27 @@ from app.services.event_service import register_for_event
 from app.utils.constants import ApplicationStatus, Role
 
 
-# The campaign ended on 2026-12-12; tests that rely on "now" must not depend
-# on the wall clock, otherwise they break after the real STOP date.
-FROZEN_NOW = datetime(2026, 12, 10, 12, tzinfo=campaign.TZ)
+# Fixed moment inside the campaign window (before STOP, after all past
+# reminder slots' 1h grace) so tests don't depend on the wall clock.
+IN_WINDOW = datetime(2026, 12, 1, 12, tzinfo=campaign.TZ)
 
 
 class _FrozenDatetime(datetime):
     @classmethod
     def now(cls, tz=None):
-        return FROZEN_NOW if tz is None else FROZEN_NOW.astimezone(tz)
+        return IN_WINDOW if tz is None else IN_WINDOW.astimezone(tz)
+
+
+# Modules whose wall-clock reads decide campaign/registration windows.
+_CLOCK_TARGETS = (
+    'app.services.anniversary_campaign_service.datetime',
+    'app.services.anniversary_registration_service.datetime',
+    'app.services.event_registration_policy.datetime',
+)
 
 
 class CampaignTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.clock = [
-            patch('app.services.anniversary_campaign_service.datetime', _FrozenDatetime),
-            patch('app.services.anniversary_registration_service.datetime', _FrozenDatetime),
-            patch('app.services.event_registration_policy.datetime', _FrozenDatetime),
-        ]
-        for clock in self.clock:
-            clock.start()
-            self.addCleanup(clock.stop)
         self.tmp = tempfile.TemporaryDirectory()
         self.url = 'sqlite+aiosqlite:///' + str(Path(self.tmp.name) / 'test.db')
         self.engine = create_async_engine(self.url)
@@ -57,8 +57,13 @@ class CampaignTests(unittest.IsolatedAsyncioTestCase):
             await session.commit()
         self.topic = patch.object(campaign, 'ensure_topic', AsyncMock(return_value=77))
         self.topic.start()
+        self.clocks = [patch(target, _FrozenDatetime) for target in _CLOCK_TARGETS]
+        for clock in self.clocks:
+            clock.start()
 
     async def asyncTearDown(self):
+        for clock in self.clocks:
+            clock.stop()
         self.topic.stop()
         await self.engine.dispose()
         notification_service._session_factory.cache_clear()
@@ -179,9 +184,9 @@ class CampaignTests(unittest.IsolatedAsyncioTestCase):
         self.bot.send_photo.assert_not_awaited()
         self.settings.anniversary_2026_campaign = 'off'
         with patch.object(notification_service, '_session_factory', return_value=self.factory):
-            # ACTIVE_KEY publish still delivers; wall-clock now only fires initial
+            # ACTIVE_KEY publish still delivers; in-window now only fires initial
             # (past reminder slots are intentionally skipped by late-activation guard).
-            await campaign.run_campaign(self.bot, self.settings, self.factory, now=FROZEN_NOW)
+            await campaign.run_campaign(self.bot, self.settings, self.factory, now=IN_WINDOW)
         self.assertEqual(self.bot.send_photo.await_count, 2)
         snapshot = await campaign.campaign_snapshot(self.factory)
         self.assertTrue(all(':initial' in r['key'] for r in snapshot['receipts']))
@@ -192,8 +197,8 @@ class CampaignTests(unittest.IsolatedAsyncioTestCase):
         sha = 'ab' * 20
         with patch.dict('os.environ', {'RENDER': 'true', 'RENDER_GIT_COMMIT': sha}, clear=False), \
              patch.object(notification_service, '_session_factory', return_value=self.factory):
-            await campaign.run_campaign(self.bot, self.settings, self.factory, now=FROZEN_NOW)
-            await campaign.run_campaign(self.bot, self.settings, self.factory, now=FROZEN_NOW)
+            await campaign.run_campaign(self.bot, self.settings, self.factory, now=IN_WINDOW)
+            await campaign.run_campaign(self.bot, self.settings, self.factory, now=IN_WINDOW)
         snapshot = await campaign.campaign_snapshot(self.factory)
         self.assertTrue(snapshot['prepared'])
         self.assertEqual(snapshot['active']['mode'], 'publish')
@@ -204,7 +209,7 @@ class CampaignTests(unittest.IsolatedAsyncioTestCase):
     async def test_owner_render_activate_skipped_without_render(self):
         self.settings.anniversary_2026_campaign = 'off'
         with patch.dict('os.environ', {'RENDER': '', 'RENDER_SERVICE_ID': ''}, clear=False):
-            await campaign.run_campaign(self.bot, self.settings, self.factory, now=FROZEN_NOW)
+            await campaign.run_campaign(self.bot, self.settings, self.factory, now=IN_WINDOW)
         snapshot = await campaign.campaign_snapshot(self.factory)
         self.assertFalse(snapshot.get('prepared'))
         self.bot.send_photo.assert_not_awaited()
