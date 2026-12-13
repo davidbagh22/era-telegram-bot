@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.deps import get_current_user, get_session, get_settings
+from app.api.v1.events import _EventCardContext
 from app.api.v1.router import api_router
 from app.config import Settings
 from app.database.event_experience import EventExperience
@@ -119,8 +120,10 @@ class EventsApiTests(unittest.TestCase):
                 "app.api.v1.events.list_events",
                 new=AsyncMock(return_value=[(_event(), None)]),
             ),
-            patch("app.api.v1.events.available_places", new=AsyncMock(return_value="5")),
-            patch("app.api.v1.events.registered_count", new=AsyncMock(return_value=0)),
+            patch(
+                "app.api.v1.events._load_event_card_context",
+                new=AsyncMock(return_value=_EventCardContext()),
+            ),
         ):
             response = client.get("/api/v1/events", params={"scope": "all"})
         self.assertEqual(response.status_code, 200)

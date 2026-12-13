@@ -1,11 +1,10 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import type { TabKey } from "../components/FloatingNav";
 import { useAuth } from "../hooks/useAuth";
 import { useAccentSync } from "../theme/accentStore";
 import { AdminLayout } from "../layouts/AdminLayout";
 import { LeaderLayout } from "../layouts/LeaderLayout";
 import { UserLayout } from "../layouts/UserLayout";
-import { AdminScreen } from "../screens/AdminScreen";
 import { ActivityScreen } from "../screens/ActivityScreen";
 import { AuthErrorScreen } from "../screens/AuthErrorScreen";
 import { BlockedScreen } from "../screens/BlockedScreen";
@@ -15,7 +14,6 @@ import { EraProScreen } from "../screens/EraProScreen";
 import { EventsScreen } from "../screens/EventsScreen";
 import { HomeScreen } from "../screens/HomeScreen";
 import { IdeasScreen } from "../screens/IdeasScreen";
-import { LeaderScreen } from "../screens/LeaderScreen";
 import { ObjectUnavailableScreen } from "../screens/ObjectUnavailableScreen";
 import { PendingScreen } from "../screens/PendingScreen";
 import { PeopleScreen } from "../screens/PeopleScreen";
@@ -26,8 +24,24 @@ import { TasksScreen } from "../screens/TasksScreen";
 import { TeamsScreen } from "../screens/TeamsScreen";
 import { UserPublicProfileScreen } from "../screens/UserPublicProfileScreen";
 import { VectorHomeScreen } from "../screens/VectorHomeScreen";
-import { AdminEventsScreen } from "../screens/admin/AdminEventsScreen";
 import type { MiniAppUserSummary } from "../types/auth";
+import { LoadingRegion, SkeletonList } from "../components/Skeleton";
+
+// Admin/leader workspaces are only for a few users: load them on demand so
+// participants do not download that code on first open.
+const AdminScreen = lazy(() => import("../screens/AdminScreen").then((m) => ({ default: m.AdminScreen })));
+const LeaderScreen = lazy(() => import("../screens/LeaderScreen").then((m) => ({ default: m.LeaderScreen })));
+const AdminEventsScreen = lazy(() =>
+  import("../screens/admin/AdminEventsScreen").then((m) => ({ default: m.AdminEventsScreen })),
+);
+
+function WorkspaceFallback() {
+  return (
+    <LoadingRegion label="Загрузка раздела">
+      <SkeletonList count={3} />
+    </LoadingRegion>
+  );
+}
 
 type LegacyActivitySection = "events" | "tasks" | "calendar" | "history";
 type WorkspaceKind = "admin" | "leader";
@@ -429,10 +443,10 @@ export function App() {
   const leaderWorkspaceRequested = user.is_leader && (inWorkspace || deepLink?.workspace === "leader");
 
   if (adminWorkspaceRequested) {
-    return <AdminLayout onExitWorkspace={exitWorkspace}>{deepLink?.adminEventId ? <AdminEventsScreen initialEventId={deepLink.adminEventId} /> : initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <AdminScreen />}</AdminLayout>;
+    return <AdminLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{deepLink?.adminEventId ? <AdminEventsScreen initialEventId={deepLink.adminEventId} /> : initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <AdminScreen />}</Suspense></AdminLayout>;
   }
   if (leaderWorkspaceRequested) {
-    return <LeaderLayout onExitWorkspace={exitWorkspace}>{initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <LeaderScreen />}</LeaderLayout>;
+    return <LeaderLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <LeaderScreen />}</Suspense></LeaderLayout>;
   }
 
   return (
