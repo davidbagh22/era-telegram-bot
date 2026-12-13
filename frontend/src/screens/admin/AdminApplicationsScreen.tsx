@@ -351,6 +351,10 @@ export function AdminApplicationsScreen({ initialApplicationId = null }: { initi
     [refresh],
   );
 
+  const deliveryNotice = deliveryWarning ? (
+    <p role="status" style={{ color: "var(--era-warning)", fontSize: "0.8125rem", margin: 0 }}>{deliveryWarning}</p>
+  ) : null;
+
   if (state.status === "loading") {
     return <p style={{ color: "var(--era-text-muted)" }}>Загрузка полной анкеты и фотографии…</p>;
   }
@@ -358,7 +362,12 @@ export function AdminApplicationsScreen({ initialApplicationId = null }: { initi
     return <EmptyState text="Не удалось загрузить заявки." />;
   }
   if (state.data.length === 0) {
-    return <EmptyState text="Новых заявок нет." />;
+    return (
+      <>
+        {deliveryNotice}
+        <EmptyState text="Новых заявок нет." />
+      </>
+    );
   }
 
   const focusedExists = initialApplicationId !== null && state.data.some((item) => item.id === initialApplicationId);
@@ -385,9 +394,7 @@ export function AdminApplicationsScreen({ initialApplicationId = null }: { initi
       {actionError && (
         <p style={{ color: "var(--era-error)", fontSize: "0.8125rem", margin: 0 }}>{actionError}</p>
       )}
-      {deliveryWarning && (
-        <p role="status" style={{ color: "var(--era-warning)", fontSize: "0.8125rem", margin: 0 }}>{deliveryWarning}</p>
-      )}
+      {deliveryNotice}
       {applications.map((application) => {
         const fullName = `${application.first_name} ${application.last_name ?? ""}`.trim();
         return (
