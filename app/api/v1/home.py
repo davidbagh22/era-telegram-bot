@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, ConfigDict
@@ -11,11 +10,11 @@ from app.api.deps import get_current_user, get_session
 from app.api.v1.events import EventOut, _get_registration, _to_event_out
 from app.database.models import User
 from app.services import anniversary_registration_service as anniversary
-from app.services.home_service import build_home_snapshot
 from app.services.daily_public_content_service import text_for_day
+from app.services.home_service import build_home_snapshot
+from app.utils.local_time import community_tz
 
 router = APIRouter(tags=["home"])
-MOSCOW = ZoneInfo("Europe/Moscow")
 
 
 class GrowthProgressOut(BaseModel):
@@ -173,5 +172,5 @@ async def read_home(
 @router.get("/home/daily-quote", response_model=DailyQuoteOut)
 async def read_daily_quote(user: User = Depends(get_current_user)) -> DailyQuoteOut:
     """Show the same daily thought in Mini App that is scheduled for the ERA channel."""
-    day = datetime.now(MOSCOW).date().isoformat()
+    day = datetime.now(community_tz()).date().isoformat()
     return DailyQuoteOut(date=day, text=text_for_day(day, "channel_post"))
