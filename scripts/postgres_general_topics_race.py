@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.config import Settings
 from app.database.models import AppSetting
-from app.services.general_topics_service import ensure_topic
+from app.services.general_topics_service import bind_general_topic, ensure_topic
 
 
 class FakeBot:
@@ -109,8 +109,64 @@ async def main():
                 AppSetting.key == f"general_forum:{chat_id2}:notifications"
             ))
             assert row is not None and json.loads(row.value) == {"state": "creating"}
+        # Manual reconciliation must serialize across different topic keys.
+        # Two administrators cannot bind one real thread ID to two purposes.
+        chat_id3 = chat_id - 2
+        async with sessions() as session:
+            session.add_all([
+                AppSetting(
+                    key=f"general_forum:{chat_id3}:literature",
+                    value=json.dumps({"state": "creating"}),
+                ),
+                AppSetting(
+                    key=f"general_forum:{chat_id3}:notifications",
+                    value=json.dumps({"state": "creating"}),
+                ),
+            ])
+            await session.commit()
+
+        async def bind_once(key):
+            async with sessions() as session:
+                try:
+                    await bind_general_topic(
+                        session,
+                        chat_id=chat_id3,
+                        key=key,
+                        thread_id=30303,
+                        actor_id=None,
+                    )
+                    await session.commit()
+                    return "bound"
+                except ValueError as exc:
+                    await session.rollback()
+                    return str(exc)
+
+        outcomes = await asyncio.wait_for(
+            asyncio.gather(bind_once("literature"), bind_once("notifications")),
+            timeout=30,
+        )
+        assert sorted(outcomes) == ["bound", "duplicate_thread"], outcomes
+        async with sessions() as session:
+            rows = (
+                await session.scalars(
+                    select(AppSetting).where(
+                        AppSetting.key.in_([
+                            f"general_forum:{chat_id3}:literature",
+                            f"general_forum:{chat_id3}:notifications",
+                        ])
+                    )
+                )
+            ).all()
+            bound_ids = [
+                json.loads(row.value).get("thread_id")
+                for row in rows
+                if isinstance(row.value, str)
+            ]
+            assert bound_ids.count(30303) == 1, bound_ids
+
         print("General topics PostgreSQL: 8 workers -> 1 fake Telegram create")
         print("General topics PostgreSQL: lost reply -> durable claim, no duplicate")
+        print("General topics PostgreSQL: cross-topic manual binding serialized")
     finally:
         await engine.dispose()
 
