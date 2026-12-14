@@ -140,7 +140,7 @@ pyyaml==6.0.4
     # via uvicorn
 redis==5.3.1
     # via -r requirements.txt
-reportlab==4.5.1
+reportlab==5.1.3
     # via -r requirements.txt
 segno==1.6.6
     # via -r requirements.txt
