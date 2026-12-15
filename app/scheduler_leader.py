@@ -2,10 +2,12 @@
 
 Render briefly runs the old and the new instance together during a deploy,
 and each one used to start its own scheduler, so a reminder, digest or
-broadcast due in that window could fire twice (audit r2 #10). The scheduler
-now starts only after this process holds a PostgreSQL session advisory lock
-on a dedicated connection. The lock is released when that connection closes,
-i.e. when the old instance stops, and the new one takes over within seconds.
+broadcast due in that window could fire twice (audit r2 #10). Jobs now run
+only while this process holds a PostgreSQL session advisory lock on a
+dedicated connection. A supervisor keeps checking that connection: if it is
+lost, the lock is gone too, so jobs are paused at once and the supervisor
+reconnects and competes for the lock again. Transient database errors never
+end the supervisor.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ import asyncio
 import logging
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 logger = logging.getLogger(__name__)
 
@@ -22,36 +24,59 @@ SCHEDULER_LOCK_KEY = 7_202_612_160_001
 POLL_SECONDS = 5.0
 
 
-async def run_scheduler_when_leader(
-    scheduler, engine: AsyncEngine, *, poll_seconds: float = POLL_SECONDS
-) -> AsyncConnection | None:
-    """Start ``scheduler`` once this process is the leader.
+def _run_jobs(scheduler) -> None:
+    if not scheduler.running:
+        scheduler.start()
+    else:
+        scheduler.resume()
 
-    Returns the connection that holds the lock (keep it open; close it on
-    shutdown), or ``None`` when no lock is needed (non-PostgreSQL).
+
+def _pause_jobs(scheduler) -> None:
+    if scheduler.running:
+        scheduler.pause()
+
+
+async def supervise_scheduler(
+    scheduler, engine: AsyncEngine, *, poll_seconds: float = POLL_SECONDS
+) -> None:
+    """Run ``scheduler`` only while this process holds the leader lock.
+
+    Runs until cancelled. Non-PostgreSQL engines (tests, e2e) start at once.
     """
     if engine.dialect.name != "postgresql":
-        scheduler.start()
-        return None
-    conn = await engine.connect()
-    try:
-        waited = False
-        while True:
-            acquired = await conn.scalar(
-                text("SELECT pg_try_advisory_lock(:key)"), {"key": SCHEDULER_LOCK_KEY}
-            )
-            # A plain SELECT opens a transaction; end it so the connection
-            # does not sit "idle in transaction" while it holds the lock.
-            await conn.commit()
-            if acquired:
-                break
-            if not waited:
-                logger.info("Scheduler lock held by another instance; waiting")
-                waited = True
+        _run_jobs(scheduler)
+        return
+    while True:
+        conn = None
+        leading = False
+        try:
+            conn = await engine.connect()
+            while True:
+                if not leading:
+                    acquired = await conn.scalar(
+                        text("SELECT pg_try_advisory_lock(:key)"), {"key": SCHEDULER_LOCK_KEY}
+                    )
+                    if acquired:
+                        leading = True
+                        _run_jobs(scheduler)
+                        logger.info("Scheduler lock acquired; jobs running")
+                else:
+                    # Session still alive means the lock is still ours.
+                    await conn.scalar(text("SELECT 1"))
+                # End the implicit transaction so the session never sits
+                # "idle in transaction" while it holds the lock.
+                await conn.commit()
+                await asyncio.sleep(poll_seconds)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 — any DB error: step down and retry
+            logger.warning("Scheduler leader connection lost; pausing jobs", exc_info=True)
             await asyncio.sleep(poll_seconds)
-        scheduler.start()
-        logger.info("Scheduler lock acquired; scheduler started")
-        return conn
-    except BaseException:
-        await conn.close()
-        raise
+        finally:
+            if leading:
+                _pause_jobs(scheduler)
+            if conn is not None:
+                try:
+                    await conn.close()
+                except Exception:  # noqa: BLE001 — already broken
+                    logger.debug("closing scheduler lock connection failed", exc_info=True)

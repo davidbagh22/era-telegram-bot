@@ -455,10 +455,10 @@ async def lifespan(app: FastAPI):
         ):
             scheduler.remove_job(legacy_job_id)
         add_system_jobs(scheduler, bot, settings, session_factory)
-    from app.scheduler_leader import run_scheduler_when_leader
+    from app.scheduler_leader import supervise_scheduler
 
     scheduler_leader_task = (
-        asyncio.create_task(run_scheduler_when_leader(scheduler, engine), name="scheduler-leader")
+        asyncio.create_task(supervise_scheduler(scheduler, engine), name="scheduler-leader")
         if scheduler is not None
         else None
     )
@@ -557,13 +557,11 @@ async def lifespan(app: FastAPI):
             if not scheduler_leader_task.done():
                 scheduler_leader_task.cancel()
             try:
-                lock_conn = await scheduler_leader_task
+                await scheduler_leader_task
             except (asyncio.CancelledError, Exception):  # noqa: BLE001 — shutdown must continue
-                lock_conn = None
+                pass
             if scheduler is not None and scheduler.running:
                 scheduler.shutdown(wait=False)
-            if lock_conn is not None:
-                await lock_conn.close()
         await dispatcher.storage.close()
         from app.middlewares.telegram_analytics import drain_sent_observations
         await drain_sent_observations()

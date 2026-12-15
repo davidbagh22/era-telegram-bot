@@ -80,7 +80,7 @@ def test_legacy_morning_evening_general_chat_jobs_are_removed_before_start():
     # The scheduler is started (by the leader lock task) only after the
     # legacy jobs are removed.
     assert source.index("scheduler.remove_job(legacy_job_id)") < source.index(
-        "run_scheduler_when_leader(scheduler, engine)"
+        "supervise_scheduler(scheduler, engine)"
     )
 
 
