@@ -448,19 +448,26 @@ async def event_attendance_confirm(
             "Участие уже подтверждено — повторно баллы не начислены"
         )
         return
+    from app.services.event_registration_service import event_points_already_awarded
+
     event = await session.get(Event, event_id)
     registration.status = RegistrationStatus.ATTENDED
-    await add_points(
-        session,
-        user_id=target_id,
-        points=event.points_for_visit,
-        reason=f"Участие в мероприятии: {event.title}",
-        approved_by=user.id if user else None,
-        related_event_id=event.id,
-        source_type="event_attendance",
-        source_id=registration.id,
-        idempotency_key=f"event_attendance:{event.id}:{target_id}",
-    )
+    points = 0
+    if not await event_points_already_awarded(
+        session, event_id=event.id, user_id=target_id, lock=True
+    ):
+        points = event.points_for_visit
+        await add_points(
+            session,
+            user_id=target_id,
+            points=points,
+            reason=f"Участие в мероприятии: {event.title}",
+            approved_by=user.id if user else None,
+            related_event_id=event.id,
+            source_type="event_attendance",
+            source_id=registration.id,
+            idempotency_key=f"event_attendance:{event.id}:{target_id}",
+        )
     await add_portfolio_item(
         session,
         user_id=target_id,
@@ -471,14 +478,22 @@ async def event_attendance_confirm(
         related_event_id=event.id,
     )
     target = await session.get(User, target_id)
+    target_telegram_id = target.telegram_id if target else None
+    # Commit before any message: nobody is told about points that a later
+    # rollback would take away (audit r2 #2).
+    await session.commit()
     await call.message.answer(
         "Участие подтверждено, баллы и запись в портфолио добавлены"
+        if points
+        else "Участие подтверждено. Баллы за это мероприятие уже были начислены раньше"
     )
-    if target:
+    if target_telegram_id:
         await safe_send(
             bot,
-            target.telegram_id,
-            f"Ваше участие в «{event.title}» подтверждено — начислено {event.points_for_visit} баллов",
+            target_telegram_id,
+            f"Ваше участие в «{event.title}» подтверждено — начислено {points} баллов"
+            if points
+            else f"Ваше участие в «{event.title}» подтверждено",
         )
 
 
