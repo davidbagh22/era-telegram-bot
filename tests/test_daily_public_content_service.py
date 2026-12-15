@@ -77,7 +77,11 @@ def test_legacy_morning_evening_general_chat_jobs_are_removed_before_start():
     assert '"general-content-evening"' in source
     assert '"general-content-recovery"' in source
     assert "scheduler.remove_job(legacy_job_id)" in source
-    assert source.index("scheduler.remove_job(legacy_job_id)") < source.index("scheduler.start()")
+    # The scheduler is started (by the leader lock task) only after the
+    # legacy jobs are removed.
+    assert source.index("scheduler.remove_job(legacy_job_id)") < source.index(
+        "supervise_scheduler(scheduler, engine)"
+    )
 
 
 def test_startup_pin_refresh_never_creates_registration_promo():
