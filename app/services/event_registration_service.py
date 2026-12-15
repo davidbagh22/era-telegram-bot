@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-import hashlib
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import Event, EventRegistration, PointTransaction, User
@@ -68,20 +67,29 @@ async def registration_stats(session: AsyncSession, event: Event) -> dict[str, i
 ATTENDANCE_POINT_SOURCES = frozenset({"event_attendance", "attendance_proof"})
 
 
+def event_points_lock_statement(*, event_id: int, user_id: int):
+    return (
+        select(EventRegistration.id)
+        .where(
+            EventRegistration.event_id == event_id,
+            EventRegistration.user_id == user_id,
+        )
+        .with_for_update()
+    )
+
+
 async def lock_event_points(session: AsyncSession, *, event_id: int, user_id: int) -> None:
     """Serialize visit-point awards for one (event, user) until the transaction ends.
 
     Code confirmation, bulk attendance and photo-proof approval pay under
     different idempotency keys, so the UNIQUE key alone cannot stop two
-    concurrent paths from both paying. The lock makes the second path wait and
-    then see the first path's ledger row.
+    concurrent paths from both paying. Every path already writes this
+    participant's registration row, so locking that same row (rather than a
+    separate advisory lock) keeps one lock per participant and cannot form a
+    row-vs-advisory deadlock: the second path waits, then sees the first
+    path's ledger row.
     """
-    bind = session.bind
-    if bind is None or bind.dialect.name != "postgresql":
-        return
-    digest = hashlib.sha256(f"event_points:{event_id}:{user_id}".encode()).digest()
-    key = int.from_bytes(digest[:8], "big", signed=True)
-    await session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
+    await session.execute(event_points_lock_statement(event_id=event_id, user_id=user_id))
 
 
 async def event_points_already_awarded(
