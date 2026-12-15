@@ -176,6 +176,12 @@ def create_dispatcher(settings: Settings, session_factory) -> Dispatcher:
         message = update.message or (
             update.callback_query.message if update.callback_query else None
         )
+        if update.callback_query is not None:
+            # Otherwise the button keeps its loading spinner until Telegram times out.
+            try:
+                await update.callback_query.answer()
+            except Exception:  # noqa: BLE001 — already answered or too old
+                logger.debug("callback answer after error failed", exc_info=True)
         if isinstance(message, Message):
             await message.answer(texts.UNEXPECTED_ERROR)
         return True

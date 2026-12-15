@@ -7,6 +7,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.keyboards.common import main_menu_button_keyboard
 from app.config import Settings
 from app.database.models import Event, EventActivity, EventActivitySubmission, EventRegistration, User
 from app.services.event_activity_service import REVIEWABLE_STATUSES
@@ -269,7 +270,9 @@ async def proof_start(
         # Commit before Telegram I/O so a notice never outruns a durable row.
         await _commit_submission(session)
         await _notify_proof(bot, settings, submission, activity, event, user)
-        await call.message.answer("Заявка отправлена на проверку.")
+        await call.message.answer(
+            "Заявка отправлена на проверку.", reply_markup=main_menu_button_keyboard()
+        )
         return
     await state.set_state(ActivityProofStates.proof)
     await state.update_data(activity_id=activity.id, proof_type=proof_type)
@@ -371,5 +374,6 @@ async def proof_finish(
     await _notify_proof(bot, settings, submission, activity, event, user)
     await state.clear()
     await message.answer(
-        "Результат отправлен на проверку. После решения Вы получите уведомление."
+        "Результат отправлен на проверку. После решения Вы получите уведомление.",
+        reply_markup=main_menu_button_keyboard(),
     )

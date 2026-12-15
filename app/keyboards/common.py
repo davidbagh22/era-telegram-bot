@@ -27,6 +27,14 @@ def registration_keyboard() -> InlineKeyboardMarkup:
     )
 
 
+def main_menu_button_keyboard() -> InlineKeyboardMarkup:
+    """One «Главное меню» button for terminal messages that would otherwise
+    leave the participant without any next step."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[[InlineKeyboardButton(text="← Главное меню", callback_data="menu:main")]]
+    )
+
+
 def back_keyboard(callback: str = "menu:main") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[[InlineKeyboardButton(text="Назад", callback_data=callback)]]

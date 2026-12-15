@@ -7,6 +7,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.keyboards.common import main_menu_button_keyboard
 from app.database.models import User
 from app.services.points_service import add_points, total_points
 from app.states.point_transfer import PointTransferStates
@@ -112,11 +113,11 @@ async def confirm(call: CallbackQuery, user: User | None, session: AsyncSession,
     )
     await session.flush()
     await state.clear()
-    await call.message.answer("Баллы переданы ✅")
+    await call.message.answer("Баллы переданы ✅", reply_markup=main_menu_button_keyboard())
 
 
 @router.callback_query(F.data == "points:transfer:cancel")
 async def cancel(call: CallbackQuery, state: FSMContext) -> None:
     await call.answer()
     await state.clear()
-    await call.message.answer("Передача отменена.")
+    await call.message.answer("Передача отменена.", reply_markup=main_menu_button_keyboard())

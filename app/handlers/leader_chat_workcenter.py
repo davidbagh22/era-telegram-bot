@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 from aiogram import F, Router
 from aiogram.exceptions import TelegramAPIError
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import Command, CommandStart, StateFilter
 from aiogram.types import (
     CallbackQuery,
     ChatMemberUpdated,
@@ -217,6 +217,21 @@ async def connect_pulse_from_deep_link(
             settings.effective_miniapp_url, "Открыть еженедельный опрос"
         ),
     )
+
+
+@router.message(
+    StateFilter(LeadersChatTaskStates),
+    Command("cancel"),
+    F.chat.type.in_({"group", "supergroup"}),
+)
+async def cancel_group_task_flow(message: Message, state: FSMContext) -> None:
+    """Leave a half-finished /task, result, blocker or review step in the chat.
+
+    The private-only /cancel never fired here, so a leader who walked away
+    mid-flow stayed stuck: every later message was read as the next answer.
+    """
+    await state.clear()
+    await message.reply("Отменено. Можно начать заново командой /task.")
 
 
 @router.message(Command("task"), F.chat.type.in_({"group", "supergroup"}))
