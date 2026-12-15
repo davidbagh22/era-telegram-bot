@@ -93,6 +93,7 @@ async def approve_proof(
     )
 
     cert_note = ""
+    certificate_queued = False
     experience = await session.get(EventExperience, event.id) if event else None
     if event is not None and (experience is None or experience.issue_certificate is not False):
         try:
@@ -108,13 +109,19 @@ async def approve_proof(
                 cert_note = f"\n\n📄 Сертификат участника: {issue.document_number}"
                 # Same per-certificate outbox as the post-event flow: a certificate that is
                 # already queued or delivered is never sent a second time from here.
-                if await enqueue_certificate_delivery(session, issue.id) and bot is not None and target is not None:
-                    await safe_send(bot, target.telegram_id, "Ваш сертификат участника ЭРА готов.")
+                certificate_queued = await enqueue_certificate_delivery(session, issue.id)
         except Exception as exc:  # noqa: BLE001 — approval must not roll back
             logger.exception("auto certificate failed: %s", exc)
             cert_note = "\n\n(Сертификат будет выдан отдельно — обратитесь к команде ЭРА.)"
 
+    # Commit first: the participant must never be told about points or a
+    # certificate that a later rollback would take away (audit r2 #2).
+    await session.commit()
+    await session.refresh(proof)
+
     if bot is not None and target is not None:
+        if certificate_queued:
+            await safe_send(bot, target.telegram_id, "Ваш сертификат участника ЭРА готов.")
         feedback_keyboard = InlineKeyboardMarkup(
             inline_keyboard=[
                 [
@@ -132,8 +139,6 @@ async def approve_proof(
             reply_markup=feedback_keyboard,
         )
 
-    await session.commit()
-    await session.refresh(proof)
     return ProofDecisionResult(proof=proof, points=points, cert_note=cert_note)
 
 
