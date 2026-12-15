@@ -1,4 +1,4 @@
-name: Tests
+name: System audit
 
 on:
   pull_request:
@@ -6,13 +6,15 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: tests-${{ github.event.pull_request.number || github.ref }}
+  group: system-audit-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  test:
+  # Full pytest runs once, in ci.yml (job "test"). This workflow keeps only
+  # the system audit report so PRs do not run the ~3k-test suite twice.
+  system-audit:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     env:
       BOT_TOKEN: "0000000000:CITESTTOKEN"
     steps:
@@ -40,5 +42,3 @@ jobs:
         with:
           name: system-audit-report
           path: system_audit_report.json
-      - run: pip install pytest
-      - run: python -m pytest -q
