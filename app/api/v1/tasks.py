@@ -25,7 +25,7 @@ from app.services.task_presentation_service import (
     resolve_task_contexts,
     sort_tasks_for_display,
 )
-from app.utils.constants import PRIVILEGED_ROLES
+from app.utils.constants import ADMIN_ROLES, PRIVILEGED_ROLES
 from app.utils.deep_links import task_submit_deep_link
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -207,8 +207,15 @@ def _template_out(item: CommunityMissionTemplate, launched_ids: set[int]) -> Mis
     )
 
 
-def _can_manage_squad(user: User, squad: TaskSquad) -> bool:
-    return user.id == squad.responsible_user_id or user.role in PRIVILEGED_ROLES
+def _can_manage_squad(user: User, squad: TaskSquad, task: Task | None) -> bool:
+    """Squad responsible, the task's creator or an admin — not any leader.
+
+    A privileged role alone used to be enough, so one leader could re-plan or
+    re-assign another leader's squad just by its task_id (audit r2 #19).
+    """
+    if user.id == squad.responsible_user_id or user.role in ADMIN_ROLES:
+        return True
+    return task is not None and user.role in PRIVILEGED_ROLES and task.creator_id == user.id
 
 
 async def _squad_out(session: AsyncSession, squad: TaskSquad) -> SquadOut:
@@ -434,7 +441,7 @@ async def confirm_task_squad_plan(
     squad = await session.scalar(select(TaskSquad).where(TaskSquad.task_id == task_id))
     if squad is None:
         raise HTTPException(status_code=404, detail="squad_not_found")
-    if not _can_manage_squad(user, squad):
+    if not _can_manage_squad(user, squad, await session.get(Task, task_id)):
         raise HTTPException(status_code=403, detail="forbidden")
     await confirm_squad_plan(session, squad)
     return await _squad_out(session, squad)
@@ -451,7 +458,7 @@ async def update_task_subtask(
     squad = await session.scalar(select(TaskSquad).where(TaskSquad.task_id == task_id))
     if squad is None:
         raise HTTPException(status_code=404, detail="squad_not_found")
-    if not _can_manage_squad(user, squad):
+    if not _can_manage_squad(user, squad, await session.get(Task, task_id)):
         raise HTTPException(status_code=403, detail="forbidden")
     subtask = await session.get(TaskSubtask, subtask_id)
     if subtask is None or subtask.squad_id != squad.id:
