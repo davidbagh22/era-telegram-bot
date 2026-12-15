@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings
 from app.database.models import User
 from app.database.socials import SocialLink, SocialProfile
-from app.keyboards.common import subscription_keyboard
+from app.keyboards.common import registration_keyboard, subscription_keyboard
 from app.keyboards.registration import (
     DIRECTION_OPTIONS,
     consent_keyboard,
@@ -776,7 +776,9 @@ async def full_consent(call: CallbackQuery) -> None:
 async def no_consent(call: CallbackQuery, state: FSMContext) -> None:
     await call.answer()
     await state.clear()
-    await call.message.answer(texts.REG_NO_CONSENT, parse_mode="HTML")
+    await call.message.answer(
+        texts.REG_NO_CONSENT, parse_mode="HTML", reply_markup=registration_keyboard()
+    )
 
 
 @router.callback_query(RegistrationStates.consent, F.data == "reg:consent:yes")
