@@ -200,6 +200,10 @@ export function accentCssVariables(tokens: AccentTokens): Record<string, string>
   return {
     "--era-primary": tokens.fill,
     "--era-primary-strong": tokens.fillStrong,
+    // The brand gradient ends in a fixed royal blue. A personal colour may
+    // pick dark text (bright accents), which is unreadable on that blue, so
+    // the gradient's second stop follows the derived accent instead.
+    "--era-brand-blue": tokens.fillStrong,
     "--era-on-primary": tokens.onFill,
     "--era-cyan": tokens.text,
     "--era-on-cyan": tokens.onText,
