@@ -203,7 +203,7 @@ async def award_event_points(
     skipped = 0
     for registration, participant in rows:
         if await event_points_already_awarded(
-            session, event_id=event.id, user_id=participant.id
+            session, event_id=event.id, user_id=participant.id, lock=True
         ):
             skipped += 1
             continue

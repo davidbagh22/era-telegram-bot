@@ -67,9 +67,36 @@ async def registration_stats(session: AsyncSession, event: Event) -> dict[str, i
 ATTENDANCE_POINT_SOURCES = frozenset({"event_attendance", "attendance_proof"})
 
 
+def event_points_lock_statement(*, event_id: int, user_id: int):
+    return (
+        select(EventRegistration.id)
+        .where(
+            EventRegistration.event_id == event_id,
+            EventRegistration.user_id == user_id,
+        )
+        .with_for_update()
+    )
+
+
+async def lock_event_points(session: AsyncSession, *, event_id: int, user_id: int) -> None:
+    """Serialize visit-point awards for one (event, user) until the transaction ends.
+
+    Code confirmation, bulk attendance and photo-proof approval pay under
+    different idempotency keys, so the UNIQUE key alone cannot stop two
+    concurrent paths from both paying. Every path already writes this
+    participant's registration row, so locking that same row (rather than a
+    separate advisory lock) keeps one lock per participant and cannot form a
+    row-vs-advisory deadlock: the second path waits, then sees the first
+    path's ledger row.
+    """
+    await session.execute(event_points_lock_statement(event_id=event_id, user_id=user_id))
+
+
 async def event_points_already_awarded(
-    session: AsyncSession, *, event_id: int, user_id: int
+    session: AsyncSession, *, event_id: int, user_id: int, lock: bool = False
 ) -> bool:
+    if lock:
+        await lock_event_points(session, event_id=event_id, user_id=user_id)
     transaction_id = await session.scalar(
         select(PointTransaction.id).where(
             PointTransaction.related_event_id == event_id,
@@ -143,7 +170,9 @@ async def award_attendance_points(
     for registration, participant in rows:
         if registration.status != RegistrationStatus.ATTENDED:
             continue
-        if await event_points_already_awarded(session, event_id=event.id, user_id=participant.id):
+        if await event_points_already_awarded(
+            session, event_id=event.id, user_id=participant.id, lock=True
+        ):
             continue
         await score_event_attendance_and_role(
             session, event, registration, participant, approved_by_id=approved_by_id

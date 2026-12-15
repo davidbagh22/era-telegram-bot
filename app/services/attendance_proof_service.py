@@ -68,7 +68,7 @@ async def approve_proof(
 
     points = 0
     if event is None or not await event_points_already_awarded(
-        session, event_id=event.id, user_id=proof.user_id
+        session, event_id=event.id, user_id=proof.user_id, lock=True
     ):
         points = (event.points_for_visit if event else 5) + 5
         await add_points(
