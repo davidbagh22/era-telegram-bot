@@ -36,7 +36,7 @@ const DIMENSIONS: VectorDimension[] = ["energy", "agency", "autonomy", "connecti
 // Soft, non-hierarchical palette (ToR §21): lavender / blue / warm orange /
 // pale pink / soft mauve. None of these read as "good" or "bad" — My Vector
 // deliberately avoids using a harsh red to flag a dimension as a problem.
-const RING_COLORS = ["#ffa5ea", "#bc2184", "#ffd7f2", "#ff8edb", "#6ce8ba"];
+const RING_COLORS = ["#ff8a9c", "#c41e3a", "#ffffff", "#7fa2ff", "#6ce8ba"];
 const GOAL_OBSTACLES = [
   "не хватило времени",
   "не было подходящей ситуации",

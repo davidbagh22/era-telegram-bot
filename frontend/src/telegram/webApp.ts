@@ -105,8 +105,8 @@ export function getColorScheme(): "light" | "dark" {
   return "dark";
 }
 
-const AURA_BG = "#19091a";
-const AURA_BAR = "#261124";
+const AURA_BG = "#0a1233";
+const AURA_BAR = "#0e173c";
 
 export function applyTelegramTheme(): void {
   document.documentElement.dataset.theme = "aura";

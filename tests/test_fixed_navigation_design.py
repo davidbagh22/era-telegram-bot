@@ -33,8 +33,8 @@ def test_aura_theme_has_dark_nav_glass_and_visible_noninteractive_grain() -> Non
     nav_css = _read("frontend/src/theme/layout-safety.css")
     base_tokens = _read("frontend/src/theme/tokens.css")
 
-    assert "--era-nav-border: rgba(231, 167, 213, 0.25)" in nav_css
-    assert "--era-nav-glass: rgba(38, 17, 36, 0.9)" in nav_css
+    assert "--era-nav-border: rgba(169, 182, 224, 0.25)" in nav_css
+    assert "--era-nav-glass: rgba(14, 23, 60, 0.9)" in nav_css
     assert "--era-bottom-nav-clearance:" in base_tokens
     assert "body::before" in base_tokens
     assert "z-index: 9999" in base_tokens
