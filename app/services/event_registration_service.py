@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import Event, EventRegistration, PointTransaction, User
@@ -67,9 +68,27 @@ async def registration_stats(session: AsyncSession, event: Event) -> dict[str, i
 ATTENDANCE_POINT_SOURCES = frozenset({"event_attendance", "attendance_proof"})
 
 
+async def lock_event_points(session: AsyncSession, *, event_id: int, user_id: int) -> None:
+    """Serialize visit-point awards for one (event, user) until the transaction ends.
+
+    Code confirmation, bulk attendance and photo-proof approval pay under
+    different idempotency keys, so the UNIQUE key alone cannot stop two
+    concurrent paths from both paying. The lock makes the second path wait and
+    then see the first path's ledger row.
+    """
+    bind = session.bind
+    if bind is None or bind.dialect.name != "postgresql":
+        return
+    digest = hashlib.sha256(f"event_points:{event_id}:{user_id}".encode()).digest()
+    key = int.from_bytes(digest[:8], "big", signed=True)
+    await session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
+
+
 async def event_points_already_awarded(
-    session: AsyncSession, *, event_id: int, user_id: int
+    session: AsyncSession, *, event_id: int, user_id: int, lock: bool = False
 ) -> bool:
+    if lock:
+        await lock_event_points(session, event_id=event_id, user_id=user_id)
     transaction_id = await session.scalar(
         select(PointTransaction.id).where(
             PointTransaction.related_event_id == event_id,
@@ -143,7 +162,9 @@ async def award_attendance_points(
     for registration, participant in rows:
         if registration.status != RegistrationStatus.ATTENDED:
             continue
-        if await event_points_already_awarded(session, event_id=event.id, user_id=participant.id):
+        if await event_points_already_awarded(
+            session, event_id=event.id, user_id=participant.id, lock=True
+        ):
             continue
         await score_event_attendance_and_role(
             session, event, registration, participant, approved_by_id=approved_by_id

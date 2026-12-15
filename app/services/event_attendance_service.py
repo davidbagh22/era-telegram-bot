@@ -543,6 +543,7 @@ async def confirm_attendance(
         session,
         event_id=event.id,
         user_id=user_id,
+        lock=True,
     ):
         await add_points(
             session,
