@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import unittest
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
@@ -12,6 +12,7 @@ from app.database.base import Base
 from app.database.models import PointTransaction, User
 from app.services.digital_engagement_service import (
     _daily_open_seen,
+    _local_tz,
     _maybe_award_streak,
     award_daily_open,
     award_daily_open_once,
@@ -68,9 +69,9 @@ class DigitalEngagementServiceTests(unittest.IsolatedAsyncioTestCase):
                 PointTransaction.idempotency_key == f"digital:daily_open:{user_id}:{day.isoformat()}"
             )
         )
-        transaction.created_at = transaction.created_at.replace(
-            year=day.year, month=day.month, day=day.day
-        )
+        # Local noon of that day: replacing only the date of a UTC timestamp
+        # shifts it to the next Yerevan day when CI runs after 20:00 UTC.
+        transaction.created_at = datetime.combine(day, time(12, 0), tzinfo=_local_tz())
         await session.flush()
 
     # --- daily open + streak -------------------------------------------

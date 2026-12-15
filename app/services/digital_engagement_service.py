@@ -7,7 +7,7 @@ month cap so repetitive app use cannot outrun real participation.
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -55,7 +55,11 @@ def _month_bounds(month: str) -> tuple[datetime, datetime]:
 
 
 def _to_local_date(value: datetime) -> date:
-    return value.astimezone(_local_tz()).date() if value.tzinfo else value.date()
+    # Ledger timestamps are UTC; a naive one (SQLite drops the offset) must
+    # not be read as local time, or late-evening UTC rows land on the wrong day.
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(_local_tz()).date()
 
 
 def is_digitally_engaged(user: User) -> bool:
