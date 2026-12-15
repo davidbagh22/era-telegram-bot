@@ -18,3 +18,9 @@ def test_full_pytest_suite_runs_in_one_workflow_only():
 def test_pr_template_requests_codex_review():
     template = ROOT / ".github" / "pull_request_template.md"
     assert "@codex review" in template.read_text(encoding="utf-8")
+
+
+def test_full_pytest_suite_runs_in_parallel():
+    ci = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    assert "pytest-xdist" in ci
+    assert "python -m pytest -q -n auto" in ci
