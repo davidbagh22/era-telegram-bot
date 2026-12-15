@@ -74,7 +74,7 @@ export function VectorRadar({ values, index = null }: VectorRadarProps) {
         <polygon
           points={polygon}
           fill="url(#era-vector-fill)"
-          stroke="var(--era-cyan, #ffa5ea)"
+          stroke="var(--era-cyan, #ff8a9c)"
           strokeWidth={2.2}
           style={{
             transformOrigin: "130px 130px",
@@ -86,7 +86,7 @@ export function VectorRadar({ values, index = null }: VectorRadarProps) {
           const [lx, ly] = polar(cx, cy, maxR + 22, p.angle);
           return (
             <g key={p.key}>
-              <circle cx={x} cy={y} r={4.5} fill="var(--era-cyan, #ffa5ea)" stroke="#fff" strokeWidth={1.5} />
+              <circle cx={x} cy={y} r={4.5} fill="var(--era-cyan, #ff8a9c)" stroke="#fff" strokeWidth={1.5} />
               <text
                 x={lx}
                 y={ly}

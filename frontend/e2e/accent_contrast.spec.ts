@@ -117,3 +117,13 @@ test("invalid input falls back to the ERA colour and exports a complete token se
   }
   expect(vars["--era-accent-rgb"]).toMatch(/^\d{1,3}, \d{1,3}, \d{1,3}$/);
 });
+
+test("a personal colour keeps text readable across the whole button gradient", () => {
+  for (const preset of ACCENT_PRESETS) {
+    const tokens = deriveAccent(preset.hex, "dark");
+    const vars = accentCssVariables(tokens);
+    for (const stop of [vars["--era-primary"], vars["--era-brand-blue"]]) {
+      expect(contrastRatio(tokens.onFill, stop), `${preset.id} ${stop}`).toBeGreaterThanOrEqual(TEXT_CONTRAST);
+    }
+  }
+});

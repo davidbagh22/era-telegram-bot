@@ -91,8 +91,8 @@ export function openMediaRichEditor(initialValue: string): Promise<string | null
       maxHeight: "92vh",
       overflow: "auto",
       borderRadius: "22px",
-      background: "var(--era-surface, #321731)",
-      color: "var(--era-text, #fff6fc)",
+      background: "var(--era-surface, #14204d)",
+      color: "var(--era-text, #ffffff)",
       padding: "18px",
       boxShadow: "0 24px 70px rgba(0,0,0,.28)",
       display: "grid",
@@ -113,10 +113,10 @@ export function openMediaRichEditor(initialValue: string): Promise<string | null
       minHeight: "190px",
       resize: "vertical",
       boxSizing: "border-box",
-      border: "1px solid var(--era-border, rgba(231, 167, 213,0.2))",
+      border: "1px solid var(--era-border, rgba(169, 182, 224,0.2))",
       borderRadius: "14px",
       padding: "13px",
-      background: "var(--era-surface-2, #432040)",
+      background: "var(--era-surface-2, #1c2b5f)",
       color: "inherit",
       font: "inherit",
       lineHeight: "1.5",
@@ -131,8 +131,8 @@ export function openMediaRichEditor(initialValue: string): Promise<string | null
       lineHeight: "1.55",
       borderRadius: "16px",
       padding: "14px",
-      background: "var(--era-surface-2, #432040)",
-      border: "1px solid var(--era-border, rgba(231, 167, 213,0.2))",
+      background: "var(--era-surface-2, #1c2b5f)",
+      border: "1px solid var(--era-border, rgba(169, 182, 224,0.2))",
       minHeight: "70px",
     });
 
@@ -148,8 +148,8 @@ export function openMediaRichEditor(initialValue: string): Promise<string | null
       button.textContent = label;
       button.title = title;
       Object.assign(button.style, {
-        border: "1px solid var(--era-border, rgba(231, 167, 213,0.2))",
-        background: "var(--era-surface-2, #432040)",
+        border: "1px solid var(--era-border, rgba(169, 182, 224,0.2))",
+        background: "var(--era-surface-2, #1c2b5f)",
         color: "inherit",
         borderRadius: "10px",
         minWidth: "42px",
@@ -192,8 +192,8 @@ export function openMediaRichEditor(initialValue: string): Promise<string | null
       fontWeight: "850",
       cursor: "pointer",
     }));
-    Object.assign(cancel.style, { background: "var(--era-surface-2, #432040)", color: "inherit" });
-    Object.assign(publish.style, { background: "var(--era-primary, #bc2184)", color: "var(--era-on-primary, #fff)" });
+    Object.assign(cancel.style, { background: "var(--era-surface-2, #1c2b5f)", color: "inherit" });
+    Object.assign(publish.style, { background: "var(--era-primary, #c41e3a)", color: "var(--era-on-primary, #fff)" });
     actions.append(cancel, publish);
 
     const finish = (value: string | null) => {

@@ -12,7 +12,7 @@ export type ColorScheme = "dark" | "light";
 export interface Rgb { r: number; g: number; b: number }
 export interface Hsl { h: number; s: number; l: number }
 
-export const DEFAULT_ACCENT = "#bc2184";
+export const DEFAULT_ACCENT = "#c41e3a";
 export const TEXT_CONTRAST = 4.5;
 export const UI_CONTRAST = 3;
 
@@ -22,6 +22,7 @@ export interface AccentPreset { id: string; name: string; hex: string }
 
 export const ACCENT_PRESETS: readonly AccentPreset[] = [
   { id: "era", name: "ЭРА", hex: DEFAULT_ACCENT },
+  { id: "magenta", name: "Малиновый", hex: "#bc2184" },
   { id: "violet", name: "Фиолетовый", hex: "#7c4dff" },
   { id: "blue", name: "Синий", hex: "#2f7cf6" },
   { id: "cyan", name: "Бирюзовый", hex: "#12a5b4" },
@@ -35,8 +36,8 @@ export const ACCENT_PRESETS: readonly AccentPreset[] = [
 
 /** Surfaces the accent must stay legible on. `ink` is the dark text colour. */
 export const SURFACES: Record<ColorScheme, { bg: string; surface: string; surface2: string; surface3: string; ink: string }> = {
-  dark: { bg: "#19091a", surface: "#321731", surface2: "#432040", surface3: "#542651", ink: "#19091a" },
-  light: { bg: "#fbf4fa", surface: "#ffffff", surface2: "#f6e9f4", surface3: "#ecd7e8", ink: "#19091a" },
+  dark: { bg: "#0a1233", surface: "#14204d", surface2: "#1c2b5f", surface3: "#253672", ink: "#0a1233" },
+  light: { bg: "#f4f6fc", surface: "#ffffff", surface2: "#e9edf9", surface3: "#d9e0f4", ink: "#0a1233" },
 };
 
 const WHITE = "#ffffff";
@@ -199,6 +200,10 @@ export function accentCssVariables(tokens: AccentTokens): Record<string, string>
   return {
     "--era-primary": tokens.fill,
     "--era-primary-strong": tokens.fillStrong,
+    // The brand gradient ends in a fixed royal blue. A personal colour may
+    // pick dark text (bright accents), which is unreadable on that blue, so
+    // the gradient's second stop follows the derived accent instead.
+    "--era-brand-blue": tokens.fillStrong,
     "--era-on-primary": tokens.onFill,
     "--era-cyan": tokens.text,
     "--era-on-cyan": tokens.onText,
