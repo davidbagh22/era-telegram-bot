@@ -1,4 +1,3 @@
-import "./home-quick-actions.css";
 import { useEffect, useState } from "react";
 import { fetchDailyQuote, fetchEvents } from "../api/client";
 import { Avatar } from "../components/Avatar";
@@ -30,7 +29,6 @@ interface HomeScreenProps {
   onOpenProject?: (id: number) => void;
   onOpenTask?: (id: number) => void;
   onOpenTasks?: () => void;
-  onOpenWorkspace?: () => void;
   onOpenCommunity?: () => void;
   onOpenOpportunity?: (id: number) => void;
   onOpenProjects?: () => void;
@@ -63,7 +61,6 @@ export function HomeScreen({
   onOpenProject,
   onOpenTask,
   onOpenTasks,
-  onOpenWorkspace,
   onOpenCommunity: _onOpenCommunity,
   onOpenOpportunity,
   onOpenProjects: _onOpenProjects,
@@ -108,37 +105,9 @@ export function HomeScreen({
     };
   }, []);
 
-  // The primary destinations do not depend on the personalized Home response.
-  const quickActions = (
-    <section aria-label="Быстрые действия" className="era-home-quick-actions">
-      <h2>Быстрые действия</h2>
-      <div className="era-home-quick-grid">
-        {onOpenEvents && (
-          <button type="button" onClick={onOpenEvents}>
-            <strong>Найти событие</strong>
-            <span>Афиша и запись</span>
-          </button>
-        )}
-        {onOpenTasks && (
-          <button type="button" onClick={onOpenTasks}>
-            <strong>Открыть задачи</strong>
-            <span>Мои и доступные</span>
-          </button>
-        )}
-        {onOpenWorkspace && (user.is_admin || user.is_leader) && (
-          <button type="button" onClick={onOpenWorkspace}>
-            <strong>{user.is_admin ? "Панель управления" : "Панель лидера"}</strong>
-            <span>{user.is_admin ? "События, люди и рассылки" : "Команда и поручения"}</span>
-          </button>
-        )}
-      </div>
-    </section>
-  );
-
   if (home.status === "loading") {
     return (
-      <div className="era-page era-home-quick-fallback">
-        {quickActions}
+      <div className="era-page">
         <LoadingRegion
           label="Загрузка орбиты"
           style={{ padding: "1rem", display: "flex", flexDirection: "column", gap: "1rem" }}
@@ -156,15 +125,12 @@ export function HomeScreen({
 
   if (home.status === "error") {
     return (
-      <div className="era-page era-home-quick-fallback">
-        {quickActions}
-        <StatusBanner
-          title="Не получилось загрузить главную"
-          description="Можно открыть отдельные разделы или обновить главную."
-          actionLabel="Обновить"
-          onAction={home.reload}
-        />
-      </div>
+      <StatusBanner
+        title="Не получилось загрузить орбиту"
+        description="Проверь соединение и попробуй ещё раз."
+        actionLabel="Обновить"
+        onAction={home.reload}
+      />
     );
   }
 
@@ -226,6 +192,7 @@ export function HomeScreen({
         gap: "1.5rem",
       }}
     >
+      <EditorBlocks screen={viewMode} />
       <header style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "0.6rem 0.75rem" }}>
         <div style={{ minWidth: 0, flex: "1 1 130px" }}>
           <MonoLabel tone="violet">ЭРА</MonoLabel>
@@ -315,87 +282,6 @@ export function HomeScreen({
         </div>
       </header>
 
-      {quickActions}
-
-      {!nextStepRepeatsNearest && (
-        <section aria-label="У меня сейчас" style={{ display: "flex", flexDirection: "column", gap: ".65rem" }}>
-          <MonoLabel>У меня сейчас</MonoLabel>
-          {data.next_step ? (
-            <Card gradient onClick={nextStepClick} style={{ padding: "1.15rem" }}>
-              <strong style={{ display: "block", fontSize: "1.1rem" }}>{data.next_step.title}</strong>
-              <p style={{ margin: ".4rem 0 0", color: "var(--era-text-secondary)", fontSize: ".9rem", lineHeight: 1.5 }}>
-                {data.next_step.description}
-              </p>
-              {nextStepClick && (
-                <span style={{ display: "block", marginTop: ".75rem", color: "var(--era-cyan)", fontWeight: 800, fontSize: ".85rem" }}>
-                  {data.next_step.action_label} →
-                </span>
-              )}
-            </Card>
-          ) : (
-            <Card onClick={onOpenEvents}>
-              <strong>Выбери событие или предложи идею</strong>
-              <p style={{ margin: ".35rem 0 0", color: "var(--era-text-secondary)", fontSize: ".9rem" }}>
-                Первый шаг в орбите — живое участие.
-              </p>
-            </Card>
-          )}
-        </section>
-      )}
-
-      <section aria-label="Ближайшее" style={{ display: "flex", flexDirection: "column", gap: ".7rem" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: ".75rem" }}>
-          <MonoLabel>Ближайшее</MonoLabel>
-          {onOpenEvents && (
-            <button type="button" className="era-btn-ghost" onClick={onOpenEvents}>
-              Афиша →
-            </button>
-          )}
-        </div>
-        {eventBoard === "loading" && (
-          <LoadingRegion label="Загрузка ближайшего">
-            <SkeletonCard />
-          </LoadingRegion>
-        )}
-        {eventBoard === "error" && (
-          <EmptyState
-            title="Расписание временно недоступно"
-            text="Проверь соединение и обнови список."
-            actionLabel="Обновить"
-            onAction={() => setEventsTick((value) => value + 1)}
-          />
-        )}
-        {Array.isArray(eventBoard) && nearestCards.length === 0 && (
-          data.active_project && onOpenProject ? (
-            <TypographyFeedCard
-              title={displayProjectTitle(data.active_project.title)}
-              dateLine={formatProjectFeedDate({
-                proposedDate: data.active_project.proposed_date,
-                proposedTime: data.active_project.proposed_time,
-                dateIsTentative: data.active_project.date_is_tentative,
-              })}
-              onClick={() => onOpenProject(data.active_project!.id)}
-            />
-          ) : data.active_task && onOpenTask ? (
-            <Card onClick={() => onOpenTask(data.active_task!.id)}>
-              <strong>{data.active_task.title}</strong>
-              <p style={{ margin: ".25rem 0 0", color: "var(--era-text-secondary)" }}>Открыть задание</p>
-            </Card>
-          ) : (
-            <EmptyState text="Пока нет ближайших мероприятий." />
-          )
-        )}
-        {nearestCards.map((event) => (
-          <TypographyFeedCard
-            key={event.id}
-            title={event.title}
-            dateLine={formatFeedDateLine({ date: event.event_date, time: event.event_time, endTime: event.end_time })}
-            onClick={onOpenEvent ? () => onOpenEvent(event.id) : onOpenEvents}
-          />
-        ))}
-      </section>
-
-      <EditorBlocks screen={viewMode} />
       <section aria-label="Твоя орбита" style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "0.5rem 0.75rem" }}>
           <h2 style={{ margin: 0, fontFamily: "var(--era-font-display)", fontSize: "1.35rem" }}>Твоя орбита</h2>
@@ -492,6 +378,84 @@ export function HomeScreen({
             ))}
           </div>
         )}
+      </section>
+
+      {!nextStepRepeatsNearest && (
+        <section aria-label="У меня сейчас" style={{ display: "flex", flexDirection: "column", gap: ".65rem" }}>
+          <MonoLabel>У меня сейчас</MonoLabel>
+          {data.next_step ? (
+            <Card gradient onClick={nextStepClick} style={{ padding: "1.15rem" }}>
+              <strong style={{ display: "block", fontSize: "1.1rem" }}>{data.next_step.title}</strong>
+              <p style={{ margin: ".4rem 0 0", color: "var(--era-text-secondary)", fontSize: ".9rem", lineHeight: 1.5 }}>
+                {data.next_step.description}
+              </p>
+              {nextStepClick && (
+                <span style={{ display: "block", marginTop: ".75rem", color: "var(--era-cyan)", fontWeight: 800, fontSize: ".85rem" }}>
+                  {data.next_step.action_label} →
+                </span>
+              )}
+            </Card>
+          ) : (
+            <Card onClick={onOpenEvents}>
+              <strong>Выбери событие или предложи идею</strong>
+              <p style={{ margin: ".35rem 0 0", color: "var(--era-text-secondary)", fontSize: ".9rem" }}>
+                Первый шаг в орбите — живое участие.
+              </p>
+            </Card>
+          )}
+        </section>
+      )}
+
+      <section aria-label="Ближайшее" style={{ display: "flex", flexDirection: "column", gap: ".7rem" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: ".75rem" }}>
+          <MonoLabel>Ближайшее</MonoLabel>
+          {onOpenEvents && (
+            <button type="button" className="era-btn-ghost" onClick={onOpenEvents}>
+              Афиша →
+            </button>
+          )}
+        </div>
+        {eventBoard === "loading" && (
+          <LoadingRegion label="Загрузка ближайшего">
+            <SkeletonCard />
+          </LoadingRegion>
+        )}
+        {eventBoard === "error" && (
+          <EmptyState
+            title="Расписание временно недоступно"
+            text="Проверь соединение и обнови список."
+            actionLabel="Обновить"
+            onAction={() => setEventsTick((value) => value + 1)}
+          />
+        )}
+        {Array.isArray(eventBoard) && nearestCards.length === 0 && (
+          data.active_project && onOpenProject ? (
+            <TypographyFeedCard
+              title={displayProjectTitle(data.active_project.title)}
+              dateLine={formatProjectFeedDate({
+                proposedDate: data.active_project.proposed_date,
+                proposedTime: data.active_project.proposed_time,
+                dateIsTentative: data.active_project.date_is_tentative,
+              })}
+              onClick={() => onOpenProject(data.active_project!.id)}
+            />
+          ) : data.active_task && onOpenTask ? (
+            <Card onClick={() => onOpenTask(data.active_task!.id)}>
+              <strong>{data.active_task.title}</strong>
+              <p style={{ margin: ".25rem 0 0", color: "var(--era-text-secondary)" }}>Открыть задание</p>
+            </Card>
+          ) : (
+            <EmptyState text="Пока нет ближайших мероприятий." />
+          )
+        )}
+        {nearestCards.map((event) => (
+          <TypographyFeedCard
+            key={event.id}
+            title={event.title}
+            dateLine={formatFeedDateLine({ date: event.event_date, time: event.event_time, endTime: event.end_time })}
+            onClick={onOpenEvent ? () => onOpenEvent(event.id) : onOpenEvents}
+          />
+        ))}
       </section>
 
       {dailyQuote && (
