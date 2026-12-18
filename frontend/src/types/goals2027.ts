@@ -4,7 +4,7 @@ export interface Community {
   totals: { projects: number; initiatives: number; members: number; leaders: number };
 }
 export type Assessment = { score: number; status: string; ratings: Record<string, number> };
-export type PersonalTask = { id: number; title: string; due: string | null; this_week?: boolean };
+export type PersonalTask = { id: number; title: string; due: string | null; report_result?: boolean };
 export interface Board {
   as_of: string;
   roles: string[];

@@ -3,16 +3,61 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from html import escape
 
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 from sqlalchemy import select
 
 from app.database.leadership_models import LeaderChatMembership
 from app.database.models import LeadershipReport, Task, TaskDelivery, User
 from app.services.feature_flags import Feature, feature_enabled
-from app.services.goals_2027 import eligible, roster, utc
+from app.services.goals_2027 import base_metrics, eligible, my_tasks, roster, team_progress, utc
 from app.services.goals_2027_calendar import agenda
 from app.services.goals_2027_plan import END, START, YEREVAN
 from app.services.notification_service import safe_send_once
 from app.utils.constants import TaskStatus
+from app.utils.deep_links import miniapp_path_url
+
+
+def shortcut(settings, key):
+    """Only private chats use WebAppInfo. The target screen rechecks access."""
+    url = settings.effective_miniapp_url
+    if not url or not url.startswith("https://"):
+        return None
+    is_task = key.startswith("24h:")
+    path = "tasks/" + key.split(":")[1] if is_task else "goals-2027"
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+        text="Открыть задание" if is_task else "Открыть цели и отчёт",
+        web_app=WebAppInfo(url=miniapp_path_url(url, path)),
+    )]])
+
+
+async def summaries(session, notes, now):
+    """One team snapshot, then only the recipient's own tasks. No scores."""
+    if not any(notes.values()):
+        return
+    day = now.date()
+    facts = await base_metrics(session, now, public=False)
+    overview = (f"Прогресс команды — {team_progress(facts)}%\n"
+                f"Впервые возглавили проект — {facts['leaders']} из 8")
+    for uid, lines in notes.items():
+        if not lines:
+            continue
+        lines.append(overview)
+        personal = await my_tasks(session, uid, now)
+        if day.weekday() in (0, 4):
+            ready = sum(item["report_result"] for item in personal["completed"])
+            label = "За последние 7 дней" if day.weekday() == 0 else "С начала недели"
+            lines.append(f"{label} выполнено задач — {ready}")
+        lines.append(f"На согласовании — {len(personal['review'])} · просрочено — {len(personal['late'])}")
+        period = "month" if day.day == 1 else "week"
+        upcoming = [item for item in personal[period] if item.get("reminders")
+                    and day < item["reminders"]["due"].date() <= END
+                    and not now - timedelta(minutes=10) < item["reminders"]["assignee"] <= now]
+        if upcoming:
+            lines.append("Ближайшие задачи")
+            for item in upcoming[:4]:
+                lines.append(f"{item['reminders']['due']:%d.%m в %H:%M} · {item['title']}")
+            if len(upcoming) > 4:
+                lines.append(f"Ещё задач — {len(upcoming) - 4}")
 
 
 async def due(session, settings, now):
@@ -38,7 +83,8 @@ async def due(session, settings, now):
         for uid in people:
             notes[uid].extend(item for item in agenda(day)
                               if not (day.weekday() == 0 and uid in pulse and item == "Отчёт и задачи недели"))
-    if day.weekday() == 0 and followup:
+        await summaries(session, notes, now)
+    if START <= day <= END and day.weekday() == 0 and followup:
         submitted = set(await session.scalars(select(LeadershipReport.owner_id).where(
             LeadershipReport.period_start == day, LeadershipReport.submitted_at.is_not(None),
         )))
@@ -82,7 +128,8 @@ async def send_due(bot, settings, session_factory, *, now: datetime | None = Non
             or settings.feature_goals_2027 == "OFF"):
         return
     local = (now or datetime.now(YEREVAN)).astimezone(YEREVAN)
-    if not START <= local.date() <= END:
+    # The deputy can still receive June 30 overdue tasks on the following morning.
+    if not START <= local.date() <= END + timedelta(days=1):
         return
     async with session_factory() as session:
         recipients = await due(session, settings, local)
@@ -90,4 +137,5 @@ async def send_due(bot, settings, session_factory, *, now: datetime | None = Non
         await safe_send_once(
             bot, settings, telegram_id, escape(text), parse_mode="HTML", max_attempts=1,
             notification_type="leadership_h1", delivery_key="goals-2027:" + key,
+            reply_markup=shortcut(settings, key),
         )

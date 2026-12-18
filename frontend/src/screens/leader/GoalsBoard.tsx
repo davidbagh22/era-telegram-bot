@@ -25,13 +25,13 @@ function Titles({ items }: { items: string[] }) {
   return items.length ? <ul>{items.map((title, i) => <li key={i}>{title}</li>)}</ul> : <p>Пока нет записей.</p>;
 }
 
-type Props = { onReport?: () => void; onTask?: (id: number) => void };
+type Props = { onReport?: () => void; onTask?: (id: number) => void; standalone?: boolean };
 
-export function GoalsBoard({ onReport, onTask }: Props) {
+export function GoalsBoard({ onReport, onTask, standalone }: Props) {
   const { data, refresh, failed, denied } = useGoals2027(goalsApi.dashboard, true);
   const [showAll, setShowAll] = useState(false);
-  if (denied) return null;
-  if (!data) return failed ? <button type="button" onClick={refresh}>Повторить загрузку целей</button> : null;
+  if (denied) return standalone ? <p role="status">Для просмотра целей нужно действующее назначение.</p> : null;
+  if (!data) return failed ? <button type="button" onClick={refresh}>Повторить загрузку целей</button> : standalone ? <p role="status">Загружаем цели…</p> : null;
   const { assessment, cohort } = data;
   return <section aria-label="Цели руководства" className="h1era-stack">
     <Card className="h1era h1era-lead">

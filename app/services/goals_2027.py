@@ -242,7 +242,9 @@ async def my_tasks(session: AsyncSession, uid: int, now: datetime) -> dict:
         row = {"id": task_id, "title": title, "due": local.isoformat() if local else None}
         if status == TaskStatus.COMPLETED:
             if utc(changed) <= now:
-                row["this_week"] = utc(changed) >= midnight(monday)
+                # On Monday the draft should include work done before the weekend.
+                since = now - timedelta(days=7) if day.weekday() == 0 else midnight(monday)
+                row["report_result"] = utc(changed) >= since
                 groups["completed"].append(row)
             continue
         if status == TaskStatus.REVIEW:

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ApiError, goalsApi } from "../../api/client";
+import { localDate, localTime } from "../../hooks/useGoals2027";
 import type { Board } from "../../types/goals2027";
 
 type Props = { board: Board; refresh: () => void };
@@ -27,10 +28,13 @@ export function Week({ board, refresh }: Props) {
     }}>
       <label>Что готово?
         <textarea required name="result" maxLength={1000} rows={3} defaultValue={board.tasks.completed
-          .filter(t => t.this_week).map(t => t.title).join("\n").slice(0, 1000)} />
+          .filter(t => t.report_result).map(t => t.title).join("\n").slice(0, 1000)} />
       </label>
       <label>Что дальше, кто отвечает и к какому сроку?
-        <textarea required name="next" maxLength={500} rows={3} defaultValue={board.tasks.week.map(t => t.title).join("\n").slice(0, 500)} />
+        <textarea required name="next" maxLength={500} rows={3} defaultValue={board.tasks.week
+          .filter(t => !board.tasks.review.some(r => r.id === t.id) && !board.tasks.late.some(r => r.id === t.id))
+          .map(t => t.due ? t.title + " · " + localDate(t.due) + " в " + localTime(t.due) : t.title)
+          .join("\n").slice(0, 500)} />
       </label>
       <label>Где нужна помощь?<textarea name="help" maxLength={1000} /></label>
       <button type="submit" disabled={busy}>Сохранить отчёт</button>

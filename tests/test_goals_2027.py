@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from pypdf import PdfReader
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.api.deps import get_bot, get_current_user, get_session, get_settings
 from app.api.v1.goals_2027 import clock, router
@@ -209,6 +209,53 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
         self.cfg.feature_goals_2027 = "TESTERS"
         self.cfg.feature_tester_ids = [703]
         self.assertEqual({uid for uid, _, _ in await reminders.due(self.db, self.cfg, monday)}, {703})
+
+    async def test_monday_draft_and_calendar_summary_are_personal(self):
+        monday = datetime(2027, 2, 8, 10, tzinfo=YEREVAN)
+        self.now = monday
+        for days, owner, name in [(-3, 3, "Пятница"), (-9, 3, "До отчётной недели"), (3, 3, "Выпуск"),
+                                  (4, 2, "Совещание"), (5, 4, "Чужая задача")]:
+            at = (monday + timedelta(days=days)).astimezone(timezone.utc)
+            self.db.add(Task(creator_id=1, title=name, description="Тест", assignee_id=owner,
+                             status="completed" if days < 0 else "new", deadline=at, updated_at=at))
+        await self.db.commit()
+        work = (await self.read())["tasks"]["completed"]
+        self.assertEqual([x["title"] for x in work if x["report_result"]], ["Пятница"])
+        messages = await reminders.due(self.db, self.cfg, monday)
+        self.assertEqual({uid for uid, _, text in messages if "Выпуск" in text}, {703})
+        self.assertEqual({uid for uid, _, text in messages if "Совещание" in text}, {702})
+        self.assertFalse(any("Чужая задача" in text for _, _, text in messages))
+        self.assertTrue(any("выполнено задач — 1" in text and "Прогресс команды" in text
+                            for uid, _, text in messages if uid == 703))
+        self.assertFalse(any("эффективность" in text for _, _, text in messages))
+
+    async def test_private_links_and_final_day_overdue(self):
+        self.cfg.miniapp_url = "https://example.invalid/app/"
+        self.cfg.miniapp_auth_secret = "test"
+        self.cfg.goals_2027_reminders_enabled = True
+        self.cfg.dev_auth_enabled = False
+        deadline = datetime(2027, 6, 30, 10, tzinfo=YEREVAN)
+        self.db.add(Task(id=91, creator_id=1, title="Последний день", description="Тест", assignee_id=3,
+                         status="in_progress", deadline=deadline.astimezone(timezone.utc)))
+        await self.db.commit()
+        factory = async_sessionmaker(self.engine)
+        with patch.object(reminders, "safe_send_once", new_callable=AsyncMock) as send:
+            await reminders.send_due(self.bot, self.cfg, factory, now=deadline - timedelta(days=1))
+            self.assertEqual(send.await_count, 1)
+            call = send.await_args
+            self.assertEqual(call.args[2], 703)
+            self.assertIn("eraPath=tasks%2F91", call.kwargs["reply_markup"].inline_keyboard[0][0].web_app.url)
+            send.reset_mock()
+            await reminders.send_due(self.bot, self.cfg, factory, now=deadline + timedelta(days=1))
+            self.assertEqual(send.await_count, 1)
+            call = send.await_args
+            self.assertEqual(call.args[2], 702)
+            self.assertIn("Просрочено", call.args[3])
+            self.assertIn("eraPath=goals-2027", call.kwargs["reply_markup"].inline_keyboard[0][0].web_app.url)
+            send.reset_mock()
+            await reminders.send_due(self.bot, self.cfg, factory, now=deadline + timedelta(days=2))
+            send.assert_not_awaited()
+        self.bot.send_message.assert_not_awaited()
 
     async def test_protocol_access_pdf_and_idempotent_private_task(self):
         data = {"reference": "01 / 01", "meeting": "2027-06-12T15:00:00+04:00",
