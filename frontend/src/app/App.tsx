@@ -277,9 +277,6 @@ function renderTab(
         onOpenProject={(id) => navigateToRoute(`projects/${id}`)}
         onOpenTask={(id) => navigateToRoute(`tasks/${id}`)}
         onOpenTasks={() => navigateToRoute("tasks")}
-        onOpenWorkspace={user.is_admin || user.is_leader
-          ? () => navigateToRoute(user.is_admin ? "admin" : "leader")
-          : undefined}
         onOpenCommunity={() => navigateToRoute("opportunities")}
         onOpenOpportunity={(id) => navigateToRoute(`opportunities/${id}`)}
         onOpenProjects={() => navigateToRoute("projects")}
