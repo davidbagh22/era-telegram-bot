@@ -1,0 +1,198 @@
+"""Isolated ASGI and SQLite coverage. No bot, scheduler or external connections."""
+import unittest
+from datetime import date, datetime, timedelta, timezone
+
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+from app.api.deps import get_current_user, get_session, get_settings
+from app.api.v1.goals_2027 import clock, router
+from app.config import Settings
+from app.database import Base
+from app.database.models import (
+    AuditLog, Office, PortfolioItem, Project, ProjectMember, Task, TaskSubmission, User, UserOffice,
+)
+from app.database.partners import Partner, PartnerInitiative
+from app.services.goals_2027 import evaluate, team_progress
+from app.services.goals_2027_calendar import agenda, task_reminders
+from app.services.goals_2027_plan import END, POSITIONS, PROGRESS, START, WEIGHTS, YEREVAN
+
+JAN = datetime(2027, 1, 1, tzinfo=YEREVAN).astimezone(timezone.utc)
+
+
+def marks(value):
+    return dict.fromkeys(WEIGHTS, value)
+
+
+class PlanTests(unittest.TestCase):
+    def test_weights_and_thresholds(self):
+        self.assertEqual([w for _, w in WEIGHTS.values()], [40, 20, 15, 15, 10])
+        self.assertEqual(evaluate(dict(marks(0), goals=100))["score"], 40)
+        for value, status in [(90, "Высокая эффективность"), (89, "Хороший результат"),
+                              (75, "Хороший результат"), (74, "Требуется улучшение"),
+                              (60, "Требуется улучшение"), (59, "Индивидуальный разбор")]:
+            self.assertEqual(evaluate(marks(value))["status"], status)
+        self.assertEqual(team_progress(dict.fromkeys(PROGRESS, 0)), 0)
+        self.assertEqual(team_progress(dict(dict.fromkeys(PROGRESS, 0), reach=10**7)), 14)
+        self.assertEqual(team_progress(dict.fromkeys(PROGRESS, 10**7)), 100)
+
+    def test_calendar_overlaps_and_boundaries(self):
+        self.assertEqual(len(agenda(date(2027, 4, 30))), 3)  # Friday, month-end and evaluation
+        self.assertIn("Итоги первого полугодия", agenda(END))
+        self.assertIn("Отчёт и задачи недели", agenda(date(2027, 1, 4)))
+        self.assertIn("Цели нового месяца", agenda(START))
+        self.assertFalse(agenda(END + timedelta(days=1)))
+        self.assertEqual(task_reminders(JAN)["assignee"], JAN - timedelta(hours=24))
+
+
+class GoalsTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        async with self.engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        self.db = AsyncSession(self.engine, expire_on_commit=False)
+        self.now = datetime(2027, 6, 15, 12, tzinfo=YEREVAN)
+        self.cfg = Settings(bot_token="0000000000:TEST_ONLY", feature_goals_2027="ALL",
+                            era_chair_user_id=1, goals_2027_appointments={"deputy": 21, "press": 31})
+        self.users = {i: User(id=i, telegram_id=700+i, first_name=f"Человек {i}",
+                              application_status="approved", role="admin" if i == 4 else "participant")
+                      for i in range(1, 7)}
+        self.actor = self.users[3]
+        self.db.add_all(self.users.values())
+        for i in (2, 3):
+            self.db.add(Office(id=i, title=POSITIONS["deputy" if i == 2 else "press"][0]))
+            self.db.add(UserOffice(id=i*10+1, office_id=i, user_id=i, starts_at=START, appointed_by=1))
+        self.db.add(Project(id=1, author_id=3, title="Пример", short_description="Тест", status="completed"))
+        self.db.add(Partner(id=1, name="Школа", description="Фиктивный партнёр"))
+        self.db.add(PartnerInitiative(id=1, partner_id=1, title="Обмен", description="Обмен", category="international"))
+        await self.db.commit()
+        app = FastAPI()
+        app.include_router(router)
+        app.dependency_overrides[get_current_user] = lambda: self.actor
+        app.dependency_overrides[get_settings] = lambda: self.cfg
+        app.dependency_overrides[clock] = lambda: self.now
+
+        async def isolated():
+            yield self.db
+            await self.db.commit()
+        app.dependency_overrides[get_session] = isolated
+        self.api = AsyncClient(transport=ASGITransport(app=app), base_url="http://test/goals-2027/")
+
+    async def asyncTearDown(self):
+        await self.api.aclose()
+        await self.db.close()
+        await self.engine.dispose()
+
+    async def read(self, path="dashboard"):
+        response = await self.api.get(path)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn("no-store", response.headers["cache-control"])
+        return response.json()
+
+    async def test_rollout_membership_and_no_implicit_admin(self):
+        self.assertEqual(Settings(bot_token="0000000000:TEST_ONLY").feature_goals_2027, "OFF")
+        self.cfg.feature_goals_2027 = "OFF"
+        self.assertEqual((await self.api.get("community")).status_code, 404)
+        self.cfg.feature_goals_2027 = "ALL"
+        for uid in (4, 5):
+            self.actor = self.users[uid]
+            public = await self.read("community")
+            self.assertEqual(set(public), {"totals", "can_open", "as_of"})
+            self.assertFalse(public["can_open"])
+            self.assertEqual((await self.api.get("dashboard")).status_code, 403)
+        self.actor.is_archived = True
+        self.assertEqual((await self.api.get("community")).status_code, 403)
+
+    async def test_assignment_revocation_and_multiple_roles(self):
+        self.db.add(Office(id=4, title="Секретарь"))
+        self.db.add(UserOffice(id=41, office_id=4, user_id=3, starts_at=START, appointed_by=1))
+        self.cfg.goals_2027_appointments["secretary"] = 41
+        await self.db.commit()
+        data = await self.read()
+        self.assertCountEqual(data["roles"], ["press", "secretary"])
+        self.assertEqual(len(data["goals"]), 10)
+        self.assertEqual(len(data["indicators"]), 7)
+        self.assertEqual(sum(len(p["goals"]) for p in data["positions"]), 60)
+        self.assertIsNone(data["assessment"])
+        self.assertIsNone(data["cohort"])
+        self.assertFalse(data["reviewees"])
+        (await self.db.get(UserOffice, 31)).is_active = False
+        await self.db.commit()
+        self.assertEqual((await self.read())["roles"], ["secretary"])
+        (await self.db.get(UserOffice, 41)).ends_at = self.now.date() - timedelta(days=1)
+        await self.db.commit()
+        self.assertEqual((await self.api.get("dashboard")).status_code, 403)
+        self.assertFalse((await self.read("community"))["can_open"])
+
+    async def test_private_assessment_access_and_validation(self):
+        path = "assessment/3"
+        self.assertEqual((await self.api.put(path, json=marks(100))).status_code, 403)
+        self.actor = self.users[2]
+        self.assertEqual((await self.api.put("assessment/2", json=marks(99))).status_code, 403)
+        for bad in [marks(101), marks(True), {}, dict(marks(80), extra=0)]:
+            self.assertEqual((await self.api.put(path, json=bad)).status_code, 422)
+        self.assertEqual((await self.api.put(path, json=marks(80))).status_code, 200)
+        for uid in (1, 2, 3):
+            self.actor = self.users[uid]
+            self.assertEqual((await self.read(path))["assessment"]["score"], 80)
+            self.assertNotIn("assessment", await self.read("community"))
+        self.assertEqual((await self.read())["assessment"]["score"], 80)
+        self.assertEqual((await self.api.get("assessment/2")).status_code, 403)
+        self.actor = self.users[4]
+        self.assertEqual((await self.api.get(path)).status_code, 403)
+
+    async def test_idempotent_results_and_revocation(self):
+        project, initiative = "outcomes/projects/1", "outcomes/initiatives/1"
+        body = {"occurred_on": "2027-01-01"}
+        self.assertEqual((await self.api.put(project, json=body)).status_code, 403)
+        self.actor = self.users[1]
+        for invalid in ("2026-12-31", "2027-06-16", "2027-07-01"):
+            self.assertEqual((await self.api.put(project, json={"occurred_on": invalid})).status_code, 422)
+        self.assertEqual((await self.api.put(project, json=dict(body, reach=100))).status_code, 422)
+        for changed in (True, False):
+            self.assertEqual((await self.api.put(project, json=body)).json(), {"changed": changed})
+        self.assertEqual((await self.read("community"))["totals"]["projects"], 53)
+        self.assertEqual((await self.api.put(initiative, json=body)).status_code, 200)
+        self.assertEqual((await self.api.delete(project)).status_code, 200)
+        self.assertEqual((await self.read("community"))["totals"],
+                         {"members": 6, "leaders": 0, "initiatives": 146, "projects": 52})
+        self.assertEqual((await self.api.delete(project)).json(), {"changed": False})
+        self.assertEqual((await self.api.put("outcomes/projects/99", json=body)).status_code, 404)
+
+    async def test_first_lead_is_a_person_not_a_project_or_its_author(self):
+        for i in (2, 3, 4):
+            self.db.add(Project(id=i, title=str(i), author_id=5, short_description="Тест", status="in_progress"))
+        for uid, pid, hours in [(2, 1, -1), (2, 2, 5), (3, 2, 0), (3, 3, 50), (4, 4, 10)]:
+            self.db.add(ProjectMember(project_id=pid, user_id=uid, contribution_status="confirmed",
+                                      contribution_role_title="Наставник" if uid == 4 else "Руководитель проекта",
+                                      contribution_confirmed_by=1, contribution_confirmed_at=JAN + timedelta(hours=hours)))
+        await self.db.commit()
+        self.assertEqual((await self.read("community"))["totals"]["leaders"], 1)
+        for row in await self.db.scalars(select(ProjectMember).where(ProjectMember.user_id == 3)):
+            row.contribution_status = "unconfirmed"
+        await self.db.commit()
+        self.assertEqual((await self.read("community"))["totals"]["leaders"], 0)
+
+    async def test_ninety_day_window_and_user_scoped_views(self):
+        for uid, days in [(3, 0), (4, 1), (5, 155)]:
+            self.db.add(AuditLog(action="user.approved", entity_type="user", entity_id=uid,
+                                 created_at=JAN+timedelta(days=days)))
+        for i, uid, day in [(1, 3, 2), (2, 3, 89), (3, 4, 2), (4, 4, 91)]:
+            stamp = JAN + timedelta(days=day)
+            self.db.add(Task(id=i, title=str(i), creator_id=1, assignee_id=uid, status="completed",
+                             description="Тест", updated_at=stamp, deadline=stamp))
+            self.db.add(TaskSubmission(user_id=uid, task_id=i, reviewed_by=1, status="approved", updated_at=stamp))
+        self.db.add(Task(title="Моя задача", creator_id=1, assignee_id=3, status="in_progress",
+                         description="Тест", deadline=self.now.astimezone(timezone.utc)-timedelta(hours=2)))
+        self.db.add(PortfolioItem(title="Чужая запись", item_type="task", user_id=4))
+        await self.db.commit()
+        data = await self.read()
+        self.assertEqual(data["cohort"], {"size": 2, "first": 2, "second": 1, "led": 0})
+        self.assertEqual(data["goals"][-1]["value"], 50)
+        self.assertEqual(data["goals"][-2]["value"], 80)
+        self.assertEqual(len(data["tasks"]["completed"]), 2)
+        self.assertEqual(len(data["tasks"]["week"]), 1)
+        self.assertEqual(len(data["tasks"]["late"]), 1)
+        self.assertEqual(data["portfolio"], [])

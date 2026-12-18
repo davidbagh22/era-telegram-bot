@@ -99,6 +99,9 @@ class Settings(BaseSettings):
     # Valid values: OFF / TESTERS / ALL. Testers are explicit and never
     # inferred from administrator privileges.
     games_rewards_enabled: bool = False  # Enable only after ledger QA
+    feature_goals_2027: str = "OFF"
+    # Position key -> exact chair-approved UserOffice.id, never a Telegram id.
+    goals_2027_appointments: dict[str, int] = Field(default_factory=dict)
     feature_management_reports: str = "OFF"
     # #565 ops-only admin DM when green main CI is LIVE-stale beyond SLO. Default OFF.
     feature_render_live_stale_alerts: str = "OFF"
@@ -164,6 +167,7 @@ class Settings(BaseSettings):
         return mode
 
     @field_validator(
+        "feature_goals_2027",
         "feature_management_reports",
         "feature_render_live_stale_alerts",
         "feature_quick_registration",
