@@ -1,0 +1,33 @@
+export interface Community {
+  as_of: string;
+  can_open: boolean;
+  totals: { projects: number; initiatives: number; members: number; leaders: number };
+}
+export type Assessment = { score: number; status: string; ratings: Record<string, number> };
+export type PersonalTask = { id: number; title: string; due: string | null };
+export interface Board {
+  as_of: string;
+  roles: string[];
+  progress: number;
+  indicators: { key: string; label: string; value: number; minimum: number }[];
+  goals: { key: string; label: string; value: number | null; minimum: number; target: number; unit: string }[];
+  cohort: { size: number; first: number; second: number; led: number } | null;
+  tasks: Record<"month" | "week" | "review" | "late" | "completed", PersonalTask[]>;
+  positions: { key: string; title: string; goals: string[] }[];
+  calendar: { date: string; title: string }[];
+  projects: string[];
+  portfolio: string[];
+  reports: { start: string; title: string | null }[];
+  weights: { key: string; label: string; weight: number }[];
+  assessment: Assessment | null;
+  can_review: boolean;
+  departments?: Department[];
+  delivery_available?: boolean;
+  reviewees: { id: number; name: string; roles: string[] }[];
+}
+
+export type Department = {
+  id: number;
+  name: string;
+  chat: { name: string; id: string; topic: number; revision: string; enabled: boolean } | null;
+};

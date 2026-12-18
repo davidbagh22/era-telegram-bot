@@ -443,10 +443,10 @@ export function App() {
   const leaderWorkspaceRequested = user.is_leader && (inWorkspace || deepLink?.workspace === "leader");
 
   if (adminWorkspaceRequested) {
-    return <AdminLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{deepLink?.adminEventId ? <AdminEventsScreen initialEventId={deepLink.adminEventId} /> : initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <AdminScreen />}</Suspense></AdminLayout>;
+    return <AdminLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{deepLink?.adminEventId ? <AdminEventsScreen initialEventId={deepLink.adminEventId} /> : initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <AdminScreen goalsEnabled={user.features?.goals_2027} />}</Suspense></AdminLayout>;
   }
   if (leaderWorkspaceRequested) {
-    return <LeaderLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <LeaderScreen />}</Suspense></LeaderLayout>;
+    return <LeaderLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <LeaderScreen goalsEnabled={user.features?.goals_2027} />}</Suspense></LeaderLayout>;
   }
 
   return (

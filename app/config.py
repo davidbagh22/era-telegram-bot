@@ -100,6 +100,8 @@ class Settings(BaseSettings):
     # inferred from administrator privileges.
     games_rewards_enabled: bool = False  # Enable only after ledger QA
     feature_goals_2027: str = "OFF"
+    department_task_delivery_enabled: bool = False
+    goals_2027_reminders_enabled: bool = False
     # Position key -> exact chair-approved UserOffice.id, never a Telegram id.
     goals_2027_appointments: dict[str, int] = Field(default_factory=dict)
     feature_management_reports: str = "OFF"

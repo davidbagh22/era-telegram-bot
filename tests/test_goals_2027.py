@@ -1,5 +1,7 @@
 """Isolated ASGI and SQLite coverage. No bot, scheduler or external connections."""
 import unittest
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import FastAPI
@@ -7,14 +9,15 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from app.api.deps import get_current_user, get_session, get_settings
+from app.api.deps import get_bot, get_current_user, get_session, get_settings
 from app.api.v1.goals_2027 import clock, router
 from app.config import Settings
 from app.database import Base
 from app.database.models import (
-    AuditLog, Office, PortfolioItem, Project, ProjectMember, Task, TaskSubmission, User, UserOffice,
+    AuditLog, Department, Office, PortfolioItem, Project, ProjectMember, Task, TaskDelivery, TaskSubmission, User, UserOffice,
 )
 from app.database.partners import Partner, PartnerInitiative
+from app.services import department_chats as chats
 from app.services.goals_2027 import evaluate, team_progress
 from app.services.goals_2027_calendar import agenda, task_reminders
 from app.services.goals_2027_plan import END, POSITIONS, PROGRESS, START, WEIGHTS, YEREVAN
@@ -68,7 +71,14 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
         self.db.add(Partner(id=1, name="Школа", description="Фиктивный партнёр"))
         self.db.add(PartnerInitiative(id=1, partner_id=1, title="Обмен", description="Обмен", category="international"))
         await self.db.commit()
+        self.bot = SimpleNamespace(
+            id=303, get_chat=AsyncMock(return_value=SimpleNamespace(
+                type="supergroup", id=-1002222, title="ЭРА", is_forum=False, permissions=None,
+            )), get_chat_member=AsyncMock(return_value=SimpleNamespace(status="administrator")),
+            send_message=AsyncMock(side_effect=AssertionError("Unexpected outbound delivery")),
+        )
         app = FastAPI()
+        app.dependency_overrides[get_bot] = lambda: self.bot
         app.include_router(router)
         app.dependency_overrides[get_current_user] = lambda: self.actor
         app.dependency_overrides[get_settings] = lambda: self.cfg
@@ -90,6 +100,72 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertIn("no-store", response.headers["cache-control"])
         return response.json()
+
+    async def test_bind_pause_and_unique_verified_destination(self):
+        self.db.add_all([Department(id=1, name="А"), Department(id=2, name="Б")])
+        await self.db.commit()
+        path = "departments/1/chat"
+        body = {"target": "https://t.me/era_group"}
+        self.assertEqual((await self.api.post(path, json=body)).status_code, 403)
+        self.bot.get_chat.assert_not_awaited()
+        self.actor = self.users[1]
+        self.assertEqual((await self.api.post(path, json={"target": "https://t.me/+secret"})).status_code, 409)
+        self.assertEqual((await self.api.post(path, json=body)).status_code, 200)
+        result = (await self.read())["departments"][0]["chat"]
+        self.assertFalse(result["enabled"])
+        self.assertEqual((await self.api.post("departments/2/chat", json=body)).status_code, 409)
+        toggle = {"revision": result["revision"], "action": "enable"}
+        self.assertEqual((await self.api.patch(path, json=toggle)).status_code, 409)
+        self.cfg.department_task_delivery_enabled = True
+        self.assertEqual((await self.api.patch(path, json=toggle)).status_code, 200)
+        self.assertEqual((await self.api.patch(path, json=toggle)).status_code, 409)
+        row = (await self.read())["departments"][0]["chat"]
+        self.assertTrue(row["enabled"])
+        self.assertEqual((await self.api.patch(path, json={"revision": row["revision"], "action": "unbind"})).status_code, 200)
+        self.assertIsNone((await self.read())["departments"][0]["chat"])
+        self.bot.send_message.assert_not_awaited()
+
+    async def test_topic_delivery_rechecks_content_private_exclusion_and_binding(self):
+        self.actor = self.users[1]
+        self.db.add(Department(id=1, name="Партнёры"))
+        await self.db.flush()
+        row = await chats.bind(self.db, self.actor, self.cfg, 1, -1009001, "Тест", 390)
+        self.cfg.department_task_delivery_enabled = True
+        await chats.change(self.db, self.actor, self.cfg, 1, row.revision, "enable")
+        await self.db.commit()
+        tasks = []
+        for i in range(5):
+            task = Task(title=f"Задача {i}", description="А < Б", creator_id=1, department_id=1,
+                        task_type="private" if i == 0 else "challenge", assignee_id=2 if i == 1 else None,
+                        status="published")
+            self.db.add(task)
+            await self.db.flush()
+            await chats.enqueue(self.db, self.cfg, task, self.actor)
+            tasks.append(task)
+        await self.db.commit()
+        receipts = list(await self.db.scalars(select(TaskDelivery).order_by(TaskDelivery.id)))
+        self.assertEqual(len(receipts), 3)
+        self.assertEqual([r.task_id for r in receipts], [t.id for t in tasks[2:]])
+        with patch.object(chats, "safe_send_once", new_callable=AsyncMock) as send:
+            send.return_value = SimpleNamespace(status="sent", message_id=12, error_code=None)
+            for _ in range(2):
+                await chats.deliver_one(self.db, self.bot, self.cfg, receipts[0])
+            send.assert_awaited_once()
+            self.assertEqual(send.await_args.kwargs["message_thread_id"], 390)
+            self.assertEqual(send.await_args.args[2], -1009001)
+            self.assertIn("А &lt; Б", send.await_args.args[3])
+            tasks[3].title = "Содержимое изменено"
+            await self.db.commit()
+            await chats.deliver_one(self.db, self.bot, self.cfg, receipts[1])
+            self.assertEqual(receipts[1].status, "cancelled")
+            await chats.change(self.db, self.actor, self.cfg, 1, row.revision, "unbind")
+            await self.db.commit()
+            replacement = await chats.bind(self.db, self.actor, self.cfg, 1, -1009101, "Другая", 881)
+            await chats.change(self.db, self.actor, self.cfg, 1, replacement.revision, "enable")
+            await self.db.commit()
+            await chats.deliver_one(self.db, self.bot, self.cfg, receipts[2])
+            self.assertEqual(receipts[2].status, "cancelled")
+            send.assert_awaited_once()
 
     async def test_rollout_membership_and_no_implicit_admin(self):
         self.assertEqual(Settings(bot_token="0000000000:TEST_ONLY").feature_goals_2027, "OFF")

@@ -191,6 +191,9 @@ async def retry_task_delivery(
     """Re-attempts exactly one failed destination -- not the whole task,
     since the other destinations may already have succeeded and resending
     to them would just duplicate the announcement."""
+    if delivery.chat_key.startswith("dept:"):
+        # These use the durable department queue, never the legacy retry path.
+        return delivery
     chat_id = _destination_chat_id(settings, delivery.chat_key) if settings is not None else delivery.chat_id
     if not chat_id:
         updated = TaskDelivery(
@@ -453,6 +456,12 @@ async def create_open_task(
     # regardless of what happens next -- dispatch_task_to_chats() never
     # raises, so a Telegram outage can never roll this back (2026-08
     # master spec section 32).
+    if settings is not None and getattr(settings, "department_task_delivery_enabled", False) and department_id:
+        from app.services.department_chats import enqueue
+        from app.services.leaders_access_service import scopes
+        # Never choose a destination on behalf of a multi-scope author.
+        if await scopes(session, creator, settings) == {("department", department_id)}:
+            await enqueue(session, settings, task, creator)
     if destinations and settings is not None:
         await dispatch_task_to_chats(session, bot, settings, task, destinations, miniapp_url=miniapp_url)
     return task

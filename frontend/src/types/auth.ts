@@ -8,6 +8,7 @@ export interface MiniAppFeatureFlags {
   media: boolean;
   role_recruitment: boolean;
   experts: boolean;
+  goals_2027?: boolean;
 }
 
 export interface MiniAppUserSummary {

@@ -2,16 +2,18 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
 
+from aiogram import Bot
 from fastapi import APIRouter, Depends, HTTPException, Path, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_session, get_settings, require_approved_user
+from app.api.deps import get_bot, get_current_user, get_session, get_settings, require_approved_user
 from app.api.feature_gate import require_feature
 from app.config import Settings
 from app.database.goals_2027_models import ConfirmedOutcome, LeadershipAssessment
 from app.database.models import User
+from app.services import department_chats as chats
 from app.services import goals_2027 as goals
 from app.services.audit_service import audit
 from app.services.feature_flags import Feature
@@ -61,9 +63,13 @@ async def community(session: Session, actor: Actor, now: Now, settings: Config) 
 
 
 @router.get("/dashboard")
-async def dashboard(session: Session, actor: Actor, people: Roster, now: Now) -> dict:
+async def dashboard(session: Session, actor: Actor, people: Roster, now: Now, settings: Config) -> dict:
     data = await goals.dashboard(session, actor.id, people[actor.id], now)
     data["reviewees"] = []
+    if "chair" in people[actor.id]:
+        data["departments"] = await chats.preview(session, settings)
+        data["delivery_available"] = (settings.department_task_delivery_enabled and not settings.dev_auth_enabled
+                                      and settings.feature_goals_2027 == "ALL")
     if data["can_review"]:
         rows = await session.execute(
             select(User.id, User.first_name, User.last_name).where(
@@ -165,4 +171,40 @@ async def revoke(kind: Kind, source_id: PositiveId, session: Session, actor: Act
     await session.delete(record)
     await audit(session, actor_id=actor.id, action="goals_2027.revoked", entity_type=kind, entity_id=source_id,
                 old_value={"date": record.occurred_on.isoformat(), "amount": record.amount})
+    return {"changed": True}
+
+
+class Destination(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target: str = Field(min_length=4, max_length=128)
+
+
+class BindingAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    revision: str = Field(min_length=32, max_length=32)
+    action: Literal["enable", "pause", "unbind"]
+
+
+@router.post("/departments/{department_id}/chat")
+async def connect_chat(department_id: PositiveId, body: Destination, session: Session, settings: Config,
+                       actor: Actor, people: Roster, bot: Bot | None = Depends(get_bot)) -> dict:
+    if "chair" not in people[actor.id]:
+        raise HTTPException(403, "chair_required")
+    try:
+        chat_id, title = await chats.verify(bot, chats.telegram_target(body.target), settings)
+        await chats.bind(session, actor, settings, department_id, chat_id, title)
+    except chats.BindingError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return {"connected": True}
+
+
+@router.patch("/departments/{department_id}/chat")
+async def configure_chat(department_id: PositiveId, body: BindingAction, session: Session,
+                         settings: Config, actor: Actor, people: Roster) -> dict:
+    if "chair" not in people[actor.id]:
+        raise HTTPException(403, "chair_required")
+    try:
+        await chats.change(session, actor, settings, department_id, body.revision, body.action)
+    except chats.BindingError as exc:
+        raise HTTPException(409, str(exc)) from exc
     return {"changed": True}

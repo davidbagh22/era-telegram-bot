@@ -369,6 +369,21 @@ export function suggestExpert(payload: SuggestExpertPayload): Promise<ExpertSugg
   return authorizedPost<ExpertSuggestionAck>("/api/v1/experts/suggestions", payload);
 }
 
+const H1 = "/api/v1/goals-2027";
+export const goalsApi = {
+  bind: (id: number, target: string) => authorizedPost(H1 + "/departments/" + id + "/chat", { target }),
+  configure: (id: number, revision: string, action: "enable" | "pause" | "unbind") =>
+    authorizedPatch(H1 + "/departments/" + id + "/chat", { revision, action }),
+  community: () => authorizedGet<import("../types/goals2027").Community>(H1 + "/community"),
+  dashboard: () => authorizedGet<import("../types/goals2027").Board>(H1 + "/dashboard"),
+  assessment: (id: number) =>
+    authorizedGet<{ assessment: import("../types/goals2027").Assessment | null }>(H1 + "/assessment/" + id),
+  rate: (id: number, ratings: Record<string, number>) =>
+    authorizedSend<import("../types/goals2027").Assessment>("PUT", H1 + "/assessment/" + id, ratings),
+  outcome: (kind: string, id: number, payload?: { occurred_on: string; reach?: number }) =>
+    authorizedSend<{ changed: boolean }>(payload ? "PUT" : "DELETE", H1 + "/outcomes/" + kind + "/" + id, payload),
+};
+
 export function fetchHome(): Promise<HomeSnapshot> {
   return authorizedGet<HomeSnapshot>("/api/v1/home");
 }
