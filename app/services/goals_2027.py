@@ -242,6 +242,7 @@ async def my_tasks(session: AsyncSession, uid: int, now: datetime) -> dict:
         row = {"id": task_id, "title": title, "due": local.isoformat() if local else None}
         if status == TaskStatus.COMPLETED:
             if utc(changed) <= now:
+                row["this_week"] = utc(changed) >= midnight(monday)
                 groups["completed"].append(row)
             continue
         if status == TaskStatus.REVIEW:
@@ -270,7 +271,7 @@ async def dashboard(session: AsyncSession, uid: int, roles: list[str], now: date
     )
     reports = await session.execute(
         select(LeadershipReport.period_start, LeadershipReport.main_result)
-        .where(LeadershipReport.owner_id == uid, LeadershipReport.period_start.between(START, END),
+        .where(LeadershipReport.owner_id == uid, LeadershipReport.period_start.between(START - timedelta(days=START.weekday()), END),
                LeadershipReport.submitted_at.is_not(None)).order_by(LeadershipReport.period_start.desc())
     )
     projects = await session.scalars(

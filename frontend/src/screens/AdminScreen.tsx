@@ -123,7 +123,7 @@ function initialAdminRoute(): InitialAdminRoute {
   return base;
 }
 
-export function AdminScreen({ goalsEnabled = false }: { goalsEnabled?: boolean } = {}) {
+export function AdminScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: boolean; onTask?: (id: number) => void } = {}) {
   const [launchRoute] = useState<InitialAdminRoute>(() => initialAdminRoute());
   const [group, setGroup] = useState<AdminGroup>(launchRoute.tab);
   const [toolByTab, setToolByTab] = useState<EmptyTools>(() => (
@@ -316,7 +316,7 @@ export function AdminScreen({ goalsEnabled = false }: { goalsEnabled?: boolean }
       <div className="era-admin-content" data-admin-content data-admin-section={group}>
         {activeTool ? renderTool(group, activeTool) : (
           <>
-            {goalsEnabled && group === "analytics" && analyticsView.kind === "home" && <GoalsBoard />}
+            {goalsEnabled && group === "analytics" && analyticsView.kind === "home" && <GoalsBoard onTask={onTask} />}
             {group === "analytics" && (
               analyticsView.kind === "decisions" ? (
                 <AdminDecisionQueueScreen

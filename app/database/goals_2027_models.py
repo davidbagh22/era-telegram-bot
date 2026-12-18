@@ -1,7 +1,7 @@
 """H1 confirmations reference existing records. No independent editable totals."""
 from datetime import date
 
-from sqlalchemy import BigInteger, Boolean, Date, ForeignKey, Integer, JSON, String, UniqueConstraint
+from sqlalchemy import BigInteger, Boolean, Date, ForeignKey, Integer, JSON, LargeBinary, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base, TimestampMixin
@@ -46,3 +46,17 @@ class LeadershipSeat(TimestampMixin, Base):
     position: Mapped[str] = mapped_column(String(24), primary_key=True)
     appointment_id: Mapped[int | None] = mapped_column(ForeignKey("user_offices.id"), unique=True)
     chair_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+
+
+class CouncilMinutes(TimestampMixin, Base):
+    """One immutable agenda item per meeting/reference. Approval seals version one."""
+    __tablename__ = "era_council_minutes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    reference: Mapped[str] = mapped_column(String(80), unique=True)
+    meeting_date: Mapped[date] = mapped_column(Date)
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    data: Mapped[dict] = mapped_column(JSON)
+    decision: Mapped[dict | None] = mapped_column(JSON)
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id"), unique=True)
+    pdf: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)

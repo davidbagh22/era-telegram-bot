@@ -61,7 +61,7 @@ function metricValue(state: LoadState<unknown>, value: number): string | number 
   return value;
 }
 
-export function LeaderScreen({ goalsEnabled = false }: { goalsEnabled?: boolean } = {}) {
+export function LeaderScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: boolean; onTask?: (id: number) => void } = {}) {
   const [section, setSection] = useState<LeaderSection | null>(null);
   const [overviewState, setOverviewState] = useState<LoadState<LeaderOverview>>({ status: "idle", data: null });
   const [applicationsState, setApplicationsState] = useState<LoadState<number>>({ status: "idle", data: null });
@@ -187,7 +187,7 @@ export function LeaderScreen({ goalsEnabled = false }: { goalsEnabled?: boolean 
         </p>
       </div>
 
-      {goalsEnabled && <GoalsBoard onReport={() => openSection("weekly-pulse")} />}
+      {goalsEnabled && <GoalsBoard onTask={onTask} onReport={() => openSection("weekly-pulse")} />}
       <Card style={{ display: "grid", gap: "0.65rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", alignItems: "flex-start", flexWrap: "wrap" }}>
           <div>

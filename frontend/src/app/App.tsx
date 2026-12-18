@@ -340,6 +340,10 @@ export function App() {
   if (user.application_status === "rejected" || user.is_blocked) return <BlockedScreen />;
 
   const goHome = () => navigateToTab("home");
+  const openGoalTask = (id: number) => {
+    setInWorkspace(false);
+    navigateToRoute("tasks/" + id);
+  };
   if (deepLink?.invalid) return <ObjectUnavailableScreen onHome={goHome} />;
   if (deepLink?.workspace === "admin" && !user.is_admin) return <ObjectUnavailableScreen onHome={goHome} />;
   if (deepLink?.workspace === "leader" && !user.is_leader) return <ObjectUnavailableScreen onHome={goHome} />;
@@ -443,10 +447,10 @@ export function App() {
   const leaderWorkspaceRequested = user.is_leader && (inWorkspace || deepLink?.workspace === "leader");
 
   if (adminWorkspaceRequested) {
-    return <AdminLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{deepLink?.adminEventId ? <AdminEventsScreen initialEventId={deepLink.adminEventId} /> : initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <AdminScreen goalsEnabled={user.features?.goals_2027} />}</Suspense></AdminLayout>;
+    return <AdminLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{deepLink?.adminEventId ? <AdminEventsScreen initialEventId={deepLink.adminEventId} /> : initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <AdminScreen key={user.id} goalsEnabled={user.features?.goals_2027} onTask={openGoalTask} />}</Suspense></AdminLayout>;
   }
   if (leaderWorkspaceRequested) {
-    return <LeaderLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <LeaderScreen goalsEnabled={user.features?.goals_2027} />}</Suspense></LeaderLayout>;
+    return <LeaderLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <LeaderScreen key={user.id} goalsEnabled={user.features?.goals_2027} onTask={openGoalTask} />}</Suspense></LeaderLayout>;
   }
 
   return (

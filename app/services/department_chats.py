@@ -124,6 +124,29 @@ def eligible_task(task: Task, now: datetime) -> bool:
                 and (not task.deadline or utc(task.deadline) > now))
 
 
+async def allowed_departments(session: AsyncSession, actor: User, settings: Settings) -> set[int]:
+    from app.services.leaders_access_service import scopes
+
+    if authorized(actor, settings):
+        return set(await session.scalars(select(Department.id)))
+    rights = await scopes(session, actor, settings)
+    return {ident for kind, ident in rights if kind == "department" and ident}
+
+
+async def available_routes(session: AsyncSession, actor: User, settings: Settings) -> list[dict]:
+    if not settings.department_task_delivery_enabled or settings.dev_auth_enabled or settings.feature_goals_2027 != "ALL":
+        return []
+    allowed = await allowed_departments(session, actor, settings)
+    rows = await session.execute(
+        select(Department.name, DepartmentChat)
+        .join(DepartmentChat, DepartmentChat.department_id == Department.id)
+        .where(DepartmentChat.enabled.is_(True), DepartmentChat.bound_by == settings.era_chair_user_id,
+               Department.id.in_(list(allowed))).order_by(Department.name)
+    )
+    return [{"id": row.department_id, "department": name, "chat": row.title,
+             "topic": row.topic_id, "revision": row.revision} for name, row in rows]
+
+
 async def preview(session: AsyncSession, settings: Settings) -> list[dict]:
     rows = await session.execute(
         select(Department.id, Department.name, DepartmentChat)
@@ -151,7 +174,8 @@ async def enqueue(session: AsyncSession, settings: Settings, task: Task, actor: 
     if settings.feature_goals_2027 != "ALL":
         return
     people = await roster(session, settings, now.date())
-    if actor.id not in people or task.creator_id != actor.id:
+    if (actor.id not in people or task.creator_id != actor.id
+            or task.department_id not in await allowed_departments(session, actor, settings)):
         return
     row = await session.get(DepartmentChat, task.department_id, with_for_update=True)
     if row and row.enabled and row.bound_by == settings.era_chair_user_id:
@@ -179,6 +203,7 @@ async def deliver_one(session: AsyncSession, bot: Bot, settings: Settings, recei
     author = await session.get(User, task.creator_id)
     if (settings.feature_goals_2027 != "ALL" or not row or not row.enabled or row.bound_by != settings.era_chair_user_id or not author
             or task.creator_id not in people or "chair" not in people.get(row.bound_by, ())
+            or task.department_id not in await allowed_departments(session, author, settings)
             or not feature_enabled(settings, Feature.GOALS_2027, author.telegram_id)
             or row.chat_id in (settings.general_chat_id, settings.leaders_chat_id)
             or receipt.chat_key != f"dept:{row.department_id}" or row.chat_id != receipt.chat_id

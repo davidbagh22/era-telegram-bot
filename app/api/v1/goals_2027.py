@@ -1,5 +1,5 @@
 """H1 goals. No messaging, appointment changes, seed data or scheduler side effects."""
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 
 from aiogram import Bot
@@ -11,8 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_bot, get_current_user, get_session, get_settings, require_approved_user
 from app.api.feature_gate import require_feature
 from app.config import Settings
-from app.database.goals_2027_models import ConfirmedOutcome, LeadershipAssessment, LeadershipSeat
-from app.database.models import User
+from app.database.goals_2027_models import ConfirmedOutcome, CouncilMinutes, LeadershipAssessment, LeadershipSeat
+from app.database.models import LeadershipReport, User
+from app.services import council_minutes, leader_service, leadership_report_service
 from app.services import department_chats as chats
 from app.services import goals_2027 as goals
 from app.services.audit_service import audit
@@ -66,6 +67,20 @@ async def community(session: Session, actor: Actor, now: Now, settings: Config) 
 async def dashboard(session: Session, actor: Actor, people: Roster, now: Now, settings: Config) -> dict:
     data = await goals.dashboard(session, actor.id, people[actor.id], now)
     data["reviewees"] = []
+    data["routes"] = await chats.available_routes(session, actor, settings)
+    data["can_record"] = bool({"secretary", "chair"}.intersection(people[actor.id]))
+    if data["can_record"] or "deputy" in people[actor.id]:
+        records = await session.scalars(
+            select(CouncilMinutes).order_by(CouncilMinutes.meeting_date.desc(), CouncilMinutes.id.desc())
+        )
+        data["minutes"] = [{"id": m.id, "ref": m.reference, "date": m.meeting_date,
+                            "data": m.data, "final": m.decision is not None, "task": m.task_id}
+                           for m in records]
+    if "chair" in people[actor.id]:
+        data["executors"] = [{"id": uid, "name": f"{first} {last or ''}".strip()}
+                             for uid, first, last in await session.execute(
+                                 select(User.id, User.first_name, User.last_name).where(*goals.eligible())
+                                 .order_by(User.first_name, User.id))]
     if "chair" in people[actor.id]:
         data["departments"] = await chats.preview(session, settings)
         data["appointments"] = await goals.appointment_choices(session, actor.id, now.date())
@@ -82,6 +97,19 @@ async def dashboard(session: Session, actor: Actor, people: Roster, now: Now, se
             {"id": uid, "name": f"{first} {last or ''}".strip(), "roles": people[uid]}
             for uid, first, last in rows
         ]
+    if data["can_review"] and START <= now.date() <= END:
+        first = now.date() - timedelta(days=now.weekday())
+        reporting = await session.scalars(select(LeadershipReport).where(
+            LeadershipReport.owner_id.in_(list(people)), LeadershipReport.period_start == first,
+            LeadershipReport.submitted_at.is_not(None),
+        ))
+        sent = {r.owner_id: r for r in reporting}
+        data["weekly"] = [{
+            "name": person["name"],
+            "result": sent[person["id"]].main_result if person["id"] in sent else None,
+            "next": sent[person["id"]].next_priorities if person["id"] in sent else [],
+            "help": sent[person["id"]].blocker_note if person["id"] in sent else None,
+        } for person in data["reviewees"]]
     return data
 
 
@@ -247,3 +275,85 @@ async def link_position(position: str, body: AssignmentLink, session: Session, a
                 old_value={"assignment": body.previous_id},
                 new_value={"position": position, "assignment": body.appointment_id})
     return {"changed": True}
+
+
+@router.post("/minutes")
+async def add_minutes(body: council_minutes.Item, actor: Actor, session: Session, people: Roster, now: Now) -> dict:
+    council_minutes.require_access(people[actor.id], write=True)
+    record = await council_minutes.propose(session, body, actor, now)
+    return {"id": record.id, "late": record.data["late"]}
+
+
+@router.post("/minutes/{item_id}/decision")
+async def approve_minutes(item_id: PositiveId, body: council_minutes.Decision, actor: Actor,
+                          session: Session, people: Roster, now: Now) -> dict:
+    if "chair" not in people[actor.id]:
+        raise HTTPException(403, "chair_required")
+    return await council_minutes.decide(session, item_id, actor, body, now)
+
+
+@router.get("/minutes/{item_id}/pdf")
+async def get_minutes_pdf(item_id: PositiveId, actor: Actor, session: Session, people: Roster) -> Response:
+    council_minutes.require_access(people[actor.id])
+    content = await session.scalar(select(CouncilMinutes.pdf).where(CouncilMinutes.id == item_id))
+    if not content:
+        raise HTTPException(404, "minutes_not_final")
+    return Response(content, media_type="application/pdf", headers={
+        "Cache-Control": "private, no-store", "Content-Disposition": f'attachment; filename="ERA-{item_id}-v1.pdf"',
+    })
+
+
+class Week(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    result: str = Field(min_length=1, max_length=1000)
+    next_step: str = Field(min_length=1, max_length=500)
+    help: str = Field(default="", max_length=1000)
+
+
+@router.post("/week")
+async def save_week(body: Week, actor: Actor, session: Session, people: Roster, now: Now) -> dict:
+    if not START <= now.date() <= END:
+        raise HTTPException(409, "outside_period")
+    start = now.date() - timedelta(days=now.weekday())
+    await session.execute(select(User.id).where(User.id == actor.id).with_for_update())
+    current = await session.scalar(select(LeadershipReport).where(
+        LeadershipReport.owner_id == actor.id, LeadershipReport.period_start == start,
+    ))
+    if current and current.pulse_cycle_id is not None:
+        raise HTTPException(409, "use_weekly_pulse")
+    await leadership_report_service.submit_quick_report(
+        session, owner_id=actor.id, period_start=start, period_end=min(END, start + timedelta(days=6)),
+        status="red" if body.help else "green", main_result=body.result, next_priorities=[body.next_step],
+        blocker_note=body.help or None, needs_help=bool(body.help),
+    )
+    return {"saved": True}
+
+
+class DepartmentTask(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str = Field(min_length=1, max_length=255)
+    description: str = Field(min_length=1, max_length=3500)
+    deadline: datetime
+    points: Literal[40, 80, 150, 200]
+    capacity: int = Field(ge=1, le=50)
+    revision: str = Field(min_length=32, max_length=32)
+
+
+@router.post("/departments/{department_id}/task")
+async def publish_task(department_id: PositiveId, body: DepartmentTask, actor: Actor, session: Session,
+                       people: Roster, settings: Config, now: Now) -> dict:
+    if not body.deadline.tzinfo or body.deadline <= now:
+        raise HTTPException(422, "deadline_required")
+    try:
+        task = await leader_service.create_open_task(
+            session, creator=actor, title=body.title, description=body.description, deadline=body.deadline,
+            points=body.points, max_participants=body.capacity, settings=settings,
+            department_route=(department_id, body.revision),
+        )
+    except PermissionError as exc:
+        raise HTTPException(403, "department_unavailable") from exc
+    except ValueError as exc:
+        raise HTTPException(409, "binding_changed") from exc
+    if not await leader_service.list_task_deliveries(session, task.id):
+        raise HTTPException(409, "task_not_queued")
+    return {"id": task.id}

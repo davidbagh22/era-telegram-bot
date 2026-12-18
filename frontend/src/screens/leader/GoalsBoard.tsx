@@ -3,7 +3,8 @@ import { goalsApi } from "../../api/client";
 import { Card } from "../../components/Card";
 import { localDate, localTime, number, useGoals2027 } from "../../hooks/useGoals2027";
 import type { Board } from "../../types/goals2027";
-import { DepartmentChats } from "./DepartmentChats";
+import { Minutes, Week } from "./CouncilAndWeek";
+import { DepartmentChats, DepartmentTask } from "./DepartmentChats";
 import { AppointmentEditor, OutcomeEditor, ReviewEditor } from "./GoalsEditors";
 import "../goals2027.css";
 
@@ -73,7 +74,8 @@ export function GoalsBoard({ onReport, onTask }: Props) {
         </div>)}
       </details>)}
       <details><summary>Мой отчёт</summary>
-        {onReport && <button type="button" onClick={onReport}>Заполнить отчёт недели</button>}
+        <Week board={data} refresh={refresh} />
+        {onReport && <button type="button" onClick={onReport}>Перейти к «Пульсу недели»</button>}
         <Titles items={data.reports.map(r => localDate(r.start) + " · " + (r.title || "Отчёт отправлен"))} />
       </details>
       <details><summary>Моё портфолио</summary><Titles items={data.portfolio} /></details>
@@ -95,6 +97,7 @@ export function GoalsBoard({ onReport, onTask }: Props) {
         {data.positions.map(p => <details key={p.key}><summary>{p.title}</summary><Titles items={p.goals} /></details>)}
       </details>
       {data.appointments && <AppointmentEditor board={data} refresh={refresh} />}
+      {data.routes?.length > 0 && <DepartmentTask routes={data.routes} />}
       {data.departments && <DepartmentChats items={data.departments} available={!!data.delivery_available} refresh={refresh} />}
       <details><summary>Календарь</summary>
         <small>Ближайшие даты по Еревану</small>
@@ -109,7 +112,7 @@ export function GoalsBoard({ onReport, onTask }: Props) {
         <small>Подтверждённые результаты за полугодие</small><Titles items={data.projects} />
       </details>
       <details><summary>Протоколы</summary>
-        <p>Ответственный секретарь готовит повестку за 24 часа, оформляет протокол в течение 48 часов и вносит все поручения в бот.</p>
+        <Minutes board={data} refresh={refresh} />
       </details>
       <details><summary>Аналитика</summary>
         <h4>Первые 90 дней в ЭРА</h4>
@@ -120,6 +123,13 @@ export function GoalsBoard({ onReport, onTask }: Props) {
           <div className="h1era-pair">Возглавили проект <b>{cohort.led}</b></div>
         </> : <p>Пока нет данных. Здесь появятся результаты новичков, у которых прошли первые 90 дней в ЭРА.</p>}
       </details>
+      {data.weekly && <details><summary>Отчёты недели</summary>
+        {data.weekly.map((w, i) => <div key={i}>
+          <b>{w.name}</b><p>{w.result || "Отчёт пока не поступил"}</p>
+          {w.next.length > 0 && <p>Дальше · {w.next.join(" · ")}</p>}
+          {w.help && <p>Нужна помощь · {w.help}</p>}
+        </div>)}
+      </details>}
       {data.can_review && <ReviewEditor board={data} />}
       {data.roles.includes("chair") && <OutcomeEditor refresh={refresh} />}
     </Card>

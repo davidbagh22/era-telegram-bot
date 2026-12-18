@@ -4,7 +4,7 @@ export interface Community {
   totals: { projects: number; initiatives: number; members: number; leaders: number };
 }
 export type Assessment = { score: number; status: string; ratings: Record<string, number> };
-export type PersonalTask = { id: number; title: string; due: string | null };
+export type PersonalTask = { id: number; title: string; due: string | null; this_week?: boolean };
 export interface Board {
   as_of: string;
   roles: string[];
@@ -21,7 +21,14 @@ export interface Board {
   weights: { key: string; label: string; weight: number }[];
   assessment: Assessment | null;
   can_review: boolean;
+  can_record: boolean;
+  minutes?: { id: number; ref: string; date: string; final: boolean; task: number | null;
+    data: { meeting: string; participants: string; author: string; circulated: string; speaker: string;
+      proposal: string; materials: string; votes: number[]; late: boolean } }[];
+  executors?: { id: number; name: string }[];
+  weekly?: { name: string; result: string | null; next: string[]; help: string | null }[];
   departments?: Department[];
+  routes: { id: number; department: string; chat: string; topic: number; revision: string }[];
   appointments?: { id: number; label: string }[];
   links?: Record<string, number>;
   delivery_available?: boolean;

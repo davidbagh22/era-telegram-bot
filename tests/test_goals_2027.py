@@ -1,10 +1,12 @@
 """Isolated ASGI and SQLite coverage. No bot, scheduler or external connections."""
 import unittest
+from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import FastAPI
+from pypdf import PdfReader
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -207,6 +209,76 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
         self.cfg.feature_goals_2027 = "TESTERS"
         self.cfg.feature_tester_ids = [703]
         self.assertEqual({uid for uid, _, _ in await reminders.due(self.db, self.cfg, monday)}, {703})
+
+    async def test_protocol_access_pdf_and_idempotent_private_task(self):
+        data = {"reference": "01 / 01", "meeting": "2027-06-12T15:00:00+04:00",
+                "circulated": "2027-06-11T17:00:00+04:00", "participants": "Совет",
+                "speaker": "Секретарь", "materials": "Повестка", "proposal": "Встреча <команды>",
+                "votes": [5, 1, 0, 1]}
+        self.assertEqual((await self.api.post("minutes", json=data)).status_code, 403)
+        self.actor = self.users[1]
+        self.assertEqual((await self.api.post("minutes", json=dict(data, votes=[5, 3, 0, 0]))).status_code, 422)
+        first = (await self.api.post("minutes", json=data)).json()
+        self.assertTrue(first["late"])
+        self.assertEqual((await self.api.post("minutes", json=data)).json(), first)
+        path = f"minutes/{first['id']}"
+        self.assertEqual((await self.api.get(path + "/pdf")).status_code, 404)
+        self.assertEqual((await self.api.post(path + "/decision", json={"approve": False})).status_code, 422)
+        decision = {"approve": True, "title": "Встреча", "executor": 3, "result": "Подготовить программу",
+                    "deadline": "2027-06-21T18:00:00+04:00"}
+        for change in (True, False):
+            response = await self.api.post(path + "/decision", json=decision)
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.json()["changed"], change)
+        tasks = list(await self.db.scalars(select(Task)))
+        self.assertEqual(len(tasks), 1)
+        self.assertEqual((tasks[0].assignee_id, tasks[0].task_type), (3, "private"))
+        pdf = await self.api.get(path + "/pdf")
+        self.assertEqual(pdf.status_code, 200)
+        self.assertIn("Подготовить программу", PdfReader(BytesIO(pdf.content)).pages[0].extract_text())
+        self.actor = self.users[3]
+        self.assertEqual((await self.api.get(path + "/pdf")).status_code, 403)
+        self.assertNotIn("minutes", await self.read())
+        self.bot.send_message.assert_not_awaited()
+
+    async def test_personal_report_updates_one_row_and_reaches_deputy(self):
+        for result in ["Первый итог", "Готова программа"]:
+            response = await self.api.post("week", json={"result": result, "next_step": "Репетиция"})
+            self.assertEqual(response.status_code, 200, response.text)
+        data = await self.read()
+        self.assertEqual(len(data["reports"]), 1)
+        self.assertNotIn("weekly", data)
+        self.actor = self.users[2]
+        self.assertIn("Готова программа", [r["result"] for r in (await self.read())["weekly"]])
+        self.actor = self.users[5]
+        self.assertEqual((await self.api.post("week", json={"result": "Тест", "next_step": "Цель"})).status_code, 403)
+
+    async def test_explicit_department_preview_blocks_stale_wrong_routes(self):
+        self.actor = self.users[1]
+        self.db.add(Department(id=1, name="Проекты"))
+        await self.db.flush()
+        row = await chats.bind(self.db, self.actor, self.cfg, 1, -1009012, "Проекты", 7)
+        self.cfg.department_task_delivery_enabled = True
+        await chats.change(self.db, self.actor, self.cfg, 1, row.revision, "enable")
+        await self.db.commit()
+        route = (await self.read())["routes"][0]
+        self.assertEqual(route["topic"], 7)
+        path = "departments/1/task"
+        payload = {"title": "Встреча", "description": "Помочь команде", "deadline": "2037-06-20T15:00:00+04:00",
+                   "points": 80, "capacity": 5, "revision": route["revision"]}
+        self.actor = self.users[3]
+        self.assertFalse((await self.read())["routes"])
+        self.assertEqual((await self.api.post(path, json=payload)).status_code, 403)
+        self.actor = self.users[1]
+        self.assertEqual((await self.api.post(path, json=dict(payload, revision="a"*32))).status_code, 409)
+        res = await self.api.post(path, json=payload)
+        self.assertEqual(res.status_code, 200, res.text)
+        task = await self.db.get(Task, res.json()["id"])
+        self.assertEqual(task.department_id, 1)
+        self.assertEqual(task.task_type, "challenge")
+        receipts = list(await self.db.scalars(select(TaskDelivery)))
+        self.assertEqual([(d.status, d.chat_id, d.message_thread_id) for d in receipts], [("queued", -1009012, 7)])
+        self.bot.send_message.assert_not_awaited()
 
     async def test_rollout_membership_and_no_implicit_admin(self):
         self.assertEqual(Settings(bot_token="0000000000:TEST_ONLY").feature_goals_2027, "OFF")
