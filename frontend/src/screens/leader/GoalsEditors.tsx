@@ -88,3 +88,48 @@ export function OutcomeEditor({ refresh }: { refresh: () => void }) {
     </form>
   </details>;
 }
+
+export function AppointmentEditor({ board, refresh }: { board: Board; refresh: () => void }) {
+  const [key, setKey] = useState("");
+  const [choice, setChoice] = useState("");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const current = board.links?.[key] ?? null;
+  const label = (id: number) => board.appointments?.find(a => a.id === id)?.label ?? "Назначение завершено";
+  return <details>
+    <summary>Доступ к целям руководства</summary>
+    <p>Выберите действующее назначение, которое утвердили в разделе «Должности». Смена привязки меняет доступ к целям и оценкам.</p>
+    <form onSubmit={async e => {
+      e.preventDefault();
+      setBusy(true);
+      try {
+        await goalsApi.link(key, Number(choice) || null, current);
+        setNotice("Доступ обновлён.");
+        setChoice("");
+      } catch { setNotice("Проверьте срок и привязку. Одно назначение можно использовать только для одной должности."); }
+      finally { refresh(); setBusy(false); }
+    }}>
+      <label>Должность в 2027 году
+        <select required value={key} onChange={e => { setKey(e.target.value); setNotice(""); setChoice(""); }}>
+          <option value="">Выберите должность</option>
+          {board.positions.filter(p => p.key !== "chair").map(p => <option key={p.key} value={p.key}>{p.title.split(" — ")[0]}</option>)}
+        </select>
+      </label>
+      {key && <>
+        <small>Сейчас · {current ? label(current) : "Доступ не назначен"}</small>
+        <label>Новое назначение
+          <select required value={choice} onChange={e => setChoice(e.target.value)}>
+            <option value="">Выберите действие</option>
+            {current && <option value="0">Снять доступ по этой должности</option>}
+            {board.appointments?.filter(a => !Object.values(board.links ?? {}).includes(a.id))
+              .map(a => <option key={a.id} value={a.id}>{a.label}</option>)}
+          </select>
+        </label>
+        {key === "deputy" && <p>Заместитель получает доступ к личным оценкам всех руководителей.</p>}
+        {choice && <p>{choice === "0" ? "Снять доступ" : "Назначить"} · {label(Number(choice) || current!)}</p>}
+        <button disabled={busy || !choice} type="submit">Подтвердить изменение</button>
+      </>}
+      <p role="status">{notice}</p>
+    </form>
+  </details>;
+}

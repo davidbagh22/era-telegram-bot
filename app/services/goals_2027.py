@@ -6,7 +6,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
-from app.database.goals_2027_models import ConfirmedOutcome, LeadershipAssessment
+from app.database.goals_2027_models import ConfirmedOutcome, LeadershipAssessment, LeadershipSeat
 from app.database.media_models import MediaContentItem
 from app.database.models import (
     AuditLog, LeadershipReport, Office, PortfolioItem, Project, ProjectMember,
@@ -35,6 +35,27 @@ def eligible():
     )
 
 
+async def seat_links(session: AsyncSession, settings: Settings) -> dict[str, int]:
+    links = dict(settings.goals_2027_appointments)
+    for seat in await session.scalars(select(LeadershipSeat).execution_options(populate_existing=True)):
+        links.pop(seat.position, None)
+        if seat.chair_id == settings.era_chair_user_id and seat.appointment_id:
+            links[seat.position] = seat.appointment_id
+    return links
+
+
+async def appointment_choices(session: AsyncSession, chair_id: int, today: date) -> list[dict]:
+    rows = await session.execute(
+        select(UserOffice, Office.title, User.first_name, User.last_name)
+        .join(Office, Office.id == UserOffice.office_id).join(User, User.id == UserOffice.user_id)
+        .where(UserOffice.appointed_by == chair_id, Office.is_active.is_(True),
+               UserOffice.is_active.is_(True), *eligible())
+        .order_by(Office.title, User.first_name, UserOffice.id)
+    )
+    return [{"id": a.id, "label": f"{first} {last or ''} · {office} · №{a.id}"}
+            for a, office, first, last in rows if is_assignment_active(a, today=today)]
+
+
 async def roster(session: AsyncSession, settings: Settings, today: date) -> dict[int, list[str]]:
     """Explicit appointment IDs prevent a renamed office or legacy role granting access."""
     chair = settings.era_chair_user_id
@@ -43,7 +64,7 @@ async def roster(session: AsyncSession, settings: Settings, today: date) -> dict
     result = defaultdict(list)
     if await session.scalar(select(User.id).where(User.id == chair, *eligible())):
         result[chair].append("chair")
-    mapping = settings.goals_2027_appointments
+    mapping = await seat_links(session, settings)
     if not mapping:
         return dict(result)
     rows = await session.scalars(

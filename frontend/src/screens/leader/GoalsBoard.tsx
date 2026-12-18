@@ -4,7 +4,7 @@ import { Card } from "../../components/Card";
 import { localDate, localTime, number, useGoals2027 } from "../../hooks/useGoals2027";
 import type { Board } from "../../types/goals2027";
 import { DepartmentChats } from "./DepartmentChats";
-import { OutcomeEditor, ReviewEditor } from "./GoalsEditors";
+import { AppointmentEditor, OutcomeEditor, ReviewEditor } from "./GoalsEditors";
 import "../goals2027.css";
 
 const lists = [
@@ -94,6 +94,7 @@ export function GoalsBoard({ onReport, onTask }: Props) {
       <details><summary>Структура и обязанности</summary>
         {data.positions.map(p => <details key={p.key}><summary>{p.title}</summary><Titles items={p.goals} /></details>)}
       </details>
+      {data.appointments && <AppointmentEditor board={data} refresh={refresh} />}
       {data.departments && <DepartmentChats items={data.departments} available={!!data.delivery_available} refresh={refresh} />}
       <details><summary>Календарь</summary>
         <small>Ближайшие даты по Еревану</small>

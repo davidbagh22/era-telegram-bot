@@ -371,6 +371,8 @@ export function suggestExpert(payload: SuggestExpertPayload): Promise<ExpertSugg
 
 const H1 = "/api/v1/goals-2027";
 export const goalsApi = {
+  link: (key: string, appointment_id: number | null, previous_id: number | null) =>
+    authorizedSend("PUT", H1 + "/positions/" + key, { appointment_id, previous_id }),
   bind: (id: number, target: string) => authorizedPost(H1 + "/departments/" + id + "/chat", { target }),
   configure: (id: number, revision: string, action: "enable" | "pause" | "unbind") =>
     authorizedPatch(H1 + "/departments/" + id + "/chat", { revision, action }),

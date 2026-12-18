@@ -22,6 +22,8 @@ export interface Board {
   assessment: Assessment | null;
   can_review: boolean;
   departments?: Department[];
+  appointments?: { id: number; label: string }[];
+  links?: Record<string, number>;
   delivery_available?: boolean;
   reviewees: { id: number; name: string; roles: string[] }[];
 }

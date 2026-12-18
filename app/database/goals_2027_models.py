@@ -37,3 +37,12 @@ class DepartmentChat(TimestampMixin, Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     revision: Mapped[str] = mapped_column(String(32))
     bound_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+
+
+class LeadershipSeat(TimestampMixin, Base):
+    """Explicit link to an existing appointment, including an explicit revocation."""
+    __tablename__ = "era_leadership_seats"
+
+    position: Mapped[str] = mapped_column(String(24), primary_key=True)
+    appointment_id: Mapped[int | None] = mapped_column(ForeignKey("user_offices.id"), unique=True)
+    chair_id: Mapped[int] = mapped_column(ForeignKey("users.id"))

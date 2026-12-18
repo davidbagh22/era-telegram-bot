@@ -11,14 +11,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_bot, get_current_user, get_session, get_settings, require_approved_user
 from app.api.feature_gate import require_feature
 from app.config import Settings
-from app.database.goals_2027_models import ConfirmedOutcome, LeadershipAssessment
+from app.database.goals_2027_models import ConfirmedOutcome, LeadershipAssessment, LeadershipSeat
 from app.database.models import User
 from app.services import department_chats as chats
 from app.services import goals_2027 as goals
 from app.services.audit_service import audit
 from app.services.feature_flags import Feature
 from app.utils.constants import ApplicationStatus
-from app.services.goals_2027_plan import END, START, YEREVAN
+from app.services.goals_2027_plan import END, POSITIONS, START, YEREVAN
 
 
 def clock() -> datetime:
@@ -68,6 +68,8 @@ async def dashboard(session: Session, actor: Actor, people: Roster, now: Now, se
     data["reviewees"] = []
     if "chair" in people[actor.id]:
         data["departments"] = await chats.preview(session, settings)
+        data["appointments"] = await goals.appointment_choices(session, actor.id, now.date())
+        data["links"] = await goals.seat_links(session, settings)
         data["delivery_available"] = (settings.department_task_delivery_enabled and not settings.dev_auth_enabled
                                       and settings.feature_goals_2027 == "ALL")
     if data["can_review"]:
@@ -207,4 +209,41 @@ async def configure_chat(department_id: PositiveId, body: BindingAction, session
         await chats.change(session, actor, settings, department_id, body.revision, body.action)
     except chats.BindingError as exc:
         raise HTTPException(409, str(exc)) from exc
+    return {"changed": True}
+
+
+class AssignmentLink(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    appointment_id: int | None = Field(gt=0)
+    previous_id: int | None = Field(gt=0)
+
+
+@router.put("/positions/{position}")
+async def link_position(position: str, body: AssignmentLink, session: Session, actor: Actor,
+                        people: Roster, settings: Config, now: Now) -> dict:
+    if "chair" not in people[actor.id] or position == "chair" or position not in POSITIONS:
+        raise HTTPException(403, "chair_required")
+    # Serialize chair decisions and compare the old mapping shown to the chair.
+    await session.execute(select(User.id).where(User.id == actor.id).with_for_update())
+    links = await goals.seat_links(session, settings)
+    if links.get(position) != body.previous_id:
+        raise HTTPException(409, "appointment_changed")
+    if body.appointment_id is not None:
+        choices = await goals.appointment_choices(session, actor.id, now.date())
+        if body.appointment_id not in {option["id"] for option in choices}:
+            raise HTTPException(409, "inactive_appointment")
+        if any(key != position and value == body.appointment_id for key, value in links.items()):
+            raise HTTPException(409, "appointment_in_use")
+    if body.previous_id == body.appointment_id:
+        return {"changed": False}
+    record = await session.get(LeadershipSeat, position, with_for_update=True)
+    if record is None:
+        record = LeadershipSeat(position=position)
+        session.add(record)
+    record.appointment_id = body.appointment_id
+    record.chair_id = actor.id
+    await audit(session, actor_id=actor.id, action="goals_2027.position_link",
+                entity_type="office_assignment", entity_id=body.appointment_id,
+                old_value={"assignment": body.previous_id},
+                new_value={"position": position, "assignment": body.appointment_id})
     return {"changed": True}

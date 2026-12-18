@@ -73,6 +73,10 @@ def add_system_jobs(
 ) -> None:
     """Attach production-health jobs and durable infrastructure maintenance."""
     now = datetime.now(ZoneInfo(settings.timezone))
+    if getattr(settings, "goals_2027_reminders_enabled", False) and not settings.dev_auth_enabled:
+        from app.services.goals_2027_reminders import send_due
+        scheduler.add_job(send_due, "interval", minutes=5, args=(bot, settings, session_factory),
+                          id="goals-2027-digest", replace_existing=True, max_instances=1, coalesce=True)
     if getattr(settings, "department_task_delivery_enabled", False) and not settings.dev_auth_enabled:
         from app.services.department_chats import deliver_pending
         scheduler.add_job(deliver_pending, "interval", minutes=1, args=(bot, settings, session_factory),

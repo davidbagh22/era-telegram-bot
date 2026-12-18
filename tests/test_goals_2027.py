@@ -18,6 +18,7 @@ from app.database.models import (
 )
 from app.database.partners import Partner, PartnerInitiative
 from app.services import department_chats as chats
+from app.services import goals_2027_reminders as reminders
 from app.services.goals_2027 import evaluate, team_progress
 from app.services.goals_2027_calendar import agenda, task_reminders
 from app.services.goals_2027_plan import END, POSITIONS, PROGRESS, START, WEIGHTS, YEREVAN
@@ -166,6 +167,46 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
             await chats.deliver_one(self.db, self.bot, self.cfg, receipts[2])
             self.assertEqual(receipts[2].status, "cancelled")
             send.assert_awaited_once()
+
+    async def test_chair_can_link_and_revoke_only_valid_appointments(self):
+        path = "positions/community"
+        self.db.add(Office(id=5, title="Развитие сообщества"))
+        self.db.add(UserOffice(id=51, office_id=5, user_id=5, starts_at=START, appointed_by=1))
+        self.db.add(UserOffice(id=52, office_id=5, user_id=6, starts_at=START, appointed_by=4))
+        await self.db.commit()
+        body = {"previous_id": None, "appointment_id": 51}
+        self.assertEqual((await self.api.put(path, json=body)).status_code, 403)
+        self.actor = self.users[1]
+        self.assertEqual((await self.api.put("positions/chair", json=body)).status_code, 403)
+        for bad in (31, 52, 111):
+            self.assertEqual((await self.api.put(path, json=dict(body, appointment_id=bad))).status_code, 409)
+        self.assertEqual((await self.api.put(path, json=body)).status_code, 200)
+        self.assertEqual((await self.api.put(path, json=body)).status_code, 409)
+        self.actor = self.users[5]
+        self.assertEqual((await self.read())["roles"], ["community"])
+        self.assertNotIn("appointments", await self.read())
+        self.actor = self.users[1]
+        self.assertEqual((await self.api.put(path, json={"previous_id": 51, "appointment_id": None})).status_code, 200)
+        self.actor = self.users[5]
+        self.assertEqual((await self.api.get("dashboard")).status_code, 403)
+
+    async def test_calendar_digests_are_private_scoped_and_off_by_default(self):
+        monday = datetime(2027, 1, 4, 10, 0, tzinfo=YEREVAN)
+        await reminders.send_due(self.bot, self.cfg, None, now=monday)
+        self.bot.send_message.assert_not_awaited()
+        for uid, hours, status, label in [(3, 24, "in_progress", "Ещё сутки"), (3, -24, "new", "Задержка"),
+                                          (3, 24, "completed", "Закрыто"), (4, 24, "new", "Чужое")]:
+            self.db.add(Task(creator_id=1, title=label, description="Тест", assignee_id=uid, status=status,
+                             deadline=(monday + timedelta(hours=hours)).astimezone(timezone.utc)))
+        await self.db.commit()
+        messages = await reminders.due(self.db, self.cfg, monday)
+        self.assertEqual({uid for uid, _, text in messages if "Задержка" in text}, {702})
+        self.assertEqual({uid for uid, _, text in messages if "Ещё сутки" in text}, {703})
+        self.assertFalse(any("Чужое" in text or "Закрыто" in text for _, _, text in messages))
+        self.assertEqual(len({key for _, key, _ in messages}), len(messages))
+        self.cfg.feature_goals_2027 = "TESTERS"
+        self.cfg.feature_tester_ids = [703]
+        self.assertEqual({uid for uid, _, _ in await reminders.due(self.db, self.cfg, monday)}, {703})
 
     async def test_rollout_membership_and_no_implicit_admin(self):
         self.assertEqual(Settings(bot_token="0000000000:TEST_ONLY").feature_goals_2027, "OFF")
