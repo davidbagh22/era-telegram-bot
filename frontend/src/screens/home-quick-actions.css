@@ -1,0 +1,46 @@
+.era-home-quick-actions {
+  display: grid;
+  gap: .55rem;
+}
+
+.era-home-quick-actions h2 {
+  margin: 0;
+  font-family: var(--era-font-display);
+  font-size: 1.15rem;
+}
+
+.era-home-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .5rem;
+}
+
+.era-home-quick-grid button {
+  display: grid;
+  align-content: center;
+  gap: .2rem;
+  min-width: 0;
+  min-height: 62px;
+  padding: .65rem .75rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--era-border-strong);
+  border-radius: var(--era-radius-md);
+  background: var(--era-surface);
+  box-shadow: none;
+}
+
+.era-home-quick-grid button:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.era-home-quick-grid span {
+  color: var(--era-text-secondary);
+  font-size: .78rem;
+}
+
+.era-home-quick-fallback {
+  display: grid;
+  gap: 1rem;
+  padding: 1.15rem 1.15rem var(--era-page-bottom-safe);
+}
