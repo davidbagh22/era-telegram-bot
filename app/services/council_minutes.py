@@ -46,13 +46,9 @@ def require_access(roles: list[str], *, write=False) -> None:
         raise HTTPException(403, "council_access_required")
 
 
-def pdf_record(item: CouncilMinutes) -> bytes:
-    from reportlab.lib.styles import ParagraphStyle
-    from reportlab.lib.pagesizes import A4
+def register_font() -> str:
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
-    from reportlab.platypus import Paragraph, SimpleDocTemplate
-
     if "EraCouncil" not in pdfmetrics.getRegisteredFontNames():
         fonts = ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
                  "/usr/share/fonts/truetype/macos/Inter-Regular.ttf",
@@ -61,6 +57,15 @@ def pdf_record(item: CouncilMinutes) -> bytes:
         if font is None:
             raise HTTPException(503, "pdf_font_missing")
         pdfmetrics.registerFont(TTFont("EraCouncil", font))
+    return "EraCouncil"
+
+
+def pdf_record(item: CouncilMinutes) -> bytes:
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.pagesizes import A4
+    from reportlab.platypus import Paragraph, SimpleDocTemplate
+
+    register_font()
     stream = BytesIO()
     doc = SimpleDocTemplate(stream, pagesize=A4, title="ЭРА · Протокол Совета",
                             topMargin=46, bottomMargin=45, leftMargin=48, rightMargin=48)

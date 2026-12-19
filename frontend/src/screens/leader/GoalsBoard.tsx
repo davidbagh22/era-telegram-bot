@@ -78,7 +78,7 @@ export function GoalsBoard({ onReport, onTask, standalone }: Props) {
         {onReport && <button type="button" onClick={onReport}>Перейти к «Пульсу недели»</button>}
         <Titles items={data.reports.map(r => localDate(r.start) + " · " + (r.title || "Отчёт отправлен"))} />
       </details>
-      <details><summary>Моё портфолио</summary><Titles items={data.portfolio} /></details>
+      <details><summary>Моё портфолио</summary><Titles items={data.portfolio} /><ExportMine /></details>
     </Card>
 
     <Card className="h1era">
@@ -141,4 +141,25 @@ export function GoalsBoard({ onReport, onTask, standalone }: Props) {
       {data.roles.includes("chair") && <OutcomeEditor refresh={refresh} />}
     </Card>
   </section>;
+}
+
+
+function ExportMine() {
+  const [state, setState] = useState("");
+  const [busy, setBusy] = useState(false);
+  return <p>
+    <button type="button" disabled={busy} onClick={async () => {
+      setBusy(true);
+      try {
+        const year = new Date().getFullYear();
+        const r = await goalsApi.exportMine(`${year}-01-01`, `${year}-12-31`);
+        setState(`Отправлено в личный чат: PDF и Excel (${r.tasks} задач).`);
+      } catch {
+        setState("Не удалось отправить. Проверьте, что бот не заблокирован, и попробуйте снова.");
+      } finally {
+        setBusy(false);
+      }
+    }}>Выгрузить PDF и Excel в личный чат</button>
+    {state && <small role="status"> {state}</small>}
+  </p>;
 }

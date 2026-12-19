@@ -464,3 +464,22 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(data["tasks"]["week"]), 1)
         self.assertEqual(len(data["tasks"]["late"]), 1)
         self.assertEqual(data["portfolio"], [])
+
+    async def test_export_goes_only_to_own_private_chat_with_own_tasks(self):
+        self.db.add_all([
+            Task(creator_id=1, title="Моя задача", description="x", assignee_id=3, status="completed",
+                 deadline=datetime(2027, 6, 1, 12, tzinfo=timezone.utc)),
+            Task(creator_id=1, title="Незавершённая", description="x", assignee_id=3, status="in_progress",
+                 deadline=datetime(2027, 6, 2, 12, tzinfo=timezone.utc)),
+            Task(creator_id=1, title="Чужая", description="x", assignee_id=4, status="completed",
+                 deadline=datetime(2027, 6, 1, 12, tzinfo=timezone.utc)),
+        ])
+        await self.db.commit()
+        self.bot.send_document = AsyncMock()
+        response = await self.api.post("export", json={"start": "2027-05-01", "end": "2027-06-30"})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["tasks"], 2)
+        chats = {call.args[0] for call in self.bot.send_document.await_args_list}
+        self.assertEqual(chats, {703})
+        bad = await self.api.post("export", json={"start": "2027-06-30", "end": "2027-01-01"})
+        self.assertEqual(bad.status_code, 422)

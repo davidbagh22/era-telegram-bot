@@ -395,3 +395,32 @@ async def publish_task(department_id: PositiveId, body: DepartmentTask, actor: A
     if not await leader_service.list_task_deliveries(session, task.id):
         raise HTTPException(409, "task_not_queued")
     return {"id": task.id}
+
+
+class ExportPeriod(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    start: date
+    end: date
+
+
+@router.post("/export")
+async def export_mine(body: ExportPeriod, actor: Actor, session: Session, now: Now,
+                      bot: Annotated[Bot | None, Depends(get_bot)]) -> dict:
+    """«Выгрузить»: PDF with results and Excel with every own task, sent to the requester's private chat."""
+    from aiogram.types import BufferedInputFile
+
+    from app.services import personal_export_2027 as export
+    if body.end < body.start or (body.end - body.start).days > 366 or body.end > now.date() + timedelta(days=366):
+        raise HTTPException(422, "invalid_period")
+    if bot is None or not actor.telegram_id or actor.telegram_id <= 0:
+        raise HTTPException(503, "bot_unavailable")
+    tasks, items = await export.collect(session, actor, body.start, body.end)
+    stamp = f"{body.start:%Y%m%d}-{body.end:%Y%m%d}"
+    try:
+        await bot.send_document(actor.telegram_id, BufferedInputFile(
+            export.pdf(actor, body.start, body.end, tasks, items), filename=f"ERA-results-{stamp}.pdf"))
+        await bot.send_document(actor.telegram_id, BufferedInputFile(
+            export.excel(tasks), filename=f"ERA-tasks-{stamp}.xlsx"))
+    except Exception as exc:  # noqa: BLE001 - report failure, the user can press again
+        raise HTTPException(502, "export_not_delivered") from exc
+    return {"sent": True, "tasks": len(tasks), "portfolio": len(items)}

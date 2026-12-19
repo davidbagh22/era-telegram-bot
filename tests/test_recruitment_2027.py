@@ -213,8 +213,6 @@ class RecruitmentApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(next(v for v in board["roles"] if v["key"] == "people")["vacant"])
         self.assertEqual(await self.db.scalar(select(RecruitmentApplication.id)), None)
 
-
-class BotQuestionnaireTests(RecruitmentApiTests):
     async def test_bot_saves_each_answer_as_draft_then_submits_with_consent(self):
         from aiogram.fsm.context import FSMContext
         from aiogram.fsm.storage.base import StorageKey
@@ -242,6 +240,7 @@ class BotQuestionnaireTests(RecruitmentApiTests):
         self.assertEqual(saved.status, "submitted")
         self.assertTrue(saved.consent and saved.terms)
         self.assertEqual(saved.answers[9], "")
+
 
 
 class TorWordingTests(unittest.TestCase):
