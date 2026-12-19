@@ -194,13 +194,21 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.api.put("positions/chair", json=body)).status_code, 403)
         for bad in (31, 52, 111):
             self.assertEqual((await self.api.put(path, json=dict(body, appointment_id=bad))).status_code, 409)
-        self.assertEqual((await self.api.put(path, json=body)).status_code, 200)
+        linked = await self.api.put(path, json=body)
+        self.assertEqual(linked.status_code, 200)
+        self.assertEqual(linked.json()["tasks_created"], len(POSITIONS["community"][1]))
         self.assertEqual((await self.api.put(path, json=body)).status_code, 409)
+        from app.database.recruitment_2027 import RecruitmentDelivery
+        welcome = await self.db.scalar(select(RecruitmentDelivery).where(RecruitmentDelivery.kind == "welcome"))
+        self.assertEqual((welcome.user_id, welcome.status), (5, "queued"))
         self.actor = self.users[5]
         self.assertEqual((await self.read())["roles"], ["community"])
         self.assertNotIn("appointments", await self.read())
         self.actor = self.users[1]
-        self.assertEqual((await self.api.put(path, json={"previous_id": 51, "appointment_id": None})).status_code, 200)
+        revoked = await self.api.put(path, json={"previous_id": 51, "appointment_id": None})
+        self.assertEqual(revoked.json()["handed_over"], len(POSITIONS["community"][1]))
+        moved = set(await self.db.scalars(select(Task.assignee_id).where(Task.assignee_id.in_((1, 5)))))
+        self.assertEqual(moved, {1})
         self.actor = self.users[5]
         self.assertEqual((await self.api.get("dashboard")).status_code, 403)
 

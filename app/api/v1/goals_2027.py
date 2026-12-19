@@ -13,7 +13,8 @@ from app.api.deps import get_bot, get_current_user, get_session, get_settings, r
 from app.api.feature_gate import require_feature
 from app.config import Settings
 from app.database.goals_2027_models import ConfirmedOutcome, CouncilMinutes, LeadershipAssessment, LeadershipSeat
-from app.database.models import LeadershipReport, User
+from app.database.models import LeadershipReport, User, UserOffice
+from app.services import appointments_2027 as appointments
 from app.services import council_minutes, leader_service, leadership_report_service
 from app.services import department_chats as chats
 from app.services import goals_2027 as goals
@@ -274,11 +275,24 @@ async def link_position(position: str, body: AssignmentLink, session: Session, a
         session.add(record)
     record.appointment_id = body.appointment_id
     record.chair_id = actor.id
+    previous = body.previous_id and await session.get(UserOffice, body.previous_id)
+    current = body.appointment_id and await session.get(UserOffice, body.appointment_id)
+    successor = current.user_id if current else None
+    moved = created = 0
+    if previous and previous.user_id != successor:
+        moved = await appointments.handover(session, position, previous.user_id, successor, actor.id)
+    if current and (not previous or previous.user_id != successor):
+        created = await appointments.create_position_tasks(session, position, current.user_id, actor.id,
+                                                          now.date())
+        holder = await session.get(User, current.user_id)
+        if holder:
+            appointments.welcome(session, position, holder, current.id)
     await audit(session, actor_id=actor.id, action="goals_2027.position_link",
                 entity_type="office_assignment", entity_id=body.appointment_id,
                 old_value={"assignment": body.previous_id},
-                new_value={"position": position, "assignment": body.appointment_id})
-    return {"changed": True}
+                new_value={"position": position, "assignment": body.appointment_id,
+                           "handed_over": moved, "tasks_created": created})
+    return {"changed": True, "handed_over": moved, "tasks_created": created}
 
 
 @router.post("/minutes")

@@ -13,6 +13,7 @@ from app.database.models import (
     Task, TaskSubmission, User, UserOffice,
 )
 from app.database.partners import Partner, PartnerInitiative
+from app.services.appointments_2027 import within_term
 from app.services.goals_2027_calendar import task_reminders, upcoming
 from app.services.goals_2027_plan import BASELINE, END, GOALS, POSITIONS, PROGRESS, START, WEIGHTS, YEREVAN
 from app.services.leadership_permission_service import is_assignment_active
@@ -78,7 +79,8 @@ async def roster(session: AsyncSession, settings: Settings, today: date) -> dict
         keys = [key for key, value in mapping.items() if value == row.id]
         if len(keys) != 1 or keys[0] == "chair" or keys[0] not in POSITIONS:
             continue
-        if is_assignment_active(row, today=today):
+        # A stale term or ended appointment never keeps 2027 access, whatever the old link says.
+        if is_assignment_active(row, today=today) and within_term(keys[0], row.starts_at, today):
             result[row.user_id].append(keys[0])
     return dict(result)
 

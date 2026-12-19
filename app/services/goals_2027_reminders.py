@@ -9,7 +9,8 @@ from sqlalchemy import select
 from app.database.leadership_models import LeaderChatMembership
 from app.database.models import LeadershipReport, Task, TaskDelivery, User
 from app.services.feature_flags import Feature, feature_enabled
-from app.services.goals_2027 import base_metrics, eligible, my_tasks, roster, team_progress, utc
+from app.services.appointments_2027 import checkpoint_notes
+from app.services.goals_2027 import base_metrics, eligible, my_tasks, roster, seat_links, team_progress, utc
 from app.services.goals_2027_calendar import agenda
 from app.services.goals_2027_plan import END, START, YEREVAN
 from app.services.notification_service import safe_send_once
@@ -84,6 +85,10 @@ async def due(session, settings, now):
             notes[uid].extend(item for item in agenda(day)
                               if not (day.weekday() == 0 and uid in pulse and item == "Отчёт и задачи недели"))
         await summaries(session, notes, now)
+        reviews = await checkpoint_notes(session, await seat_links(session, settings), day)
+        for uid, roles in people.items():
+            if reviews and {"chair", "people"} & set(roles):
+                notes[uid].extend(reviews)
     if START <= day <= END and day.weekday() == 0 and followup:
         submitted = set(await session.scalars(select(LeadershipReport.owner_id).where(
             LeadershipReport.period_start == day, LeadershipReport.submitted_at.is_not(None),
