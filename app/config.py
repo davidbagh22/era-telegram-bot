@@ -86,6 +86,10 @@ class Settings(BaseSettings):
     # Immutable registered account ID; never inferred from a mutable name or username.
     era_chair_user_id: int | None = Field(default=None, gt=0)
     admin_ids: IdList = Field(default_factory=list)
+    # Full admins whose every audited action is reported to the owner's private
+    # chat (owner = EVENT_REGISTRATION_OWNER_TELEGRAM_ID, else ERA_CHAIR_USER_ID).
+    # Immutable Telegram IDs only. Empty = off.
+    owner_supervised_admin_telegram_ids: IdList = Field(default_factory=list)
     # Owner's private-chat Excel after every new event registration. The owner is
     # the registered, active account with this Telegram ID; when unset, the
     # verified chairman account (ERA_CHAIR_USER_ID). Never inferred from ADMIN_IDS.
