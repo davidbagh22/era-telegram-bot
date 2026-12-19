@@ -23,6 +23,7 @@ from app.handlers import (
     chat_faq,
     chat_unlock,
     department_picker,
+    recruitment_2027,
     emergency,
     general_chat_navigation,
     leader_event_photo,
@@ -139,6 +140,7 @@ def create_dispatcher(settings: Settings, session_factory) -> Dispatcher:
         telegram_analytics_router,
         emergency.persistent_navigation_router,
         department_picker.router,
+        recruitment_2027.router,
         # Referral deep links are a specialised /start form and must be handled
         # before the emergency catch-all /start router, otherwise ref_<code>
         # is discarded before registration begins.

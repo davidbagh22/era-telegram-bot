@@ -209,3 +209,33 @@ class RecruitmentApiTests(unittest.IsolatedAsyncioTestCase):
         board = resp.json()
         self.assertFalse(next(v for v in board["roles"] if v["key"] == "people")["vacant"])
         self.assertEqual(await self.db.scalar(select(RecruitmentApplication.id)), None)
+
+
+class BotQuestionnaireTests(RecruitmentApiTests):
+    async def test_bot_saves_each_answer_as_draft_then_submits_with_consent(self):
+        from aiogram.fsm.context import FSMContext
+        from aiogram.fsm.storage.base import StorageKey
+        from aiogram.fsm.storage.memory import MemoryStorage
+
+        from app.handlers import recruitment_2027 as bot_form
+        cid, *_ = await self.launch(("press",))
+        user = self.users[4]
+        state = FSMContext(MemoryStorage(), StorageKey(bot_id=1, chat_id=904, user_id=904))
+        message = SimpleNamespace(answer=AsyncMock(), edit_reply_markup=AsyncMock())
+        call = SimpleNamespace(data=f"r27:go:{cid}:press", message=message, answer=AsyncMock())
+        with patch.object(bot_form, "datetime", SimpleNamespace(now=lambda tz=None: NOW)):
+            await bot_form.begin(call, user, self.cfg, self.db, state)
+            for i, text in enumerate(ANSWERS):
+                await bot_form.answer(SimpleNamespace(text=text or "-", answer=AsyncMock()), user, self.cfg,
+                                      self.db, state)
+                if i == 2:
+                    saved = await self.db.scalar(select(RecruitmentApplication))
+                    self.assertEqual(saved.status, "draft")
+                    self.assertEqual(saved.answers[2], "Ответ 3")
+            send = SimpleNamespace(data="r27:send", message=message, answer=AsyncMock())
+            await bot_form.send(send, user, self.cfg, self.db, state)
+        saved = await self.db.scalar(select(RecruitmentApplication))
+        await self.db.refresh(saved)
+        self.assertEqual(saved.status, "submitted")
+        self.assertTrue(saved.consent and saved.terms)
+        self.assertEqual(saved.answers[9], "")
