@@ -1,4 +1,5 @@
 """H1 goals. No messaging, appointment changes, seed data or scheduler side effects."""
+import re
 from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 
@@ -83,6 +84,9 @@ async def dashboard(session: Session, actor: Actor, people: Roster, now: Now, se
                                  .order_by(User.first_name, User.id))]
     if "chair" in people[actor.id]:
         data["departments"] = await chats.preview(session, settings)
+        username = settings.bot_username.strip().removeprefix("@")
+        if not settings.dev_auth_enabled and re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{4,31}", username):
+            data["picker_bot"] = username
         data["appointments"] = await goals.appointment_choices(session, actor.id, now.date())
         data["links"] = await goals.seat_links(session, settings)
         data["delivery_available"] = (settings.department_task_delivery_enabled and not settings.dev_auth_enabled

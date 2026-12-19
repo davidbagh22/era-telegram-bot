@@ -28,6 +28,24 @@ class BindingError(ValueError):
     pass
 
 
+PRIVATE_TEAMS = ("Проектная деятельность", "Развитие сообщества")
+
+
+def team_name(label: str) -> str:
+    base = re.sub(r"^(?:эра|era)\s*[|·—–-]\s*", "", label.strip(), flags=re.I)
+    key = " ".join(base.casefold().split()).removeprefix("департамент ")
+    return {"проектной деятельности": "проектная деятельность",
+            "развития сообщества": "развитие сообщества"}.get(key, key)
+
+
+def is_council(title: str) -> bool:
+    return bool(re.search(r"\bсовет\b", title, flags=re.I))
+
+
+def private_team(title: str) -> bool:
+    return any(team_name(title) == team_name(name) for name in PRIVATE_TEAMS)
+
+
 def telegram_target(value: str) -> int | str:
     value = value.strip().rstrip("/")
     if re.fullmatch(r"-[1-9][0-9]{3,15}", value):
@@ -51,8 +69,12 @@ async def verify(bot: Bot | None, target: str | int, settings: Settings, *, from
         chat = await bot.get_chat(target)
         if chat.type not in ("group", "supergroup") or chat.id >= 0:
             raise BindingError("group_required")
-        if chat.id in (settings.general_chat_id, settings.leaders_chat_id):
+        if isinstance(target, int) and target != chat.id:
+            raise BindingError("binding_changed")
+        if chat.id in (settings.general_chat_id, settings.leaders_chat_id) or is_council(chat.title or ""):
             raise BindingError("org_chat_reserved")
+        if private_team(chat.title or "") and (getattr(chat, "username", None) or getattr(chat, "active_usernames", None)):
+            raise BindingError("private_group_required")
         if chat.is_forum and not from_command:
             raise BindingError("use_chat_command")
         member = await bot.get_chat_member(chat.id, bot.id)
@@ -71,8 +93,16 @@ async def bind(session: AsyncSession, actor: User, settings: Settings, departmen
     if (not authorized(actor, settings) or chat_id >= 0 or topic < 0
             or chat_id in (settings.general_chat_id, settings.leaders_chat_id)):
         raise BindingError("chair_required")
-    if not await session.scalar(select(Department.id).where(Department.id == department_id).with_for_update()):
+    if is_council(title):
+        raise BindingError("org_chat_reserved")
+    name = await session.scalar(select(Department.name).where(Department.id == department_id).with_for_update())
+    if not name:
         raise BindingError("department_not_found")
+    if private_team(name) or private_team(title):
+        if team_name(name) != team_name(title):
+            raise BindingError("team_mismatch")
+        if chat_id in (settings.internal_department_chat_id, settings.external_department_chat_id, settings.media_chat_id):
+            raise BindingError("org_chat_reserved")
     current = await session.get(DepartmentChat, department_id, with_for_update=True)
     if current is not None:
         if (current.chat_id, current.topic_id) == (chat_id, topic):
@@ -210,6 +240,15 @@ async def deliver_one(session: AsyncSession, bot: Bot, settings: Settings, recei
             or (row.topic_id or None) != receipt.message_thread_id
             or (receipt.last_card_snapshot or {}).get("signature") != signature(row, task)):
         receipt.status = "cancelled"
+        return
+    # Telegram groups may have changed purpose since the original confirmation.
+    try:
+        _, live_title = await verify(bot, row.chat_id, settings, from_command=bool(row.topic_id))
+    except BindingError as exc:
+        receipt.status, receipt.error = "cancelled", str(exc)
+        return
+    if live_title != row.title or (private_team(live_title) and row.chat_id in settings.chat_ids):
+        receipt.status, receipt.error = "cancelled", "binding_changed"
         return
     keyboard = None
     if settings.bot_username:

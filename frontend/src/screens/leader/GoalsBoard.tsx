@@ -98,7 +98,8 @@ export function GoalsBoard({ onReport, onTask, standalone }: Props) {
       </details>
       {data.appointments && <AppointmentEditor board={data} refresh={refresh} />}
       {data.routes?.length > 0 && <DepartmentTask routes={data.routes} />}
-      {data.departments && <DepartmentChats items={data.departments} available={!!data.delivery_available} refresh={refresh} />}
+      {data.departments && <DepartmentChats items={data.departments} available={!!data.delivery_available}
+        pickerBot={data.picker_bot} refresh={refresh} />}
       <details><summary>Календарь</summary>
         <small>Ближайшие даты по Еревану</small>
         {data.calendar.length === 0 && <p>Полугодие завершено.</p>}

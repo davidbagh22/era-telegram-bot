@@ -107,11 +107,16 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
     async def test_bind_pause_and_unique_verified_destination(self):
         self.db.add_all([Department(id=1, name="А"), Department(id=2, name="Б")])
         await self.db.commit()
+        self.cfg.bot_username = "@ERA_1bot"
+        self.assertNotIn("picker_bot", await self.read())
         path = "departments/1/chat"
         body = {"target": "https://t.me/era_group"}
         self.assertEqual((await self.api.post(path, json=body)).status_code, 403)
         self.bot.get_chat.assert_not_awaited()
         self.actor = self.users[1]
+        self.assertEqual((await self.read())["picker_bot"], "ERA_1bot")
+        self.cfg.bot_username = "invalid/redirect"
+        self.assertNotIn("picker_bot", await self.read())
         self.assertEqual((await self.api.post(path, json={"target": "https://t.me/+secret"})).status_code, 409)
         self.assertEqual((await self.api.post(path, json=body)).status_code, 200)
         result = (await self.read())["departments"][0]["chat"]
@@ -136,8 +141,11 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
         self.cfg.department_task_delivery_enabled = True
         await chats.change(self.db, self.actor, self.cfg, 1, row.revision, "enable")
         await self.db.commit()
+        self.bot.get_chat.return_value = SimpleNamespace(
+            type="supergroup", id=-1009001, title="Тест", is_forum=True,
+        )
         tasks = []
-        for i in range(5):
+        for i in range(6):
             task = Task(title=f"Задача {i}", description="А < Б", creator_id=1, department_id=1,
                         task_type="private" if i == 0 else "challenge", assignee_id=2 if i == 1 else None,
                         status="published")
@@ -147,7 +155,7 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
             tasks.append(task)
         await self.db.commit()
         receipts = list(await self.db.scalars(select(TaskDelivery).order_by(TaskDelivery.id)))
-        self.assertEqual(len(receipts), 3)
+        self.assertEqual(len(receipts), 4)
         self.assertEqual([r.task_id for r in receipts], [t.id for t in tasks[2:]])
         with patch.object(chats, "safe_send_once", new_callable=AsyncMock) as send:
             send.return_value = SimpleNamespace(status="sent", message_id=12, error_code=None)
@@ -157,6 +165,10 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(send.await_args.kwargs["message_thread_id"], 390)
             self.assertEqual(send.await_args.args[2], -1009001)
             self.assertIn("А &lt; Б", send.await_args.args[3])
+            self.bot.get_chat.return_value.title = "Совет"
+            await chats.deliver_one(self.db, self.bot, self.cfg, receipts[3])
+            self.assertEqual((receipts[3].status, receipts[3].error), ("cancelled", "org_chat_reserved"))
+            self.bot.get_chat.return_value.title = "Тест"
             tasks[3].title = "Содержимое изменено"
             await self.db.commit()
             await chats.deliver_one(self.db, self.bot, self.cfg, receipts[1])

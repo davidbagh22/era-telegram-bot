@@ -47,3 +47,17 @@
 .h1era :focus-visible { outline:2px solid var(--era-success); outline-offset:2px }
 .h1era textarea { display:block; width:100%; min-height:4rem; max-width:100%; margin-top:.4rem; padding:.6rem; color:var(--era-text); background:var(--era-surface-2); border:1px solid var(--era-border); border-radius:12px; font:inherit; resize:vertical }
 .h1era :is(label,form) { min-width:0 }
+.h1era .h1era-picker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: .55rem .68rem;
+  color: var(--era-text);
+  background: var(--era-selected);
+  border: 1px solid var(--era-border);
+  border-radius: 12px;
+  text-align: center;
+  font-weight: 650;
+  text-decoration: none;
+}

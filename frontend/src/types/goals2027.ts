@@ -32,6 +32,7 @@ export interface Board {
   appointments?: { id: number; label: string }[];
   links?: Record<string, number>;
   delivery_available?: boolean;
+  picker_bot?: string;
   reviewees: { id: number; name: string; roles: string[] }[];
 }
 
