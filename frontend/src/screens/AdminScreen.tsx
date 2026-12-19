@@ -6,6 +6,7 @@ import { useAsync, type AsyncState } from "../hooks/useAsync";
 import type { DashboardData } from "../types/admin";
 import type { AdminMetricKey } from "../types/adminMetrics";
 import { AdminAllToolsScreen, ALL_ADMIN_TOOLS, type AdminSectionName, type AdminToolKey } from "./admin/AdminAllToolsScreen";
+import { GoalsBoard } from "./leader/GoalsBoard";
 import { AdminAnalyticsHome } from "./admin/AdminAnalyticsHome";
 import type { AnalyticsHubAction } from "./admin/AdminAnalyticsHubScreen";
 import { AdminApplicationsScreen } from "./admin/AdminApplicationsScreen";
@@ -122,7 +123,7 @@ function initialAdminRoute(): InitialAdminRoute {
   return base;
 }
 
-export function AdminScreen() {
+export function AdminScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: boolean; onTask?: (id: number) => void } = {}) {
   const [launchRoute] = useState<InitialAdminRoute>(() => initialAdminRoute());
   const [group, setGroup] = useState<AdminGroup>(launchRoute.tab);
   const [toolByTab, setToolByTab] = useState<EmptyTools>(() => (
@@ -315,6 +316,7 @@ export function AdminScreen() {
       <div className="era-admin-content" data-admin-content data-admin-section={group}>
         {activeTool ? renderTool(group, activeTool) : (
           <>
+            {goalsEnabled && group === "analytics" && analyticsView.kind === "home" && <GoalsBoard onTask={onTask} />}
             {group === "analytics" && (
               analyticsView.kind === "decisions" ? (
                 <AdminDecisionQueueScreen

@@ -234,6 +234,30 @@ async def cancel_group_task_flow(message: Message, state: FSMContext) -> None:
     await message.reply("Отменено. Можно начать заново командой /task.")
 
 
+@router.message(Command("era_chat"), F.chat.type.in_({"group", "supergroup"}))
+async def register_department_topic(
+    message: Message, user: User | None, settings: Settings, session: AsyncSession,
+) -> None:
+    """The private group/topic itself provides its verified Telegram identifiers."""
+    from app.services import department_chats as chats
+
+    if (not user or not message.from_user or user.telegram_id != message.from_user.id
+            or message.sender_chat or not chats.authorized(user, settings)):
+        return
+    parts = (message.text or "").split()
+    if len(parts) != 2 or not parts[1].isascii() or not parts[1].isdigit() or len(parts[1]) > 9:
+        return
+    topic = message.message_thread_id if message.is_topic_message else 0
+    if message.chat.is_forum and not topic:
+        return
+    try:
+        chat_id, title = await chats.verify(message.bot, message.chat.id, settings, from_command=True)
+        await chats.bind(session, user, settings, int(parts[1]), chat_id, title, topic or 0)
+    except chats.BindingError:
+        # No administrative details or automatic replies in the destination.
+        return
+
+
 @router.message(Command("task"), F.chat.type.in_({"group", "supergroup"}))
 async def begin_group_task(
     message: Message,

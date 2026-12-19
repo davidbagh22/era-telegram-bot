@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchDailyQuote, fetchEvents } from "../api/client";
+import { CommunityFigures } from "./CommunityFigures";
 import { Avatar } from "../components/Avatar";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
@@ -281,6 +282,7 @@ export function HomeScreen({
           </button>
         </div>
       </header>
+      {user.features?.goals_2027 && <CommunityFigures key={user.id} onTask={onOpenTask} />}
 
       <section aria-label="Твоя орбита" style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "0.5rem 0.75rem" }}>

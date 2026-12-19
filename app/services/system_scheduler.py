@@ -73,6 +73,14 @@ def add_system_jobs(
 ) -> None:
     """Attach production-health jobs and durable infrastructure maintenance."""
     now = datetime.now(ZoneInfo(settings.timezone))
+    if getattr(settings, "goals_2027_reminders_enabled", False) and not settings.dev_auth_enabled:
+        from app.services.goals_2027_reminders import send_due
+        scheduler.add_job(send_due, "interval", minutes=5, args=(bot, settings, session_factory),
+                          id="goals-2027-digest", replace_existing=True, max_instances=1, coalesce=True)
+    if getattr(settings, "department_task_delivery_enabled", False) and not settings.dev_auth_enabled:
+        from app.services.department_chats import deliver_pending
+        scheduler.add_job(deliver_pending, "interval", minutes=1, args=(bot, settings, session_factory),
+                          id="department-challenges", replace_existing=True, max_instances=1, coalesce=True)
     # Campaign sends stay dormant until ANNIVERSARY_2026_CAMPAIGN / activation gate opens.
     scheduler.add_job(run_campaign, "interval", minutes=1, args=(bot, settings, session_factory), id="anniversary-2026", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
     if os.getenv("RENDER_SERVICE_ID") == "srv-d91r1j7avr4c73fs8h00" and date(2026, 11, 19) <= now.date() < date(2026, 11, 23):

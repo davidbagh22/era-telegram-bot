@@ -1,0 +1,63 @@
+.h1era-stack,.h1era,.h1era form { display:grid; min-width:0; grid-template-columns:minmax(0,1fr); gap:.8rem }
+.h1era-stack { margin-block:.5rem; width:100% }
+.h1era { line-height:1.45; font-size:.92rem; overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
+.h1era :is(h2,h3,h4,p,ul) { margin:0 }
+.h1era :is(h2,h3,h4) { font-family:var(--era-font-display); line-height:1.2 }
+.h1era h2 { font-size:clamp(1.15rem,5vw,1.45rem); letter-spacing:-.02em }
+.h1era h3 { font-size:1.12rem }
+.h1era small,.h1era p,.h1era li { color:var(--era-text-secondary) }
+.h1era small { font-size:.79rem; display:block }
+.h1era strong { font-size:1.28rem; letter-spacing:-.03em }
+.h1era .h1era-kicker { font-size:.72rem; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:rgb(var(--era-accent-text-rgb)) }
+.h1era-pair { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.35rem .65rem }
+.h1era-pair>span { flex:1 1 7rem }
+.h1era-pair>b,.h1era-pair>strong { white-space:nowrap }
+.h1era .h1era-total strong { font-size:1.8rem }
+.h1era .h1era-total { margin-top:.4rem }
+.h1era-indicator { display:grid; gap:.35rem; font-size:.86rem }
+.h1era .h1era-indicator:first-of-type,.h1era .h1era-total { color:var(--era-text) }
+.h1era progress { width:100%; height:6px; background:var(--era-surface-3); border:0; border-radius:1rem; overflow:hidden; accent-color:var(--era-success) }
+.h1era progress::-webkit-progress-bar { background:var(--era-surface-3) }
+.h1era progress::-webkit-progress-value { background:var(--era-success); border-radius:1rem }
+.h1era progress::-moz-progress-bar { background:var(--era-success) }
+.h1era-lead>progress { height:10px }
+.h1era-lead>progress::-webkit-progress-value { background:rgb(var(--era-accent-text-rgb)) }
+.h1era-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.5rem }
+.h1era-figure { padding:.72rem; border-radius:14px; background:var(--era-surface-2); font-size:.8rem }
+.h1era-figure small { display:inline }
+.h1era-track { display:flex; gap:.3rem; align-items:center; justify-content:space-between; font-size:.73rem; text-align:center; color:var(--era-text-secondary) }
+.h1era-track span { flex:1 }
+.h1era-track span+span { border-left:1px solid var(--era-border); padding-left:.25rem }
+.h1era details { min-width:0; border-top:1px solid var(--era-border); padding-top:.24rem; margin-top:-.45rem }
+.h1era summary { cursor:pointer; min-height:44px; padding:.7rem 0; font-weight:650 }
+.h1era summary::marker { color:rgb(var(--era-accent-text-rgb)) }
+.h1era details[open]>summary { color:rgb(var(--era-accent-text-rgb)) }
+.h1era summary b { color:var(--era-text-secondary); padding-inline:.3rem }
+.h1era details>:not(summary) { margin-block:.7rem }
+.h1era ul { padding-left:1.15rem }
+.h1era li { padding-block:.23rem }
+.h1era-goal { padding:.6rem .8rem; border-radius:12px; background:var(--era-surface-2) }
+.h1era-goal .h1era-pair { padding-top:.35rem; color:var(--era-text-secondary) }
+.h1era-goal .h1era-pair span { text-align:right }
+.h1era :is(button,select,input:not([type=checkbox])) { min-height:44px; max-width:100%; padding:.55rem .68rem; color:var(--era-text); background:var(--era-surface-2); border:1px solid var(--era-border); border-radius:12px; font:inherit }
+.h1era button { cursor:pointer; font-weight:650; background:var(--era-selected) }
+.h1era select,.h1era form label:not(.h1era-pair) input:not([type=checkbox]) { display:block; width:100%; margin-top:.3rem; font-size:1rem }
+.h1era .h1era-pair input[type=number] { width:5rem; font-size:1rem }
+.h1era button:disabled { opacity:.6; cursor:default }
+.h1era :focus-visible { outline:2px solid var(--era-success); outline-offset:2px }
+.h1era textarea { display:block; width:100%; min-height:4rem; max-width:100%; margin-top:.4rem; padding:.6rem; color:var(--era-text); background:var(--era-surface-2); border:1px solid var(--era-border); border-radius:12px; font:inherit; resize:vertical }
+.h1era :is(label,form) { min-width:0 }
+.h1era .h1era-picker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: .55rem .68rem;
+  color: var(--era-text);
+  background: var(--era-selected);
+  border: 1px solid var(--era-border);
+  border-radius: 12px;
+  text-align: center;
+  font-weight: 650;
+  text-decoration: none;
+}
