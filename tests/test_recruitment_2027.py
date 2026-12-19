@@ -120,6 +120,9 @@ class RecruitmentApiTests(unittest.IsolatedAsyncioTestCase):
                                                                 "submit": True, "terms": True, "consent": True})
         self.assertEqual(sent.json()["status"], "submitted")
         app_id = sent.json()["id"]
+        card = await self.db.scalar(select(RecruitmentDelivery).where(RecruitmentDelivery.kind == "chair_card"))
+        self.assertEqual(card.user_id, 1)
+        self.assertIn("Ответ 9", card.text)
         duplicate = await self.api.put("/applications/press", json={"campaign_id": cid, "answers": ANSWERS})
         self.assertEqual(duplicate.status_code, 409)
         self.assertEqual((await self.api.get("/review")).status_code, 403)  # applicants never see the queue
@@ -239,3 +242,20 @@ class BotQuestionnaireTests(RecruitmentApiTests):
         self.assertEqual(saved.status, "submitted")
         self.assertTrue(saved.consent and saved.terms)
         self.assertEqual(saved.answers[9], "")
+
+
+class TorWordingTests(unittest.TestCase):
+    def test_texts_follow_tor_and_personalize(self):
+        group, personal = r.texts(["community"], NOW + timedelta(days=7))
+        self.assertTrue(group.startswith("Кто возьмёт на себя следующее направление ЭРА?"))
+        self.assertIn("Руководитель департамента развития сообщества", group)
+        self.assertNotIn("Пресс", group)
+        named = r.personalize(personal, SimpleNamespace(first_name="Анна"))
+        self.assertTrue(named.startswith("Анна, какую задачу"))
+        self.assertTrue(r.personalize(personal, SimpleNamespace(first_name="")).startswith("Какую задачу"))
+
+    def test_practice_marks_scale_and_round_only_total(self):
+        self.assertAlmostEqual(r.practice_points([2, 2, 1]), 50 / 3)
+        self.assertEqual(r.total([9, 13, 12, 12, 50 / 3, 13, 9]), 85)
+        with self.assertRaises(r.RecruitmentError):
+            r.practice_points([3, 0, 0])

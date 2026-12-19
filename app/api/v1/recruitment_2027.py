@@ -93,7 +93,8 @@ class Review(BaseModel):
     status: Literal["interview", "recommended", "reserve", "rejected", "approved"] | None = None
     recused: bool = False
     interview_at: str | None = None
-    scores: list[int] | None = None
+    scores: list[float] | None = None
+    practice_marks: list[int] | None = None
     notes: str | None = Field(default=None, max_length=4000)
     feedback: str | None = Field(default=None, max_length=4000)
 

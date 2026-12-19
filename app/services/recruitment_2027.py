@@ -91,19 +91,27 @@ def band(total: int | None) -> str | None:
     return "Индивидуальные рекомендации по развитию"
 
 
-def total(scores: list[int] | None) -> int | None:
+def total(scores: list[float] | None) -> int | None:
+    """Only the final score is rounded."""
     if not scores or len(scores) != len(CRITERIA):
         return None
-    return sum(scores)
+    return int(sum(scores) + 0.5)
 
 
-def validate_scores(scores: list[int]) -> list[int]:
+def practice_points(marks: list[int]) -> float:
+    """Concreteness, realism, usefulness: 0–2 each, scaled to the 20-point criterion."""
+    if len(marks) != 3 or any(m not in (0, 1, 2) for m in marks):
+        raise RecruitmentError("Практику оценивают по трём критериям от 0 до 2.")
+    return sum(marks) * 20 / 6
+
+
+def validate_scores(scores: list[float]) -> list[float]:
     if len(scores) != len(CRITERIA):
         raise RecruitmentError("Нужно оценить все семь критериев.")
     for value, (_, top) in zip(scores, CRITERIA, strict=True):
-        if not 0 <= int(value) <= top:
+        if not 0 <= float(value) <= top:
             raise RecruitmentError("Балл выходит за пределы критерия.")
-    return [int(v) for v in scores]
+    return [float(v) for v in scores]
 
 
 def status(campaign: RecruitmentCampaign | None, now: datetime) -> str | None:
@@ -181,17 +189,32 @@ async def audience(session: AsyncSession) -> tuple[list[User], int]:
 
 
 def texts(positions: list[str], closes: datetime) -> tuple[str, str]:
+    """Wording from the 2027 ToR. Only open directions are listed. ``{name}`` is filled per recipient."""
     roles = "\n".join("• " + title(p) for p in positions)
-    deadline = utc(closes).astimezone(YEREVAN).strftime("%d.%m.%Y %H:%M")
-    group = ("А что, если следующее направление ЭРА возглавишь именно ты?\n\n"
-             "К 30 июня мы хотим, чтобы как минимум восемь участников впервые возглавили собственный проект. "
-             "Открываем набор в руководство ЭРА. В каждой карточке есть задачи, полномочия, нагрузка "
-             "и критерии оценки.\n\n" + roles + f"\n\nЗаявки принимаем до {deadline} по Еревану.")
+    local = utc(closes).astimezone(YEREVAN)
+    when = f"{local:%d.%m.%Y}, {local:%H:%M}"
     if positions == ["legal"]:
-        group = ("Открываем набор в команду правовой помощи ЭРА.\n\n" + roles +
-                 f"\n\nЗаявки принимаем до {deadline} по Еревану.")
-    personal = group + "\n\nКарточки должностей и анкета — в Mini App, раздел «Набор 2027», или командой /recruit."
+        group = ("Открываем отдельный набор в команду правовой помощи ЭРА.\n\n" + roles +
+                 f"\n\nЗаявки принимаем до {when} по Еревану.")
+        return group, ("{name}Открыт набор в команду правовой помощи ЭРА. "
+                       f"Подать заявку можно до {when} по Еревану.")
+    group = ("Кто возьмёт на себя следующее направление ЭРА?\n\n"
+             "Открываем набор в команду ЭРА на 2027 год. Можно помогать новичкам найти своё место, вести проекты "
+             "или договариваться с партнёрами. В каждой карточке видно, за что вы будете отвечать и сколько "
+             "времени это займёт.\n\n" + roles +
+             f"\n\nВыберите роль и расскажите, с чего начнёте. Заявки принимаем до {when} по Еревану.")
+    personal = ("{name}какую задачу в ЭРА тебе хотелось бы взять на себя? Мы открыли набор. Посмотри, где сейчас "
+                "нужна помощь, и предложи свой первый шаг.\n\n" + roles +
+                f"\n\nПодать заявку можно до {when} по Еревану. Выбрать роль — /recruit или Mini App.")
     return group, personal
+
+
+def personalize(template: str, user: User) -> str:
+    name = (user.first_name or "").strip()
+    if name:
+        return template.replace("{name}", name + ", ", 1)
+    text = template.replace("{name}", "", 1)
+    return text[:1].upper() + text[1:]
 
 
 def preview_key(positions: list[str], opens: datetime, closes: datetime, group: str, personal: str,
@@ -234,7 +257,7 @@ async def launch(session: AsyncSession, settings: Settings, chair: User, positio
     for user in people:
         session.add(RecruitmentDelivery(campaign_id=campaign.id, delivery_key=f"r27:{campaign.id}:invite:{user.id}",
                                         chat_id=user.telegram_id, user_id=user.id, kind="invite",
-                                        text=shown["personal"], status="queued"))
+                                        text=personalize(shown["personal"], user), status="queued"))
     return campaign
 
 
@@ -343,6 +366,13 @@ async def save(session: AsyncSession, settings: Settings, user: User, campaign_i
         if not (terms and consent):
             raise RecruitmentError("Подтвердите условия и согласие на обработку данных для отбора.")
         app.terms, app.consent, app.status, app.submitted_at = True, True, "submitted", now
+        await session.flush()
+        chair = settings.era_chair_user_id and await session.get(User, settings.era_chair_user_id)
+        if chair:
+            body = "\n".join(f"{i + 1}. {a or '—'}" for i, a in enumerate(answers))
+            queue_message(session, f"r27:{campaign_id}:card:{app.id}", chair, "chair_card",
+                          f"Новая заявка: {user.first_name} {user.last_name or ''} — «{title(position)}»\n\n"
+                          + body[:3500], campaign_id)
     await session.flush()
     return app
 
@@ -470,7 +500,10 @@ async def assess(session: AsyncSession, reviewer: User, roles: list[str], applic
     if decision in CHAIR_ONLY and "chair" not in roles:
         raise RecruitmentError("Итоговое решение принимает председатель.")
     if data.get("scores") is not None:
-        app.scores = validate_scores(data["scores"])
+        scores = list(data["scores"])
+        if data.get("practice_marks") is not None and len(scores) == len(CRITERIA):
+            scores[4] = practice_points(list(data["practice_marks"]))
+        app.scores = validate_scores(scores)
     if data.get("notes") is not None:
         app.notes = str(data["notes"])[:4000]
     if decision == "interview":
