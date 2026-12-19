@@ -259,3 +259,13 @@ class TorWordingTests(unittest.TestCase):
         self.assertEqual(r.total([9, 13, 12, 12, 50 / 3, 13, 9]), 85)
         with self.assertRaises(r.RecruitmentError):
             r.practice_points([3, 0, 0])
+
+
+class OutboxSwitchTests(unittest.TestCase):
+    def test_kinds_follow_their_own_switch(self):
+        cfg = Settings(bot_token="0000000000:TEST_ONLY")
+        self.assertEqual(r.allowed_kinds(cfg), ())
+        cfg.goals_2027_reminders_enabled = True
+        self.assertEqual(set(r.allowed_kinds(cfg)), {"welcome", "risk", "council_task"})
+        cfg.goals_2027_reminders_enabled, cfg.recruitment_2027_delivery_enabled = False, True
+        self.assertNotIn("risk", r.allowed_kinds(cfg))

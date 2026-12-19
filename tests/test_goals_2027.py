@@ -300,6 +300,10 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
         tasks = list(await self.db.scalars(select(Task)))
         self.assertEqual(len(tasks), 1)
         self.assertEqual((tasks[0].assignee_id, tasks[0].task_type), (3, "private"))
+        from app.database.recruitment_2027 import RecruitmentDelivery
+        notices = list(await self.db.scalars(select(RecruitmentDelivery).where(
+            RecruitmentDelivery.kind == "council_task")))
+        self.assertEqual([(n.user_id, n.status) for n in notices], [(3, "queued")])
         pdf = await self.api.get(path + "/pdf")
         self.assertEqual(pdf.status_code, 200)
         self.assertIn("Подготовить программу", PdfReader(BytesIO(pdf.content)).pages[0].extract_text())
@@ -315,6 +319,14 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
         data = await self.read()
         self.assertEqual(len(data["reports"]), 1)
         self.assertNotIn("weekly", data)
+        self.assertEqual([a["target"] for a in data["annual"]], [12, 12, 2, 3, 1])
+        from app.database.recruitment_2027 import RecruitmentDelivery
+        risky = {"result": "Готова программа", "next_step": "Ищем замену", "help": "Нужен зал", "risk": True}
+        for _ in range(2):
+            self.assertEqual((await self.api.post("week", json=risky)).status_code, 200)
+        alerts = list(await self.db.scalars(select(RecruitmentDelivery).where(RecruitmentDelivery.kind == "risk")))
+        self.assertEqual([a.user_id for a in alerts], [2])  # once, only to the deputy
+        self.assertTrue(alerts[0].text.startswith("Серьёзный риск"))
         self.actor = self.users[2]
         self.assertIn("Готова программа", [r["result"] for r in (await self.read())["weekly"]])
         self.actor = self.users[5]

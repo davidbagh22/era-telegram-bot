@@ -371,7 +371,7 @@ export function suggestExpert(payload: SuggestExpertPayload): Promise<ExpertSugg
 
 const H1 = "/api/v1/goals-2027";
 export const goalsApi = {
-  week: (body: { result: string; next_step: string; help: string }) => authorizedPost(H1 + "/week", body),
+  week: (body: { result: string; next_step: string; help: string; risk?: boolean }) => authorizedPost(H1 + "/week", body),
   minutes: (body: object) => authorizedPost<{ id: number; late: boolean }>(H1 + "/minutes", body),
   decide: (id: number, body: object) => authorizedPost(H1 + "/minutes/" + id + "/decision", body),
   pdf: async (id: number) => {

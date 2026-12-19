@@ -290,14 +290,29 @@ def queue_message(session: AsyncSession, key: str, user: User, kind: str, text: 
                                         user_id=user.id, kind=kind, text=text, status="queued"))
 
 
+RECRUITMENT_KINDS = ("group", "invite", "referral", "question", "chair_card", "practice", "decision")
+# Leadership notices share the outbox but follow the governance switch.
+GOVERNANCE_KINDS = ("welcome", "risk", "council_task")
+
+
+def allowed_kinds(settings: Settings) -> tuple[str, ...]:
+    kinds: tuple[str, ...] = ()
+    if settings.recruitment_2027_delivery_enabled:
+        kinds += RECRUITMENT_KINDS
+    if settings.goals_2027_reminders_enabled:
+        kinds += GOVERNANCE_KINDS
+    return kinds
+
+
 async def deliver_due(session_factory, bot, settings: Settings, limit: int = 25) -> int:
     """Send queued messages once. Unknown outcomes are stored as ``uncertain`` and never repeated."""
-    if not settings.recruitment_2027_delivery_enabled:
+    kinds = allowed_kinds(settings)
+    if not kinds:
         return 0
     from app.services.notification_service import safe_send_once
     async with session_factory() as session:
         rows = list(await session.scalars(select(RecruitmentDelivery).where(
-            RecruitmentDelivery.status == "queued").order_by(RecruitmentDelivery.id).limit(limit)
+            RecruitmentDelivery.status == "queued", RecruitmentDelivery.kind.in_(kinds)).order_by(RecruitmentDelivery.id).limit(limit)
             .with_for_update(skip_locked=True)))
         for row in rows:
             row.status = "sending"

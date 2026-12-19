@@ -34,6 +34,7 @@ export interface Board {
   delivery_available?: boolean;
   picker_bot?: string;
   reviewees: { id: number; name: string; roles: string[] }[];
+  annual?: { key: string; title: string; target: number; fact: number | null }[];
 }
 
 export type Department = {

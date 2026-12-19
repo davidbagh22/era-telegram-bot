@@ -19,9 +19,11 @@ from app.services import council_minutes, leader_service, leadership_report_serv
 from app.services import department_chats as chats
 from app.services import goals_2027 as goals
 from app.services.audit_service import audit
+from app.database.recruitment_2027 import RecruitmentDelivery
+from app.services.recruitment_2027 import queue_message
 from app.services.feature_flags import Feature
 from app.utils.constants import ApplicationStatus
-from app.services.goals_2027_plan import END, POSITIONS, START, YEREVAN
+from app.services.goals_2027_plan import ANNUAL, END, POSITIONS, START, YEAR_END, YEREVAN
 
 
 def clock() -> datetime:
@@ -71,6 +73,11 @@ async def dashboard(session: Session, actor: Actor, people: Roster, now: Now, se
     data["reviewees"] = []
     data["routes"] = await chats.available_routes(session, actor, settings)
     data["can_record"] = bool({"secretary", "chair"}.intersection(people[actor.id]))
+    sessions = len(set(await session.scalars(select(CouncilMinutes.meeting_date).where(
+        CouncilMinutes.meeting_date.between(START, YEAR_END), CouncilMinutes.decision.is_not(None)))))
+    data["annual"] = [{"key": key, "title": label, "target": target,
+                       "fact": sessions if key == "council" else None}
+                      for key, (label, target) in ANNUAL.items()]
     if data["can_record"] or "deputy" in people[actor.id]:
         records = await session.scalars(
             select(CouncilMinutes).order_by(CouncilMinutes.meeting_date.desc(), CouncilMinutes.id.desc())
@@ -326,6 +333,7 @@ class Week(BaseModel):
     result: str = Field(min_length=1, max_length=1000)
     next_step: str = Field(min_length=1, max_length=500)
     help: str = Field(default="", max_length=1000)
+    risk: bool = False
 
 
 @router.post("/week")
@@ -344,6 +352,18 @@ async def save_week(body: Week, actor: Actor, session: Session, people: Roster, 
         status="red" if body.help else "green", main_result=body.result, next_priorities=[body.next_step],
         blocker_note=body.help or None, needs_help=bool(body.help),
     )
+    if body.help or body.risk:
+        # Serious risks and requests for help reach the deputy at once, once per week and author.
+        name = f"{actor.first_name} {actor.last_name or ''}".strip()
+        label = "Серьёзный риск" if body.risk else "Нужна помощь"
+        for uid, roles in people.items():
+            if "deputy" in roles and uid != actor.id:
+                deputy = await session.get(User, uid)
+                key = f"r27:risk:{actor.id}:{start}:{uid}"
+                if deputy and not await session.scalar(select(RecruitmentDelivery.id).where(
+                        RecruitmentDelivery.delivery_key == key)):
+                    queue_message(session, key, deputy, "risk",
+                                  f"{label} · {name}\n\n{body.help or body.result}\n\nСледующий шаг: {body.next_step}")
     return {"saved": True}
 
 

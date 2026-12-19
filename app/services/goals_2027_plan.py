@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 YEREVAN = ZoneInfo("Asia/Yerevan")
 START = date(2027, 1, 1)
 END = date(2027, 6, 30)
+YEAR_END = date(2027, 12, 31)
 BASELINE = {"projects": 52, "initiatives": 145}
 
 # The seven indicators in the progress view. Every ratio is capped at 100%.
@@ -105,4 +106,14 @@ POSITIONS = {
         "Вести единый электронный архив документов.",
         "Подготовить полугодовую сводку решений и их исполнения.",
     ]),
+}
+
+
+# Annual calendar minimum from the 2027 ToR. Council sessions are counted separately.
+ANNUAL = {
+    "leaders_meetings": ("Встречи руководителей", 12),
+    "council": ("Заседания Совета", 12),
+    "general_meetings": ("Встречи всех участников", 2),
+    "reviews": ("Разборы результатов", 3),
+    "strategy": ("Стратегическая сессия", 1),
 }

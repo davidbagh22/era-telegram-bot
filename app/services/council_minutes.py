@@ -14,7 +14,8 @@ from app.database.goals_2027_models import CouncilMinutes
 from app.database.models import Task, User
 from app.services.audit_service import audit
 from app.services.goals_2027 import eligible
-from app.services.goals_2027_plan import END, START, YEREVAN
+from app.services.goals_2027_plan import START, YEAR_END, YEREVAN
+from app.services.recruitment_2027 import queue_message
 from app.utils.constants import TaskStatus
 
 
@@ -74,6 +75,7 @@ def pdf_record(item: CouncilMinutes) -> bytes:
         ("Участники", data["participants"]), ("Подготовил", data["author"]),
         ("Материалы", data["materials"]), ("Переданы", data["circulated"]),
         ("Срок рассылки", "Нарушен срок 24 часа" if data["late"] else "Соблюдён"),
+        ("Срок протокола", "Оформлен позже 48 часов" if data.get("protocol_late") else "Соблюдён"),
         ("Докладчик", data["speaker"]), ("Предложение", data["proposal"]),
         ("За / против / воздержались / самоотводы", " / ".join(map(str, data["votes"]))),
         ("Решение председателя", "Утверждено" if decision["approve"] else "Отклонено"),
@@ -96,12 +98,13 @@ def stamp(at: datetime):
 
 async def propose(session: AsyncSession, body: Item, actor: User, now: datetime) -> CouncilMinutes:
     day = body.meeting.astimezone(YEREVAN).date()
-    if (sum(body.votes) > 7 or not START <= day <= END or body.meeting > now
+    if (sum(body.votes) > 7 or not START <= day <= YEAR_END or body.meeting > now
             or body.circulated > now):
         raise HTTPException(422, "check_meeting_time_and_votes")
     data = body.model_dump(mode="json")
     data.update(meeting=stamp(body.meeting), circulated=stamp(body.circulated),
                 late=body.meeting - body.circulated < timedelta(hours=24),
+                protocol_late=now - body.meeting > timedelta(hours=48),
                 author=f"{actor.first_name} {actor.last_name or ''}".strip())
     existing = await session.scalar(select(CouncilMinutes).where(CouncilMinutes.reference == body.reference))
     if existing:
@@ -139,6 +142,9 @@ async def decide(session: AsyncSession, item_id: int, actor: User, body: Decisio
         session.add(task)
         await session.flush()
         item.task_id = task.id
+        queue_message(session, f"r27:council:{item.id}:{task.id}", person, "council_task",
+                      f"Поручение Совета {item.reference}: {body.title}\nСрок: {stamp(body.deadline)} по Еревану.\n"
+                      f"Ожидаемый результат: {body.result}")
         decision.update(title=body.title, result=body.result, deadline=stamp(body.deadline),
                         name=f"{person.first_name} {person.last_name or ''}".strip())
     item.decision = decision

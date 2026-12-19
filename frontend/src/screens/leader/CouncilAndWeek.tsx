@@ -19,7 +19,7 @@ export function Week({ board, refresh }: Props) {
       const form = new FormData(e.currentTarget);
       setBusy(true);
       try {
-        await goalsApi.week({ result: field(form, "result"), next_step: field(form, "next"), help: field(form, "help") });
+        await goalsApi.week({ result: field(form, "result"), next_step: field(form, "next"), help: field(form, "help"), risk: form.get("risk") === "on" });
         setNotice("Отчёт сохранён. Он доступен Давиду и Елене.");
         refresh();
       } catch (err) {
@@ -37,6 +37,7 @@ export function Week({ board, refresh }: Props) {
           .join("\n").slice(0, 500)} />
       </label>
       <label>Где нужна помощь?<textarea name="help" maxLength={1000} /></label>
+      <label><input type="checkbox" name="risk" /> Серьёзный риск — сообщить Елене сразу</label>
       <button type="submit" disabled={busy}>Сохранить отчёт</button>
       <p role="status">{notice}</p>
     </form>

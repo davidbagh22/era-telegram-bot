@@ -93,6 +93,12 @@ export function GoalsBoard({ onReport, onTask, standalone }: Props) {
           </div>
         </div>)}
       </details>
+      {data.annual && <details><summary>Годовой календарь 2027</summary>
+        {data.annual.map(a => <div key={a.key} className="h1era-pair">
+          <span>{a.title}</span>
+          <b>{a.fact === null ? `план ${a.target}` : `${a.fact} из ${a.target} · ${Math.round(a.fact * 100 / a.target)}%`}</b>
+        </div>)}
+      </details>}
       <details><summary>Структура и обязанности</summary>
         {data.positions.map(p => <details key={p.key}><summary>{p.title}</summary><Titles items={p.goals} /></details>)}
       </details>
