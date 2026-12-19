@@ -31,6 +31,7 @@ import { LoadingRegion, SkeletonList } from "../components/Skeleton";
 // participants do not download that code on first open.
 const AdminScreen = lazy(() => import("../screens/AdminScreen").then((m) => ({ default: m.AdminScreen })));
 const LeaderScreen = lazy(() => import("../screens/LeaderScreen").then((m) => ({ default: m.LeaderScreen })));
+const GoalsBoard = lazy(() => import("../screens/leader/GoalsBoard").then(m => ({ default: m.GoalsBoard })));
 const AdminEventsScreen = lazy(() =>
   import("../screens/admin/AdminEventsScreen").then((m) => ({ default: m.AdminEventsScreen })),
 );
@@ -45,7 +46,7 @@ function WorkspaceFallback() {
 
 type LegacyActivitySection = "events" | "tasks" | "calendar" | "history";
 type WorkspaceKind = "admin" | "leader";
-type SpecialScreen = "progress" | "development" | "era-pro";
+type SpecialScreen = "progress" | "development" | "era-pro" | "goals-2027";
 type OrbitCatalog = "people" | "teams" | "ideas";
 
 interface DeepLink {
@@ -210,6 +211,7 @@ function parseDeepLink(): DeepLink | null {
   if (route === "media/files") return link({ tab: "community", communitySection: "media", mediaRoute: "files" });
   if (route === "media/era" || route === "media/ksoors") return link({ tab: "community", communitySection: "media", mediaRoute: route === "media/era" ? "era" : "ksoors" });
 
+  if (route === "goals-2027") return link({ tab: "home", specialScreen: "goals-2027" });
   if (route === "progress") return link({ tab: "home", specialScreen: "progress" });
   if (route === "leaderboard") return link({ tab: "community", communitySection: "leaderboard" });
   if (route === "people") return link({ tab: "home", orbitCatalog: "people" });
@@ -340,6 +342,10 @@ export function App() {
   if (user.application_status === "rejected" || user.is_blocked) return <BlockedScreen />;
 
   const goHome = () => navigateToTab("home");
+  const openGoalTask = (id: number) => {
+    setInWorkspace(false);
+    navigateToRoute("tasks/" + id);
+  };
   if (deepLink?.invalid) return <ObjectUnavailableScreen onHome={goHome} />;
   if (deepLink?.workspace === "admin" && !user.is_admin) return <ObjectUnavailableScreen onHome={goHome} />;
   if (deepLink?.workspace === "leader" && !user.is_leader) return <ObjectUnavailableScreen onHome={goHome} />;
@@ -352,6 +358,18 @@ export function App() {
         ) : (
           renderTab(activeTab, user, initialProjectId, deepLink?.activitySection ?? null, deepLink?.eventScope ?? null, deepLink?.communitySection ?? null, deepLink?.itemId ?? null, deepLink?.mediaRoute ?? null, deepLink?.tab === activeTab)
         )}
+      </UserLayout>
+    );
+  }
+
+  if (deepLink?.specialScreen === "goals-2027") {
+    if (!user.features?.goals_2027) return <ObjectUnavailableScreen onHome={goHome} />;
+    return (
+      <UserLayout activeTab="home" onTabChange={handleTabChange}>
+        <button type="button" onClick={goHome}>На главную</button>
+        <Suspense fallback={<WorkspaceFallback />}>
+          <GoalsBoard key={user.id} standalone onTask={openGoalTask} />
+        </Suspense>
       </UserLayout>
     );
   }
@@ -443,10 +461,10 @@ export function App() {
   const leaderWorkspaceRequested = user.is_leader && (inWorkspace || deepLink?.workspace === "leader");
 
   if (adminWorkspaceRequested) {
-    return <AdminLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{deepLink?.adminEventId ? <AdminEventsScreen initialEventId={deepLink.adminEventId} /> : initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <AdminScreen />}</Suspense></AdminLayout>;
+    return <AdminLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{deepLink?.adminEventId ? <AdminEventsScreen initialEventId={deepLink.adminEventId} /> : initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <AdminScreen key={user.id} goalsEnabled={user.features?.goals_2027} onTask={openGoalTask} />}</Suspense></AdminLayout>;
   }
   if (leaderWorkspaceRequested) {
-    return <LeaderLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <LeaderScreen />}</Suspense></LeaderLayout>;
+    return <LeaderLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <LeaderScreen key={user.id} goalsEnabled={user.features?.goals_2027} onTask={openGoalTask} />}</Suspense></LeaderLayout>;
   }
 
   return (

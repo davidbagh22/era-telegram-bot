@@ -16,6 +16,7 @@ class Feature(StrEnum):
     MEDIA = "media"
     ROLE_RECRUITMENT = "role_recruitment"
     EXPERTS = "experts"
+    GOALS_2027 = "goals_2027"
 
 
 _FEATURE_ATTR: dict[Feature, str] = {
@@ -27,12 +28,13 @@ _FEATURE_ATTR: dict[Feature, str] = {
     Feature.VECTOR: "feature_vector",
     Feature.REFERRALS: "feature_referrals",
     Feature.MEDIA: "feature_media",
+    Feature.GOALS_2027: "feature_goals_2027",
     Feature.ROLE_RECRUITMENT: "feature_role_recruitment",
 }
 
 
 def feature_mode(settings: Settings, feature: Feature) -> str:
-    return str(getattr(settings, _FEATURE_ATTR[feature])).upper()
+    return str(getattr(settings, _FEATURE_ATTR[feature], "OFF")).upper()
 
 
 def feature_enabled(settings: Settings, feature: Feature, telegram_id: int | None = None) -> bool:

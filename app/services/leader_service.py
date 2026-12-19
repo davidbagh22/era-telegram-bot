@@ -191,6 +191,9 @@ async def retry_task_delivery(
     """Re-attempts exactly one failed destination -- not the whole task,
     since the other destinations may already have succeeded and resending
     to them would just duplicate the announcement."""
+    if delivery.chat_key.startswith("dept:"):
+        # These use the durable department queue, never the legacy retry path.
+        return delivery
     chat_id = _destination_chat_id(settings, delivery.chat_key) if settings is not None else delivery.chat_id
     if not chat_id:
         updated = TaskDelivery(
@@ -411,6 +414,7 @@ async def create_open_task(
     bot: Bot | None = None,
     settings: Settings | None = None,
     miniapp_url: str = "",
+    department_route: tuple[int, str] | None = None,
 ) -> Task:
     # destinations/bot/settings/miniapp_url are all optional and default to
     # "dispatch nothing" -- existing callers (the bot-native
@@ -422,7 +426,25 @@ async def create_open_task(
     points = normalize_task_points(points)
     if not 1 <= max_participants <= 50:
         raise ValueError("invalid_max_participants")
-    department_id,direction_id=await _creation_scope(session,creator,settings=settings)
+    if department_route is not None:
+        from app.database.goals_2027_models import DepartmentChat
+        from app.services.department_chats import allowed_departments
+        from app.services.goals_2027 import roster
+        from app.services.goals_2027_plan import YEREVAN
+
+        department_id, revision = department_route
+        direction_id = None
+        if (not settings or not settings.department_task_delivery_enabled or settings.dev_auth_enabled
+                or settings.feature_goals_2027 != "ALL"
+                or creator.id not in await roster(session, settings, datetime.now(YEREVAN).date())
+                or department_id not in await allowed_departments(session, creator, settings)):
+            raise PermissionError("Недоступный департамент.")
+        route = await session.get(DepartmentChat, department_id, with_for_update=True, populate_existing=True)
+        if (not route or not route.enabled or route.revision != revision
+                or route.bound_by != settings.era_chair_user_id):
+            raise ValueError("binding_changed")
+    else:
+        department_id,direction_id=await _creation_scope(session,creator,settings=settings)
     if (department_id or direction_id) and destinations:
         raise PermissionError('Объявление всей команде требует отдельного права.')
     unknown = set(destinations or []) - set(CHAT_DESTINATION_KEYS)
@@ -453,6 +475,12 @@ async def create_open_task(
     # regardless of what happens next -- dispatch_task_to_chats() never
     # raises, so a Telegram outage can never roll this back (2026-08
     # master spec section 32).
+    if settings is not None and getattr(settings, "department_task_delivery_enabled", False) and department_id:
+        from app.services.department_chats import enqueue
+        from app.services.leaders_access_service import scopes
+        # Never choose a destination on behalf of a multi-scope author.
+        if department_route or await scopes(session, creator, settings) == {("department", department_id)}:
+            await enqueue(session, settings, task, creator)
     if destinations and settings is not None:
         await dispatch_task_to_chats(session, bot, settings, task, destinations, miniapp_url=miniapp_url)
     return task

@@ -12,6 +12,7 @@ import { ActivitiesTab } from "./leader/ActivitiesTab";
 import { LeaderMediaRequestPanel } from "./leader/LeaderMediaRequestPanel";
 import { OpenTasksTab } from "./leader/OpenTasksTab";
 import { OverviewTab } from "./leader/OverviewTab";
+import { GoalsBoard } from "./leader/GoalsBoard";
 import { WeeklyPulseTab } from "./leader/WeeklyPulseTab";
 
 type LeaderSection = "overview" | "weekly-pulse" | "open-tasks" | "activities" | "media-request";
@@ -60,7 +61,7 @@ function metricValue(state: LoadState<unknown>, value: number): string | number 
   return value;
 }
 
-export function LeaderScreen() {
+export function LeaderScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: boolean; onTask?: (id: number) => void } = {}) {
   const [section, setSection] = useState<LeaderSection | null>(null);
   const [overviewState, setOverviewState] = useState<LoadState<LeaderOverview>>({ status: "idle", data: null });
   const [applicationsState, setApplicationsState] = useState<LoadState<number>>({ status: "idle", data: null });
@@ -186,6 +187,7 @@ export function LeaderScreen() {
         </p>
       </div>
 
+      {goalsEnabled && <GoalsBoard onTask={onTask} onReport={() => openSection("weekly-pulse")} />}
       <Card style={{ display: "grid", gap: "0.65rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", alignItems: "flex-start", flexWrap: "wrap" }}>
           <div>

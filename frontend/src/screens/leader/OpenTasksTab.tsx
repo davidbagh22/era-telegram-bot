@@ -186,7 +186,7 @@ export function OpenTasksTab({
         max_participants: Number(maxParticipants) || 1,
         destinations,
       });
-      const failed = created.deliveries.filter((item) => item.status !== "sent");
+      const failed = created.deliveries.filter((item) => item.status !== "sent" && item.status !== "queued");
       if (failed.length > 0) {
         const details = failed
           .map((item) => {
@@ -196,6 +196,8 @@ export function OpenTasksTab({
           })
           .join("; ");
         setActionError(`Задача создана, но не доставлена в чат: ${details}`);
+      } else if (created.deliveries.some(item => item.status === "queued")) {
+        setDeliveryNotice("Задание создано. Публикация в чате департамента ожидает отправки.");
       } else if (destinations.length > 0) {
         setDeliveryNotice("Задача опубликована и отправлена в выбранные чаты.");
       }
@@ -348,6 +350,12 @@ export function OpenTasksTab({
         {task.deliveries.length > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: "0.375rem", marginBottom: "0.5rem" }}>
             {task.deliveries.map((delivery) => {
+              if (delivery.chat_key.startsWith("dept:")) {
+                const status: Record<string, string> = {
+                  sent: "доставлено", queued: "в очереди", cancelled: "отменено", uncertain: "нужна проверка",
+                };
+                return <span key={delivery.id}>Чат департамента · {status[delivery.status] ?? "не доставлено"}</span>;
+              }
               const label = DESTINATION_OPTIONS.find((o) => o.value === delivery.chat_key)?.label ?? "Чат";
               const retryKey = `retry:${task.id}:${delivery.id}`;
               const reason = delivery.status !== "sent" ? formatDeliveryError(delivery.error) : null;
