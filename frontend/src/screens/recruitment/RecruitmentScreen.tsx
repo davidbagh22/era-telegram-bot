@@ -141,6 +141,9 @@ function Selection({ board }: { board: Dashboard }) {
 function CandidateCard({ board, item, onDone }: { board: Dashboard; item: Candidate; onDone: () => void }) {
   const init = item.scores.length === 7 ? [item.scores[0], item.scores[1], item.scores[2], item.scores[3], 0, 0, 0, item.scores[5], item.scores[6]] : criteria.map(() => 0);
   const [scores, setScores] = useState<number[]>(init);
+  // Saved practice points cannot be split back into three marks: keep them unless the marks are edited.
+  const savedPractice = item.scores.length === 7 ? item.scores[4] : null;
+  const [marksTouched, setMarksTouched] = useState(savedPractice === null);
   const [notes, setNotes] = useState(item.notes);
   const [feedback, setFeedback] = useState(item.feedback);
   const [interview, setInterview] = useState(item.interview_at ? localDate(item.interview_at) : "");
@@ -149,13 +152,14 @@ function CandidateCard({ board, item, onDone }: { board: Dashboard; item: Candid
   const send = (status: "interview" | "recommended" | "reserve" | "rejected" | "approved") => act.run(async () => {
     const [g, m, i, p, c, f, b, t, a] = scores;
     await recruitment.assess(item.id, {
-      status, scores: [g, m, i, p, 0, t, a], practice_marks: [c, f, b], notes, feedback,
+      status, scores: [g, m, i, p, marksTouched ? 0 : savedPractice ?? 0, t, a],
+      practice_marks: marksTouched ? [c, f, b] : undefined, notes, feedback,
       interview_at: interview ? toISO(interview) : undefined,
     });
     onDone();
   });
   if (item.recused) return <Card><strong>{item.name}</strong> — {role?.title}. Вы взяли самоотвод.</Card>;
-  const total = scoreTotal(scores);
+  const total = marksTouched ? scoreTotal(scores) : Math.round(scores[0] + scores[1] + scores[2] + scores[3] + (savedPractice ?? 0) + scores[7] + scores[8]);
   return <Card>
     <h3>{item.name} — {role?.title}</h3>
     <p>{statusTitle[item.status]} · рекомендаций: {item.recommendations} · выполнено задач: {item.completed} · просрочено: {item.late}{item.reserve_consent ? " · согласен на резерв" : ""}</p>
@@ -164,6 +168,7 @@ function CandidateCard({ board, item, onDone }: { board: Dashboard; item: Candid
     {criteria.map(([label, top], index) => <label key={label}>{label} (0–{top})
       <input type="number" min={0} max={top} value={scores[index]} onChange={e => {
         const next = [...scores]; next[index] = Math.max(0, Math.min(top, Number(e.target.value) || 0)); setScores(next);
+        if (index >= 4 && index <= 6) setMarksTouched(true);
       }} />
     </label>)}
     <p>Итог: {total} — {recommendation(total)}</p>

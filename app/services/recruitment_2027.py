@@ -509,6 +509,8 @@ async def assess(session: AsyncSession, reviewer: User, roles: list[str], applic
         return app
     if reviewer.id in (app.recused_ids or []):
         raise RecruitmentError("Вы взяли самоотвод по этой кандидатуре.")
+    if app.status in CHAIR_ONLY and "chair" not in roles:
+        raise RecruitmentError("Решение председателя уже принято.")
     decision = data.get("status")
     if decision not in DECISIONS:
         raise RecruitmentError("Неизвестное решение.")
@@ -538,16 +540,18 @@ async def assess(session: AsyncSession, reviewer: User, roles: list[str], applic
             raise RecruitmentError("Кандидат не давал согласия на кадровый резерв.")
         app.feedback = feedback[:4000]
         app.decided_by = reviewer.id
-        await notify(session, app, "decision", f"Решение по заявке на должность «{title(app.position)}»:\n{feedback}")
+        await notify(session, app, "decision", f"Решение по заявке на должность «{title(app.position)}»:\n{feedback}",
+                     stage=decision)
     if decision == "recommended":
         app.recommended_by = reviewer.id
     app.status = decision
     return app
 
 
-async def notify(session: AsyncSession, app: RecruitmentApplication, kind: str, text: str) -> None:
+async def notify(session: AsyncSession, app: RecruitmentApplication, kind: str, text: str,
+                 stage: str = "") -> None:
     user = await session.get(User, app.user_id)
-    key = f"r27:{app.campaign_id}:{kind}:{app.id}"
+    key = f"r27:{app.campaign_id}:{kind}:{app.id}" + (f":{stage}" if stage else "")
     if user and not await session.scalar(select(RecruitmentDelivery.id).where(RecruitmentDelivery.delivery_key == key)):
         queue_message(session, key, user, kind, text, app.campaign_id)
 

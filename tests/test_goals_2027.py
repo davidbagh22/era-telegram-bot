@@ -211,6 +211,9 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(moved, {1})
         self.actor = self.users[5]
         self.assertEqual((await self.api.get("dashboard")).status_code, 403)
+        self.actor = self.users[1]
+        relinked = await self.api.put(path, json={"previous_id": None, "appointment_id": 51})
+        self.assertEqual(relinked.status_code, 200, relinked.text)  # the welcome card is not inserted twice
 
     async def test_calendar_digests_are_private_scoped_and_off_by_default(self):
         monday = datetime(2027, 1, 4, 10, 0, tzinfo=YEREVAN)

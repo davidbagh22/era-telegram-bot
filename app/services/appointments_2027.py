@@ -112,13 +112,15 @@ async def handover(session: AsyncSession, position: str, previous_user: int, suc
     return moved
 
 
-def welcome(session: AsyncSession, position: str, user: User, appointment_id: int) -> None:
-    """One private card for the new leader, sent by the once-only outbox."""
-    if not user.telegram_id:
+async def welcome(session: AsyncSession, position: str, user: User, appointment_id: int) -> None:
+    """One private card for the new leader, sent by the once-only outbox. Relinking does not repeat it."""
+    key = f"r27:welcome:{position}:{appointment_id}"
+    if not user.telegram_id or await session.scalar(
+            select(RecruitmentDelivery.id).where(RecruitmentDelivery.delivery_key == key)):
         return
     goals = "\n".join("• " + g for g in POSITIONS[position][1])
     session.add(RecruitmentDelivery(
-        campaign_id=None, delivery_key=f"r27:welcome:{position}:{appointment_id}", chat_id=user.telegram_id,
+        campaign_id=None, delivery_key=key, chat_id=user.telegram_id,
         user_id=user.id, kind="welcome", status="queued",
         text=(f"{user.first_name}, вы назначены: {POSITIONS[position][0]}.\n\nЗадачи на полугодие:\n{goals}\n\n"
               "Начать работу — раздел «Руководство» в Mini App. Отчёт по понедельникам в 10:00 по Еревану."),

@@ -155,6 +155,10 @@ class RecruitmentApiTests(unittest.IsolatedAsyncioTestCase):
         kinds = {d.kind for d in await self.db.scalars(select(RecruitmentDelivery).where(
             RecruitmentDelivery.user_id == 4))}
         self.assertTrue({"practice", "decision"} <= kinds)
+        await self.as_user(2)
+        overwrite = await self.api.post(f"/applications/{app_id}/review", json={"status": "recommended"})
+        self.assertEqual(overwrite.status_code, 409)
+        await self.as_user(1)
         xlsx = await self.api.get("/review.xlsx")
         self.assertEqual(xlsx.status_code, 200)
         self.assertTrue(xlsx.content.startswith(b"PK"))
@@ -167,6 +171,17 @@ class RecruitmentApiTests(unittest.IsolatedAsyncioTestCase):
         await self.as_user(1)
         refused = await self.api.post(f"/applications/{app_id}/review", json={"status": "reserve", "feedback": "x"})
         self.assertEqual(refused.status_code, 409)
+        await self.as_user(4)
+        await self.api.put("/applications/press", json={"campaign_id": cid, "answers": ANSWERS, "submit": True,
+                                                         "terms": True, "consent": True, "reserve_consent": True})
+        press = await self.db.scalar(select(RecruitmentApplication.id).where(RecruitmentApplication.position == "press"))
+        await self.as_user(1)
+        for status in ("reserve", "approved"):
+            ok = await self.api.post(f"/applications/{press}/review", json={"status": status, "feedback": status})
+            self.assertEqual(ok.status_code, 200, ok.text)
+        decisions = list(await self.db.scalars(select(RecruitmentDelivery).where(
+            RecruitmentDelivery.kind == "decision", RecruitmentDelivery.user_id == 4)))
+        self.assertEqual(len(decisions), 2)
         for author in (3, 5):
             await self.as_user(author)
             ok = await self.api.post("/recommend", json={"campaign_id": cid, "position": "press", "user_id": 2})

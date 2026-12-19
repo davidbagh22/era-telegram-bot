@@ -293,7 +293,7 @@ async def link_position(position: str, body: AssignmentLink, session: Session, a
                                                           now.date())
         holder = await session.get(User, current.user_id)
         if holder:
-            appointments.welcome(session, position, holder, current.id)
+            await appointments.welcome(session, position, holder, current.id)
     await audit(session, actor_id=actor.id, action="goals_2027.position_link",
                 entity_type="office_assignment", entity_id=body.appointment_id,
                 old_value={"assignment": body.previous_id},
