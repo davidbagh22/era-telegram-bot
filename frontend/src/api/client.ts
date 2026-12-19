@@ -1584,3 +1584,15 @@ export type WorkCampaign={id:number;text:string;status:string;kind:string;mode:s
 export const fetchWorkScopes=()=>authorizedGet<WorkScopes>('/api/v1/workcenter/scopes');
 export const fetchWorkTeam=(q='',page=0,candidates=false)=>authorizedGet<{items:WorkPerson[];has_more:boolean}>(`/api/v1/workcenter/team?q=${encodeURIComponent(q)}&page=${page}&candidates=${candidates}`);
 export const fetchWorkCampaigns=()=>authorizedGet<WorkCampaign[]>('/api/v1/workcenter/campaigns');
+
+export { authorizedGet, authorizedSend };
+
+export async function authorizedBlob(path: string): Promise<Blob> {
+  if (!sessionToken) throw new ApiError(401, "missing_token");
+  if (!path.startsWith("/api/v1/")) throw new ApiError(400, "invalid_path");
+  const response = await fetch(API_BASE_URL + path, {
+    cache: "no-store", headers: { Authorization: "Bearer " + sessionToken },
+  });
+  if (!response.ok) throw new ApiError(response.status, await parseErrorDetail(response));
+  return response.blob();
+}
