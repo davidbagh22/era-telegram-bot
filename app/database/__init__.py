@@ -50,6 +50,7 @@ from app.database.community_verification_models import (  # noqa: F401
     CommunityVerificationDelivery,
 )
 import app.database.goals_2027_models  # noqa: F401
+import app.database.recruitment_2027  # noqa: F401
 from app.database.leadership_models import (  # noqa: F401
     BroadcastAcknowledgement,
     LeadershipFeedback,
