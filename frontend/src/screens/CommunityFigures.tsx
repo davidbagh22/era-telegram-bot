@@ -5,10 +5,12 @@ import { localDate, localTime, number, useGoals2027 } from "../hooks/useGoals202
 import "./goals2027.css";
 
 const Board = lazy(() => import("./leader/GoalsBoard").then(m => ({ default: m.GoalsBoard })));
+const Recruitment = lazy(() => import("./recruitment/RecruitmentScreen").then(m => ({ default: m.RecruitmentScreen })));
 
 export function CommunityFigures({ onTask }: { onTask?: (id: number) => void }) {
   const { data, failed, denied, refresh } = useGoals2027(goalsApi.community);
   const [open, setOpen] = useState(false);
+  const [jobs, setJobs] = useState(false);
   if (denied) return null;
   if (!data) return failed ? <button type="button" onClick={refresh}>Обновить «ЭРА в цифрах»</button> : null;
   const { members, projects, initiatives, leaders } = data.totals;
@@ -37,7 +39,11 @@ export function CommunityFigures({ onTask }: { onTask?: (id: number) => void }) 
       {data.can_open && <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? "Свернуть цели руководства" : "Цели руководства"}
       </button>}
+      <button type="button" aria-expanded={jobs} onClick={() => setJobs(!jobs)}>
+        {jobs ? "Свернуть набор" : "Структура и набор 2027"}
+      </button>
     </Card>
+    {jobs && <Suspense fallback={<p>Загружаем должности…</p>}><Recruitment /></Suspense>}
     {data.can_open && open && <Suspense fallback={<p>Загружаем цели…</p>}><Board onTask={onTask} /></Suspense>}
   </>;
 }

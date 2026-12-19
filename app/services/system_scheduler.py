@@ -81,6 +81,11 @@ def add_system_jobs(
         from app.services.department_chats import deliver_pending
         scheduler.add_job(deliver_pending, "interval", minutes=1, args=(bot, settings, session_factory),
                           id="department-challenges", replace_existing=True, max_instances=1, coalesce=True)
+    if (getattr(settings, "recruitment_2027_delivery_enabled", False)
+            or getattr(settings, "goals_2027_reminders_enabled", False)) and not settings.dev_auth_enabled:
+        from app.services.recruitment_2027 import deliver_due
+        scheduler.add_job(deliver_due, "interval", minutes=1, args=(session_factory, bot, settings),
+                          id="recruitment-2027-outbox", replace_existing=True, max_instances=1, coalesce=True)
     # Campaign sends stay dormant until ANNIVERSARY_2026_CAMPAIGN / activation gate opens.
     scheduler.add_job(run_campaign, "interval", minutes=1, args=(bot, settings, session_factory), id="anniversary-2026", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
     if os.getenv("RENDER_SERVICE_ID") == "srv-d91r1j7avr4c73fs8h00" and date(2026, 11, 19) <= now.date() < date(2026, 11, 23):

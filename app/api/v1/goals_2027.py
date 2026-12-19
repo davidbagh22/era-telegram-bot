@@ -13,14 +13,17 @@ from app.api.deps import get_bot, get_current_user, get_session, get_settings, r
 from app.api.feature_gate import require_feature
 from app.config import Settings
 from app.database.goals_2027_models import ConfirmedOutcome, CouncilMinutes, LeadershipAssessment, LeadershipSeat
-from app.database.models import LeadershipReport, User
+from app.database.models import LeadershipReport, User, UserOffice
+from app.services import appointments_2027 as appointments
 from app.services import council_minutes, leader_service, leadership_report_service
 from app.services import department_chats as chats
 from app.services import goals_2027 as goals
 from app.services.audit_service import audit
+from app.database.recruitment_2027 import RecruitmentDelivery
+from app.services.recruitment_2027 import queue_message
 from app.services.feature_flags import Feature
 from app.utils.constants import ApplicationStatus
-from app.services.goals_2027_plan import END, POSITIONS, START, YEREVAN
+from app.services.goals_2027_plan import ANNUAL, END, POSITIONS, START, YEAR_END, YEREVAN
 
 
 def clock() -> datetime:
@@ -70,6 +73,11 @@ async def dashboard(session: Session, actor: Actor, people: Roster, now: Now, se
     data["reviewees"] = []
     data["routes"] = await chats.available_routes(session, actor, settings)
     data["can_record"] = bool({"secretary", "chair"}.intersection(people[actor.id]))
+    sessions = len(set(await session.scalars(select(CouncilMinutes.meeting_date).where(
+        CouncilMinutes.meeting_date.between(START, YEAR_END), CouncilMinutes.decision.is_not(None)))))
+    data["annual"] = [{"key": key, "title": label, "target": target,
+                       "fact": sessions if key == "council" else None}
+                      for key, (label, target) in ANNUAL.items()]
     if data["can_record"] or "deputy" in people[actor.id]:
         records = await session.scalars(
             select(CouncilMinutes).order_by(CouncilMinutes.meeting_date.desc(), CouncilMinutes.id.desc())
@@ -274,11 +282,24 @@ async def link_position(position: str, body: AssignmentLink, session: Session, a
         session.add(record)
     record.appointment_id = body.appointment_id
     record.chair_id = actor.id
+    previous = body.previous_id and await session.get(UserOffice, body.previous_id)
+    current = body.appointment_id and await session.get(UserOffice, body.appointment_id)
+    successor = current.user_id if current else None
+    moved = created = 0
+    if previous and previous.user_id != successor:
+        moved = await appointments.handover(session, position, previous.user_id, successor, actor.id)
+    if current and (not previous or previous.user_id != successor):
+        created = await appointments.create_position_tasks(session, position, current.user_id, actor.id,
+                                                          now.date())
+        holder = await session.get(User, current.user_id)
+        if holder:
+            await appointments.welcome(session, position, holder, current.id)
     await audit(session, actor_id=actor.id, action="goals_2027.position_link",
                 entity_type="office_assignment", entity_id=body.appointment_id,
                 old_value={"assignment": body.previous_id},
-                new_value={"position": position, "assignment": body.appointment_id})
-    return {"changed": True}
+                new_value={"position": position, "assignment": body.appointment_id,
+                           "handed_over": moved, "tasks_created": created})
+    return {"changed": True, "handed_over": moved, "tasks_created": created}
 
 
 @router.post("/minutes")
@@ -312,6 +333,7 @@ class Week(BaseModel):
     result: str = Field(min_length=1, max_length=1000)
     next_step: str = Field(min_length=1, max_length=500)
     help: str = Field(default="", max_length=1000)
+    risk: bool = False
 
 
 @router.post("/week")
@@ -330,6 +352,18 @@ async def save_week(body: Week, actor: Actor, session: Session, people: Roster, 
         status="red" if body.help else "green", main_result=body.result, next_priorities=[body.next_step],
         blocker_note=body.help or None, needs_help=bool(body.help),
     )
+    if body.help or body.risk:
+        # Serious risks and requests for help reach the deputy at once, once per week and author.
+        name = f"{actor.first_name} {actor.last_name or ''}".strip()
+        label = "Серьёзный риск" if body.risk else "Нужна помощь"
+        for uid, roles in people.items():
+            if "deputy" in roles and uid != actor.id:
+                deputy = await session.get(User, uid)
+                key = f"r27:risk:{actor.id}:{start}:{uid}"
+                if deputy and not await session.scalar(select(RecruitmentDelivery.id).where(
+                        RecruitmentDelivery.delivery_key == key)):
+                    queue_message(session, key, deputy, "risk",
+                                  f"{label} · {name}\n\n{body.help or body.result}\n\nСледующий шаг: {body.next_step}")
     return {"saved": True}
 
 
@@ -361,3 +395,32 @@ async def publish_task(department_id: PositiveId, body: DepartmentTask, actor: A
     if not await leader_service.list_task_deliveries(session, task.id):
         raise HTTPException(409, "task_not_queued")
     return {"id": task.id}
+
+
+class ExportPeriod(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    start: date
+    end: date
+
+
+@router.post("/export")
+async def export_mine(body: ExportPeriod, actor: Actor, session: Session, now: Now,
+                      bot: Annotated[Bot | None, Depends(get_bot)]) -> dict:
+    """«Выгрузить»: PDF with results and Excel with every own task, sent to the requester's private chat."""
+    from aiogram.types import BufferedInputFile
+
+    from app.services import personal_export_2027 as export
+    if body.end < body.start or (body.end - body.start).days > 366 or body.end > now.date() + timedelta(days=366):
+        raise HTTPException(422, "invalid_period")
+    if bot is None or not actor.telegram_id or actor.telegram_id <= 0:
+        raise HTTPException(503, "bot_unavailable")
+    tasks, items = await export.collect(session, actor, body.start, body.end)
+    stamp = f"{body.start:%Y%m%d}-{body.end:%Y%m%d}"
+    try:
+        await bot.send_document(actor.telegram_id, BufferedInputFile(
+            export.pdf(actor, body.start, body.end, tasks, items), filename=f"ERA-results-{stamp}.pdf"))
+        await bot.send_document(actor.telegram_id, BufferedInputFile(
+            export.excel(tasks), filename=f"ERA-tasks-{stamp}.xlsx"))
+    except Exception as exc:  # noqa: BLE001 - report failure, the user can press again
+        raise HTTPException(502, "export_not_delivered") from exc
+    return {"sent": True, "tasks": len(tasks), "portfolio": len(items)}

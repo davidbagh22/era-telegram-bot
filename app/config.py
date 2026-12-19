@@ -101,6 +101,7 @@ class Settings(BaseSettings):
     games_rewards_enabled: bool = False  # Enable only after ledger QA
     feature_goals_2027: str = "OFF"
     department_task_delivery_enabled: bool = False
+    recruitment_2027_delivery_enabled: bool = False
     goals_2027_reminders_enabled: bool = False
     goals_2027_digest_hour: int = Field(default=10, ge=0, le=23)
     goals_2027_followup_hour: int = Field(default=17, ge=0, le=23)

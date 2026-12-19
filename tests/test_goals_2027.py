@@ -194,15 +194,26 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.api.put("positions/chair", json=body)).status_code, 403)
         for bad in (31, 52, 111):
             self.assertEqual((await self.api.put(path, json=dict(body, appointment_id=bad))).status_code, 409)
-        self.assertEqual((await self.api.put(path, json=body)).status_code, 200)
+        linked = await self.api.put(path, json=body)
+        self.assertEqual(linked.status_code, 200)
+        self.assertEqual(linked.json()["tasks_created"], len(POSITIONS["community"][1]))
         self.assertEqual((await self.api.put(path, json=body)).status_code, 409)
+        from app.database.recruitment_2027 import RecruitmentDelivery
+        welcome = await self.db.scalar(select(RecruitmentDelivery).where(RecruitmentDelivery.kind == "welcome"))
+        self.assertEqual((welcome.user_id, welcome.status), (5, "queued"))
         self.actor = self.users[5]
         self.assertEqual((await self.read())["roles"], ["community"])
         self.assertNotIn("appointments", await self.read())
         self.actor = self.users[1]
-        self.assertEqual((await self.api.put(path, json={"previous_id": 51, "appointment_id": None})).status_code, 200)
+        revoked = await self.api.put(path, json={"previous_id": 51, "appointment_id": None})
+        self.assertEqual(revoked.json()["handed_over"], len(POSITIONS["community"][1]))
+        moved = set(await self.db.scalars(select(Task.assignee_id).where(Task.assignee_id.in_((1, 5)))))
+        self.assertEqual(moved, {1})
         self.actor = self.users[5]
         self.assertEqual((await self.api.get("dashboard")).status_code, 403)
+        self.actor = self.users[1]
+        relinked = await self.api.put(path, json={"previous_id": None, "appointment_id": 51})
+        self.assertEqual(relinked.status_code, 200, relinked.text)  # the welcome card is not inserted twice
 
     async def test_calendar_digests_are_private_scoped_and_off_by_default(self):
         monday = datetime(2027, 1, 4, 10, 0, tzinfo=YEREVAN)
@@ -292,6 +303,10 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
         tasks = list(await self.db.scalars(select(Task)))
         self.assertEqual(len(tasks), 1)
         self.assertEqual((tasks[0].assignee_id, tasks[0].task_type), (3, "private"))
+        from app.database.recruitment_2027 import RecruitmentDelivery
+        notices = list(await self.db.scalars(select(RecruitmentDelivery).where(
+            RecruitmentDelivery.kind == "council_task")))
+        self.assertEqual([(n.user_id, n.status) for n in notices], [(3, "queued")])
         pdf = await self.api.get(path + "/pdf")
         self.assertEqual(pdf.status_code, 200)
         self.assertIn("Подготовить программу", PdfReader(BytesIO(pdf.content)).pages[0].extract_text())
@@ -307,6 +322,14 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
         data = await self.read()
         self.assertEqual(len(data["reports"]), 1)
         self.assertNotIn("weekly", data)
+        self.assertEqual([a["target"] for a in data["annual"]], [12, 12, 2, 3, 1])
+        from app.database.recruitment_2027 import RecruitmentDelivery
+        risky = {"result": "Готова программа", "next_step": "Ищем замену", "help": "Нужен зал", "risk": True}
+        for _ in range(2):
+            self.assertEqual((await self.api.post("week", json=risky)).status_code, 200)
+        alerts = list(await self.db.scalars(select(RecruitmentDelivery).where(RecruitmentDelivery.kind == "risk")))
+        self.assertEqual([a.user_id for a in alerts], [2])  # once, only to the deputy
+        self.assertTrue(alerts[0].text.startswith("Серьёзный риск"))
         self.actor = self.users[2]
         self.assertIn("Готова программа", [r["result"] for r in (await self.read())["weekly"]])
         self.actor = self.users[5]
@@ -444,3 +467,22 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(data["tasks"]["week"]), 1)
         self.assertEqual(len(data["tasks"]["late"]), 1)
         self.assertEqual(data["portfolio"], [])
+
+    async def test_export_goes_only_to_own_private_chat_with_own_tasks(self):
+        self.db.add_all([
+            Task(creator_id=1, title="Моя задача", description="x", assignee_id=3, status="completed",
+                 deadline=datetime(2027, 6, 1, 12, tzinfo=timezone.utc)),
+            Task(creator_id=1, title="Незавершённая", description="x", assignee_id=3, status="in_progress",
+                 deadline=datetime(2027, 6, 2, 12, tzinfo=timezone.utc)),
+            Task(creator_id=1, title="Чужая", description="x", assignee_id=4, status="completed",
+                 deadline=datetime(2027, 6, 1, 12, tzinfo=timezone.utc)),
+        ])
+        await self.db.commit()
+        self.bot.send_document = AsyncMock()
+        response = await self.api.post("export", json={"start": "2027-05-01", "end": "2027-06-30"})
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["tasks"], 2)
+        chats = {call.args[0] for call in self.bot.send_document.await_args_list}
+        self.assertEqual(chats, {703})
+        bad = await self.api.post("export", json={"start": "2027-06-30", "end": "2027-01-01"})
+        self.assertEqual(bad.status_code, 422)

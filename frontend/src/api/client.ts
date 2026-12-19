@@ -371,7 +371,8 @@ export function suggestExpert(payload: SuggestExpertPayload): Promise<ExpertSugg
 
 const H1 = "/api/v1/goals-2027";
 export const goalsApi = {
-  week: (body: { result: string; next_step: string; help: string }) => authorizedPost(H1 + "/week", body),
+  exportMine: (start: string, end: string) => authorizedPost<{ sent: boolean; tasks: number; portfolio: number }>(H1 + "/export", { start, end }),
+  week: (body: { result: string; next_step: string; help: string; risk?: boolean }) => authorizedPost(H1 + "/week", body),
   minutes: (body: object) => authorizedPost<{ id: number; late: boolean }>(H1 + "/minutes", body),
   decide: (id: number, body: object) => authorizedPost(H1 + "/minutes/" + id + "/decision", body),
   pdf: async (id: number) => {
@@ -1584,3 +1585,15 @@ export type WorkCampaign={id:number;text:string;status:string;kind:string;mode:s
 export const fetchWorkScopes=()=>authorizedGet<WorkScopes>('/api/v1/workcenter/scopes');
 export const fetchWorkTeam=(q='',page=0,candidates=false)=>authorizedGet<{items:WorkPerson[];has_more:boolean}>(`/api/v1/workcenter/team?q=${encodeURIComponent(q)}&page=${page}&candidates=${candidates}`);
 export const fetchWorkCampaigns=()=>authorizedGet<WorkCampaign[]>('/api/v1/workcenter/campaigns');
+
+export { authorizedGet, authorizedSend };
+
+export async function authorizedBlob(path: string): Promise<Blob> {
+  if (!sessionToken) throw new ApiError(401, "missing_token");
+  if (!path.startsWith("/api/v1/")) throw new ApiError(400, "invalid_path");
+  const response = await fetch(API_BASE_URL + path, {
+    cache: "no-store", headers: { Authorization: "Bearer " + sessionToken },
+  });
+  if (!response.ok) throw new ApiError(response.status, await parseErrorDetail(response));
+  return response.blob();
+}

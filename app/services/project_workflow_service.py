@@ -312,6 +312,8 @@ async def decide_project(
         raise ProjectDecisionConflict("project_review_stale")
     if project.author_id == actor.id:
         raise ProjectDecisionConflict("project_self_review")
+    from app.services.projects_2027 import check_decision
+    await check_decision(session, settings, project, actor, action)
     allowed = {
         "initial_accept": {ProjectStatus.PENDING_REVIEW, ProjectStatus.INITIAL_REVIEW},
         "venue_approve": {ProjectStatus.VENUE_REVIEW},

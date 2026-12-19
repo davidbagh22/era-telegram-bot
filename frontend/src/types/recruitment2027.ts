@@ -1,0 +1,92 @@
+export type RecruitmentView = "jobs" | "mine" | "selection" | "campaign";
+
+export interface Vacancy {
+  key: string;
+  title: string;
+  hours: string;
+  practice: string;
+  goals: string[];
+  limits: string;
+  terms: string;
+  vacant: boolean;
+}
+
+export interface Schedule {
+  opens: string;
+  closes: string;
+  positions: string[];
+}
+
+export interface Campaign extends Schedule {
+  id: number;
+  review_until: string;
+  status: "scheduled" | "open" | "review" | "closed" | "cancelled";
+}
+
+export interface Preview {
+  key: string;
+  group: string;
+  personal: string;
+  recipients: number;
+  unavailable: number;
+  chat: string;
+  can_launch: boolean;
+}
+
+export type Decision = "interview" | "recommended" | "reserve" | "rejected" | "approved";
+export interface Assessment {
+  status: Decision;
+  interview_at?: string;
+  scores?: number[];
+  practice_marks?: number[];
+  notes?: string;
+  feedback?: string;
+}
+
+export interface Application {
+  id: number;
+  position: string;
+  name: string;
+  user_id: number;
+  answers: string[];
+  reserve_consent: boolean;
+  status: Decision | "draft" | "submitted" | "appointed" | "withdrawn";
+  practice: string;
+  practice_due: string | null;
+  feedback: string;
+  interview_at: string | null;
+  submitted_at: string | null;
+}
+
+export interface Candidate extends Application {
+  scores: number[];
+  total: number | null;
+  notes: string;
+  recommendations: number;
+  achievements: string[];
+  completed: number;
+  late: number;
+  recused: boolean;
+  band: string | null;
+}
+
+export interface Dashboard {
+  chair: boolean;
+  reviewer: boolean;
+  now: string;
+  campaign: Campaign | null;
+  roles: Vacancy[];
+  questions: string[];
+  mine: Application[];
+  delivery_enabled: boolean;
+}
+
+export interface ReviewQueue {
+  items: Candidate[];
+  delivery: Record<string, number>;
+}
+
+export interface Person {
+  id: number;
+  name: string;
+}
