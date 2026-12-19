@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from datetime import datetime, timedelta
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock, patch
 
@@ -41,8 +42,11 @@ class OwnerSupervisionTests(unittest.IsolatedAsyncioTestCase):
             # First run only sets the cursor: history is never replayed.
             self.assertEqual(await svc.deliver_supervised_admin_notices(None, self.settings, self.factory), 0)
             async with self.factory() as session:
-                session.add(AuditLog(actor_id=owner.id, action="user.rejected", entity_type="user", entity_id=2))
-                session.add(AuditLog(actor_id=elena.id, action="broadcast.sent", entity_type="broadcast", entity_id=3))
+                session.add(AuditLog(actor_id=owner.id, action="user.rejected", entity_type="user", entity_id=2,
+                                     created_at=datetime.now().astimezone() - timedelta(minutes=5)))
+                session.add(AuditLog(actor_id=elena.id, action="broadcast.sent", entity_type="broadcast", entity_id=3,
+                                     created_at=datetime.now().astimezone() - timedelta(minutes=5)))
+                session.add(AuditLog(actor_id=elena.id, action="user.approved", entity_type="user", entity_id=4))
                 await session.commit()
             self.assertEqual(await svc.deliver_supervised_admin_notices(None, self.settings, self.factory), 1)
             self.assertEqual(await svc.deliver_supervised_admin_notices(None, self.settings, self.factory), 0)

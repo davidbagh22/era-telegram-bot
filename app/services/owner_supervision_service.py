@@ -8,8 +8,9 @@ changes. Off while the list is empty.
 """
 from __future__ import annotations
 
+import hashlib
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot
@@ -26,6 +27,10 @@ logger = logging.getLogger(__name__)
 CURSOR_KEY = "owner_supervision:audit_cursor"
 NOTICE_TYPE = "owner_supervised_admin_action"
 BATCH_LIMIT = 50
+# Sequence order is not commit order: a lower-id audit row may still be in
+# flight. Rows younger than this are left for the next run so the cursor never
+# jumps past an uncommitted action.
+COMMIT_GRACE = timedelta(minutes=2)
 
 
 async def _owner_chat(session: AsyncSession, settings: Settings, supervised: set[int]) -> int | None:
@@ -78,7 +83,7 @@ async def deliver_supervised_admin_notices(bot: Bot, settings: Settings, session
             await session.execute(
                 select(AuditLog, User)
                 .join(User, User.id == AuditLog.actor_id)
-                .where(AuditLog.id > last_id)
+                .where(AuditLog.id > last_id, AuditLog.created_at <= datetime.now().astimezone() - COMMIT_GRACE)
                 .order_by(AuditLog.id)
                 .limit(BATCH_LIMIT)
             )
@@ -96,7 +101,10 @@ async def deliver_supervised_admin_notices(bot: Bot, settings: Settings, session
     for log_id, text in notices:
         result = await safe_send_once(
             bot, settings, owner_chat, text,
-            delivery_key=f"owner-supervision:audit:{log_id}",
+            # The text includes a mutable display name; keying on its hash keeps a
+            # retry after a rename from being rejected as a payload conflict.
+            delivery_key=f"owner-supervision:audit:{log_id}:{owner_chat}:"
+                         + hashlib.sha256(text.encode("utf-8")).hexdigest()[:16],
             notification_type=NOTICE_TYPE,
         )
         if result.status == "failed" and not result.duplicate:
