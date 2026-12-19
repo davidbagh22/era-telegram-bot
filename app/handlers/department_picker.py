@@ -7,8 +7,7 @@ from aiogram import F, Router
 from aiogram.filters import Command, CommandStart, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.types import (
-    CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton,
-    KeyboardButtonRequestChat, Message, ReplyKeyboardMarkup,
+    CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message,
 )
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -17,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings
 from app.database.goals_2027_models import DepartmentChat
 from app.database.models import Department, User
-from app.keyboards.bot_shell import main_reply_keyboard
+from app.keyboards.bot_shell import department_chat_picker_keyboard, main_reply_keyboard
 from app.services import department_chats as chats
 from app.services.audit_service import audit
 
@@ -58,16 +57,11 @@ async def choose(message: Message, user: User | None, settings: Settings, state:
     start = secrets.randbelow(2**31 - len(chats.PRIVATE_TEAMS)) + 1
     choices = {str(start + i): name for i, name in enumerate(chats.PRIVATE_TEAMS)}
     await remember(state, user, choices=choices)
-    keyboard = [[KeyboardButton(text=name, request_chat=KeyboardButtonRequestChat(
-        request_id=int(key), chat_is_channel=False, chat_is_forum=False,
-        chat_has_username=False, chat_is_created=True, bot_is_member=True,
-    ))] for key, name in choices.items()]
-    keyboard.append([KeyboardButton(text=CANCEL)])
     await message.answer(
         "Выберите департамент, затем созданную вами закрытую группу без тем. "
         "Бот уже должен быть в группе. В неё ничего не отправится. "
         "Для второй группы повторите /era_chats.",
-        reply_markup=ReplyKeyboardMarkup(keyboard=keyboard, resize_keyboard=True, one_time_keyboard=True),
+        reply_markup=department_chat_picker_keyboard(choices, CANCEL),
     )
 
 

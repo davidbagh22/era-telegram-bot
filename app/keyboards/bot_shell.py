@@ -4,6 +4,7 @@ from aiogram.types import (
     InlineKeyboardButton,
     InlineKeyboardMarkup,
     KeyboardButton,
+    KeyboardButtonRequestChat,
     ReplyKeyboardMarkup,
     WebAppInfo,
 )
@@ -252,3 +253,13 @@ def team_keyboard(general_chat_url: str | None = None) -> InlineKeyboardMarkup:
         rows.append([InlineKeyboardButton(text="💬 Общий чат ЭРА", url=general_chat_url)])
     rows.append([InlineKeyboardButton(text="← Связь", callback_data="contact:menu")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def department_chat_picker_keyboard(choices: dict[str, str], cancel_text: str) -> ReplyKeyboardMarkup:
+    """One-time private picker: Telegram only allows request_chat on reply keyboards."""
+    keyboard = [[KeyboardButton(text=name, request_chat=KeyboardButtonRequestChat(
+        request_id=int(key), chat_is_channel=False, chat_is_forum=False,
+        chat_has_username=False, chat_is_created=True, bot_is_member=True,
+    ))] for key, name in choices.items()]
+    keyboard.append([KeyboardButton(text=cancel_text)])
+    return ReplyKeyboardMarkup(keyboard=keyboard, resize_keyboard=True, one_time_keyboard=True)
