@@ -14,7 +14,7 @@ from app.api.v1.recruitment_2027 import clock, router
 from app.config import Settings
 from app.database import Base
 from app.database.models import Office, User, UserOffice
-from app.database.recruitment_2027 import RecruitmentApplication, RecruitmentDelivery
+from app.database.recruitment_2027 import RecruitmentApplication, RecruitmentCampaign, RecruitmentDelivery
 from app.services import recruitment_2027 as r
 from app.services.goals_2027_plan import POSITIONS
 
@@ -191,10 +191,26 @@ class RecruitmentApiTests(unittest.IsolatedAsyncioTestCase):
         refs = list(await self.db.scalars(select(RecruitmentDelivery).where(RecruitmentDelivery.kind == "referral")))
         self.assertEqual(len(refs), 1)
 
+    async def test_scheduled_campaign_stays_silent_until_it_opens(self):
+        await self.launch(("press",))
+        campaign = await self.db.get(RecruitmentCampaign, 1)
+        campaign.opens = NOW + timedelta(hours=3)
+        await self.db.commit()
+        self.cfg.recruitment_2027_delivery_enabled = True
+        bot = SimpleNamespace(send_message=AsyncMock(side_effect=AssertionError("no send")))
+        self.assertEqual(await r.deliver_due(self.factory, bot, self.cfg, now=NOW), 0)
+        campaign.opens = NOW - timedelta(minutes=1)
+        await self.db.commit()
+
+        async def fake(*args, **kwargs):
+            return SimpleNamespace(sent=True, status="sent", error_code=None)
+        with patch("app.services.notification_service.safe_send_once", fake):
+            self.assertGreater(await r.deliver_due(self.factory, bot, self.cfg, now=NOW), 0)
+
     async def test_delivery_outbox_is_off_by_default_and_never_replays_uncertain(self):
         await self.launch(("press",))
         bot = SimpleNamespace(send_message=AsyncMock(side_effect=AssertionError("no send")))
-        self.assertEqual(await r.deliver_due(self.factory, bot, self.cfg), 0)
+        self.assertEqual(await r.deliver_due(self.factory, bot, self.cfg, now=NOW), 0)
         self.cfg.recruitment_2027_delivery_enabled = True
         results = iter([SimpleNamespace(sent=True, status="sent", error_code=None),
                         SimpleNamespace(sent=False, status="failed", error_code="blocked"),
@@ -204,7 +220,7 @@ class RecruitmentApiTests(unittest.IsolatedAsyncioTestCase):
         async def fake(*args, **kwargs):
             return next(results)
         with patch("app.services.notification_service.safe_send_once", fake):
-            self.assertEqual(await r.deliver_due(self.factory, bot, self.cfg), 5)
+            self.assertEqual(await r.deliver_due(self.factory, bot, self.cfg, now=NOW), 5)
         stats = await r.delivery_stats(self.db, 1)
         self.assertEqual(stats, {"sent": 5, "failed": 1, "uncertain": 1})
         self.assertEqual(await r.retry_failed(self.db, 1), 1)

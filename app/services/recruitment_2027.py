@@ -304,16 +304,25 @@ def allowed_kinds(settings: Settings) -> tuple[str, ...]:
     return kinds
 
 
-async def deliver_due(session_factory, bot, settings: Settings, limit: int = 25) -> int:
+async def deliver_due(session_factory, bot, settings: Settings, limit: int = 25,
+                      now: datetime | None = None) -> int:
     """Send queued messages once. Unknown outcomes are stored as ``uncertain`` and never repeated."""
     kinds = allowed_kinds(settings)
     if not kinds:
         return 0
     from app.services.notification_service import safe_send_once
     async with session_factory() as session:
-        rows = list(await session.scalars(select(RecruitmentDelivery).where(
-            RecruitmentDelivery.status == "queued", RecruitmentDelivery.kind.in_(kinds)).order_by(RecruitmentDelivery.id).limit(limit)
-            .with_for_update(skip_locked=True)))
+        # A campaign launched ahead of time stays silent until it opens.
+        now = now or datetime.now(timezone.utc)
+        scheduled = [c.id for c in await session.scalars(select(RecruitmentCampaign).where(
+            RecruitmentCampaign.status == "active")) if utc(c.opens) > now]
+        query = select(RecruitmentDelivery).where(
+            RecruitmentDelivery.status == "queued", RecruitmentDelivery.kind.in_(kinds))
+        if scheduled:
+            query = query.where(RecruitmentDelivery.campaign_id.is_(None)
+                                | RecruitmentDelivery.campaign_id.not_in(scheduled))
+        rows = list(await session.scalars(query.order_by(RecruitmentDelivery.id).limit(limit)
+                                          .with_for_update(skip_locked=True)))
         for row in rows:
             row.status = "sending"
         await session.commit()
