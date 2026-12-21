@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Card } from "../../components/Card";
 import type { Buttons, Candidate, Dashboard, Extension, Person, Preview, ReviewQueue, Vacancy } from "../../types/recruitment2027";
 import { recruitment } from "./api";
+import "./recruitment.css";
 import {
   Answers, campaignTitle, criteria, failure, formatDate, isOpen, localDate, recommendation, scoreTotal,
   statusTitle, toISO, useAction,
@@ -160,15 +161,15 @@ function Apply({ board, role, onClose }: { board: Dashboard; role: Vacancy; onCl
     <h3>Анкета на должность</h3>
     <p><strong>{role.title}</strong></p>
     {step === "form" ? <>
-      <label>Имя и фамилия для анкеты
+      <label className="r27-field"><span>Имя и фамилия для анкеты</span>
         <input value={name} maxLength={160} onChange={e => { edits.current += 1; setName(e.target.value); setDirty(true); }} />
       </label>
       <p><small>Ник: {board.me.username ? "@" + board.me.username : "не указан"}</small></p>
-      {board.questions.map((q, i) => <label key={q}>
-        <span>Вопрос {i + 1} из {board.questions.length}{i === 9 ? " · можно пропустить" : ""}</span>
+      {board.questions.map((q, i) => <label key={q} className="r27-field">
+        <span className="r27-step">Вопрос {i + 1} из {board.questions.length}{i === 9 ? " · можно пропустить" : ""}</span>
         <span>{q}</span>
         <textarea value={answers[i]} onChange={e => change(i, e.target.value)} aria-invalid={answers[i].length > limit} />
-        <small className={answers[i].length > limit ? "error" : undefined}>
+        <small className={answers[i].length > limit ? "r27-count error" : "r27-count"}>
           {answers[i].length} / {limit}{answers[i].length > limit ? " — сократи ответ, текст сохранится после исправления" : ""}
         </small>
       </label>)}
