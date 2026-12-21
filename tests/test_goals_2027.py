@@ -509,6 +509,13 @@ class LeaderWorkspaceTests(unittest.IsolatedAsyncioTestCase):
                  status="completed", points=0, audience_filter_json={"position": "press", "goal": 0}),
             Task(id=904, title="Будущая", description="", creator_id=1, assignee_id=3,
                  deadline=self.now + timedelta(days=3), status="new", points=0),
+            # Accepted before the deadline, task record edited later: still on time.
+            Task(id=905, title="Принята, потом правка", description="", creator_id=1, assignee_id=3, deadline=due,
+                 status="completed", updated_at=due + timedelta(days=5), points=0),
+            TaskSubmission(task_id=905, user_id=3, status="approved", reviewed_by=1, updated_at=due - timedelta(hours=2)),
+            # Second half of the year never counts for the H1 figures.
+            Task(id=906, title="Июль", description="", creator_id=1, assignee_id=3,
+                 deadline=datetime(2027, 7, 5, 12, tzinfo=YEREVAN), status="new", points=0),
         ])
         await self.db.commit()
 
@@ -516,12 +523,16 @@ class LeaderWorkspaceTests(unittest.IsolatedAsyncioTestCase):
         self.actor = self.users[1]
         rows = {r["id"]: r for r in (await self.read())["leaders"]}
         press = rows[3]
-        self.assertEqual((press["due"], press["on_time"], press["overdue"]), (2, 1, 1))
-        self.assertEqual(press["hints"], {"timing": 50, "reports": 0, "goals": 100})
+        self.assertEqual((press["due"], press["on_time"], press["overdue"]), (3, 2, 1))
+        self.assertEqual(press["hints"], {"timing": 67, "reports": 0, "goals": 100})
         self.assertGreater(press["weeks"], 20)
         self.assertEqual(rows[6]["hints"], {"timing": None, "reports": 0, "goals": None})
         self.assertEqual(next(iter(rows)), 3)  # the one with overdue work comes first
-        self.assertEqual((await self.read("assessment/3"))["hints"]["timing"], 50)
+        self.assertEqual((await self.read("assessment/3"))["hints"]["timing"], 67)
+        self.now = datetime(2027, 7, 20, 12, tzinfo=YEREVAN)
+        later = {r["id"]: r for r in (await self.read())["leaders"]}[3]
+        self.assertEqual((later["due"], later["overdue"]), (4, 2))  # June task now due, July one excluded
+        self.now = datetime(2027, 6, 15, 12, tzinfo=YEREVAN)
         self.actor = self.users[3]
         self.assertNotIn("hints", await self.read("assessment/3"))
         self.assertNotIn("leaders", await self.read())

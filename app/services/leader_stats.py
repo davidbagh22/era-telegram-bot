@@ -8,10 +8,10 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database.models import LeadershipReport, Task, User, UserOffice
+from app.database.models import LeadershipReport, Task, TaskSubmission, User, UserOffice
 from app.services.goals_2027 import midnight, seat_links, utc
 from app.services.goals_2027_plan import END, POSITIONS, START
 from app.utils.constants import TaskStatus
@@ -46,10 +46,18 @@ async def measure(session: AsyncSession, starts: dict[int, date], now: datetime)
     if not starts:
         return {}
     first = midnight(min(starts.values()))
+    # First-half figures only: later deadlines never change the H1 assessment.
+    last = min(now, midnight(END + timedelta(days=1)))
+    # Acceptance time comes from the approved submission; a later edit of the task must not cost the credit.
+    accepted = dict(((uid, tid), utc(at)) for uid, tid, at in await session.execute(
+        select(TaskSubmission.user_id, TaskSubmission.task_id, func.min(TaskSubmission.updated_at))
+        .where(TaskSubmission.user_id.in_(list(starts)), TaskSubmission.status == "approved",
+               TaskSubmission.reviewed_by.is_not(None))
+        .group_by(TaskSubmission.user_id, TaskSubmission.task_id)))
     rows = await session.execute(select(
-        Task.assignee_id, Task.status, Task.deadline, Task.updated_at, Task.audience_filter_json,
+        Task.id, Task.assignee_id, Task.status, Task.deadline, Task.updated_at, Task.audience_filter_json,
     ).where(Task.assignee_id.in_(list(starts)), Task.status.notin_(SKIP)))
-    for uid, status, deadline, changed, scope in rows:
+    for task_id, uid, status, deadline, changed, scope in rows:
         item = result[uid]
         if (scope or {}).get("position") in POSITIONS:
             item["goal_total"] += 1
@@ -57,10 +65,11 @@ async def measure(session: AsyncSession, starts: dict[int, date], now: datetime)
         if not deadline:
             continue
         due = utc(deadline)
-        if due < max(first, midnight(starts[uid])) or due > now:
+        if due < max(first, midnight(starts[uid])) or due > last:
             continue
         item["due"] += 1
-        if status == TaskStatus.COMPLETED and changed and utc(changed) <= due:
+        done = accepted.get((uid, task_id)) or (utc(changed) if status == TaskStatus.COMPLETED and changed else None)
+        if status == TaskStatus.COMPLETED and done and done <= due:
             item["on_time"] += 1
         elif status != TaskStatus.COMPLETED:
             item["overdue"] += 1
