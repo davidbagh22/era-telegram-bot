@@ -9,6 +9,7 @@ export type AdminToolKey =
   | "verification"
   | "development"
   | "data-rights"
+  | "tasks"
   | "tasks-leaders"
   | "tasks-create"
   | "tasks-review"
@@ -52,6 +53,7 @@ export const ALL_ADMIN_TOOLS: AdminToolItem[] = [
   { key: "verification", label: "Проверка состава", group: "Люди", description: "Кампании проверки, напоминания и ручные решения", keywords: "верификация состав" },
   { key: "development", label: "Состояние и развитие", group: "Люди", description: "Добровольные ежемесячные отметки «Мой вектор»", keywords: "вектор чекин развитие" },
   { key: "data-rights", label: "Данные и права", group: "Люди", description: "Запросы на удаление персональных данных", keywords: "удаление приватность экспорт" },
+  { key: "tasks", label: "Задачи", group: "Люди", description: "Поручения лидерам, задания участникам, проверка и задачи сообщества", keywords: "задачи задания поручения проверка" },
   { key: "tasks-leaders", label: "Поручения лидерам", group: "Люди", description: "Поручение лидеру: чат лидеров, ответственный и приёмка", keywords: "задачи лидеры поручения беру" },
   { key: "tasks-create", label: "Задания участникам", group: "Люди", description: "Задание участнику: открытый набор, чаты, баллы", keywords: "задачи задание создать баллы" },
   { key: "tasks-review", label: "Проверить результаты заданий", group: "Люди", description: "Принять, вернуть на доработку или отклонить", keywords: "задачи проверка результаты" },
