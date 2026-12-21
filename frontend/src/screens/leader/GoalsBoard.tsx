@@ -6,6 +6,7 @@ import type { Board } from "../../types/goals2027";
 import { Minutes, Week } from "./CouncilAndWeek";
 import { DepartmentChats, DepartmentTask } from "./DepartmentChats";
 import { AppointmentEditor, OutcomeEditor, ReviewEditor } from "./GoalsEditors";
+import { DeputyPanel, LeaderSummary } from "./TeamPanels";
 import "../goals2027.css";
 
 const lists = [
@@ -82,6 +83,7 @@ export function GoalsBoard({ onReport, onTask, standalone }: Props) {
         <Titles items={data.reports.map(r => localDate(r.start) + " · " + (r.title || "Отчёт отправлен"))} />
       </details>
       <details><summary>Моё портфолио</summary><Titles items={data.portfolio} /><ExportMine /></details>
+      <DeputyPanel board={data} refresh={refresh} />
     </Card>
 
     <Card className="h1era">
@@ -141,6 +143,7 @@ export function GoalsBoard({ onReport, onTask, standalone }: Props) {
           {w.help && <p>Нужна помощь · {w.help}</p>}
         </div>)}
       </details>}
+      <LeaderSummary board={data} />
       {data.can_review && <ReviewEditor board={data} />}
       {data.roles.includes("chair") && <OutcomeEditor refresh={refresh} />}
     </Card>

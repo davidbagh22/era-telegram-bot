@@ -393,7 +393,10 @@ export const goalsApi = {
   community: () => authorizedGet<import("../types/goals2027").Community>(H1 + "/community"),
   dashboard: () => authorizedGet<import("../types/goals2027").Board>(H1 + "/dashboard"),
   assessment: (id: number) =>
-    authorizedGet<{ assessment: import("../types/goals2027").Assessment | null }>(H1 + "/assessment/" + id),
+    authorizedGet<{ assessment: import("../types/goals2027").Assessment | null; hints?: import("../types/goals2027").Hints }>(
+      H1 + "/assessment/" + id),
+  teamTask: (id: number, body: { title: string; description: string; deadline: string }) =>
+    authorizedPost<{ id: number }>(H1 + "/team/" + id + "/task", body),
   rate: (id: number, ratings: Record<string, number>) =>
     authorizedSend<import("../types/goals2027").Assessment>("PUT", H1 + "/assessment/" + id, ratings),
   outcome: (kind: string, id: number, payload?: { occurred_on: string; reach?: number }) =>

@@ -5,6 +5,17 @@ export interface Community {
 }
 export type Assessment = { score: number; status: string; ratings: Record<string, number> };
 export type PersonalTask = { id: number; title: string; due: string | null; report_result?: boolean };
+export type Hints = { timing: number | null; reports: number | null; goals: number | null };
+export type LeaderRow = {
+  id: number; name: string; roles: string[]; hints: Hints; overdue: number; due: number; on_time: number;
+  reports: number; weeks: number; goal_done: number; goal_total: number; score: number | null; status: string | null;
+};
+export type TeamMember = {
+  id: number; name: string; position: string; title: string;
+  tasks: Record<"week" | "review" | "late", PersonalTask[]>;
+  report: { start: string; result: string | null; next: string[]; help: string | null } | null;
+  stats: LeaderRow;
+};
 export interface Board {
   as_of: string;
   roles: string[];
@@ -34,6 +45,8 @@ export interface Board {
   delivery_available?: boolean;
   picker_bot?: string;
   reviewees: { id: number; name: string; roles: string[] }[];
+  leaders?: LeaderRow[];
+  team?: TeamMember[];
   annual?: { key: string; title: string; target: number; fact: number | null }[];
 }
 

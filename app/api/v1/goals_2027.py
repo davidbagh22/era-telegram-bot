@@ -13,17 +13,18 @@ from app.api.deps import get_bot, get_current_user, get_session, get_settings, r
 from app.api.feature_gate import require_feature
 from app.config import Settings
 from app.database.goals_2027_models import ConfirmedOutcome, CouncilMinutes, LeadershipAssessment, LeadershipSeat
-from app.database.models import LeadershipReport, User, UserOffice
+from app.database.models import LeadershipReport, Task, User, UserOffice
 from app.services import appointments_2027 as appointments
 from app.services import council_minutes, leader_service, leadership_report_service
 from app.services import department_chats as chats
 from app.services import goals_2027 as goals
+from app.services import leader_stats
 from app.services.audit_service import audit
 from app.services.authorization_service import is_full_admin
 from app.database.recruitment_2027 import RecruitmentDelivery
 from app.services.recruitment_2027 import queue_message
 from app.services.feature_flags import Feature
-from app.utils.constants import ApplicationStatus
+from app.utils.constants import ApplicationStatus, TaskStatus
 from app.services.goals_2027_plan import ANNUAL, END, POSITIONS, START, YEAR_END, YEREVAN
 
 
@@ -112,6 +113,11 @@ async def dashboard(session: Session, actor: Actor, people: Roster, now: Now, se
             {"id": uid, "name": f"{first} {last or ''}".strip(), "roles": people[uid]}
             for uid, first, last in rows
         ]
+    if data["can_review"] and data["reviewees"]:
+        data["leaders"] = await leader_table(session, settings, people, data["reviewees"], now)
+    team = leader_stats.deputies_of(people[actor.id], people)
+    if team:
+        data["team"] = await team_view(session, settings, people, team, now)
     if data["can_review"] and START <= now.date() <= END:
         first = now.date() - timedelta(days=now.weekday())
         reporting = await session.scalars(select(LeadershipReport).where(
@@ -126,6 +132,74 @@ async def dashboard(session: Session, actor: Actor, people: Roster, now: Now, se
             "help": sent[person["id"]].blocker_note if person["id"] in sent else None,
         } for person in data["reviewees"]]
     return data
+
+
+async def leader_table(session: AsyncSession, settings: Settings, people: dict, reviewees: list[dict],
+                       now: datetime) -> list[dict]:
+    """Chair and deputy summary: measured part of the assessment per leader, weakest first."""
+    subset = {p["id"]: people[p["id"]] for p in reviewees}
+    measured = await leader_stats.measure(session, await leader_stats.since(session, settings, subset), now)
+    saved = {a.user_id: goals.evaluate(a.ratings) for a in await session.scalars(select(LeadershipAssessment).where(
+        LeadershipAssessment.user_id.in_(list(subset)), LeadershipAssessment.period_start == START))}
+    rows = [leader_stats.row(p["id"], p["name"], p["roles"], measured[p["id"]], saved.get(p["id"]))
+            for p in reviewees]
+    return sorted(rows, key=lambda r: (-r["overdue"], r["hints"]["timing"] if r["hints"]["timing"] is not None
+                                       else 101, r["name"]))
+
+
+async def team_view(session: AsyncSession, settings: Settings, people: dict, team: list[tuple[int, str]],
+                    now: datetime) -> list[dict]:
+    """A department head sees the deputy's tasks and latest weekly report. Read-only except new tasks."""
+    ids = [uid for uid, _ in team]
+    who = await leader_stats.names(session, ids)
+    measured = await leader_stats.measure(
+        session, await leader_stats.since(session, settings, {uid: people[uid] for uid in ids}), now)
+    result = []
+    for uid, key in team:
+        report = await session.scalar(select(LeadershipReport).where(
+            LeadershipReport.owner_id == uid, LeadershipReport.submitted_at.is_not(None))
+            .order_by(LeadershipReport.period_start.desc()).limit(1))
+        tasks = await goals.my_tasks(session, uid, now)
+        result.append({
+            "id": uid, "name": who.get(uid, ""), "position": key, "title": POSITIONS[key][0],
+            "tasks": {k: tasks[k] for k in ("week", "review", "late")},
+            "report": report and {"start": report.period_start, "result": report.main_result,
+                                  "next": report.next_priorities, "help": report.blocker_note},
+            "stats": leader_stats.row(uid, who.get(uid, ""), people[uid], measured[uid], None),
+        })
+    return result
+
+
+class TeamTask(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(min_length=3, max_length=255)
+    description: str = Field(default="", max_length=2000)
+    deadline: datetime
+
+
+@router.post("/team/{uid}/task")
+async def team_task(uid: PositiveId, body: TeamTask, session: Session, actor: Actor, people: Roster,
+                    now: Now) -> dict:
+    """A department head assigns a task to their own deputy; the deputy gets one private notice."""
+    team = dict(leader_stats.deputies_of(people[actor.id], people))
+    if uid not in team:
+        raise HTTPException(403, "deputy_required")
+    due = body.deadline if body.deadline.tzinfo else body.deadline.replace(tzinfo=YEREVAN)
+    if due <= now:
+        raise HTTPException(422, "deadline_in_past")
+    task = Task(creator_id=actor.id, assignee_id=uid, title=body.title.strip(),
+                description=body.description.strip() or f"Задача от руководителя · {POSITIONS[team[uid]][0]}",
+                deadline=due, status=TaskStatus.NEW, task_type="private", points=0,
+                audience_filter_json={"from_head": leader_stats.head_of(team[uid])})
+    session.add(task)
+    await session.flush()
+    deputy = await session.get(User, uid)
+    local = due.astimezone(YEREVAN)
+    queue_message(session, f"r27:headtask:{task.id}", deputy, "council_task",
+                  f"Новая задача от руководителя департамента: {task.title}\n"
+                  f"Срок: {local:%d.%m.%Y %H:%M} по Еревану. Подробности в Mini App, раздел «Руководство».")
+    await audit(session, actor_id=actor.id, action="goals_2027.team_task", entity_type="task", entity_id=task.id)
+    return {"id": task.id}
 
 
 def require_reviewer(people: dict, actor: User, uid: int) -> None:
@@ -148,11 +222,17 @@ class Ratings(BaseModel):
 
 
 @router.get("/assessment/{uid}")
-async def assessment(uid: PositiveId, session: Session, actor: Actor, people: Roster) -> dict:
+async def assessment(uid: PositiveId, session: Session, actor: Actor, people: Roster, settings: Config,
+                     now: Now) -> dict:
     if actor.id != uid:
         require_reviewer(people, actor, uid)
     item = await session.get(LeadershipAssessment, (uid, START))
-    return {"assessment": goals.evaluate(item.ratings) if item else None}
+    result = {"assessment": goals.evaluate(item.ratings) if item else None}
+    if actor.id != uid:
+        measured = await leader_stats.measure(session, await leader_stats.since(session, settings, {uid: people[uid]}),
+                                              now)
+        result["hints"] = leader_stats.hints(measured[uid])
+    return result
 
 
 @router.put("/assessment/{uid}")
