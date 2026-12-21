@@ -314,3 +314,14 @@ class FaqTests(unittest.IsolatedAsyncioTestCase):
                 )
             handler.assert_not_awaited()
             answer.assert_awaited_once()
+
+
+def test_faq_home_shows_only_the_main_questions():
+    from app.content.era_faq import FAQ_DATA, FAQ_MAIN_QUESTIONS
+    from app.keyboards.faq import faq_home_keyboard
+
+    callbacks = [b.callback_data for row in faq_home_keyboard().inline_keyboard for b in row]
+    assert callbacks[: len(FAQ_MAIN_QUESTIONS)] == [f"faq:q:{q}" for q in FAQ_MAIN_QUESTIONS]
+    assert not any(c.startswith("faq:cat:") for c in callbacks)
+    assert set(FAQ_MAIN_QUESTIONS) <= set(FAQ_DATA)
+    assert len(FAQ_MAIN_QUESTIONS) <= 7
