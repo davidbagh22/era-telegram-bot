@@ -54,7 +54,7 @@ test("admin Люди → Задания участникам collapses boilerpla
   );
 
   await enterAdminWorkspace(page);
-  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Люди", exact: true }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Команда", exact: true }).click();
   await page.getByRole("button", { name: /^Задачи/ }).click();
   await page.getByRole("button", { name: /^Задание участнику/ }).click();
 

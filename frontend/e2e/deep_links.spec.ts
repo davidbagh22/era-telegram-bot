@@ -35,10 +35,11 @@ test("legacy adminSection deep links land on the same function in the four-secti
     { section: "create-event", tab: "События", heading: "Создать мероприятие" },
     { section: "broadcast", tab: "Рассылки", heading: "Написать рассылку" },
     { section: "applications", tab: "Люди", heading: "Заявки" },
-    { section: "create-task", tab: "Люди", heading: "Задания участникам" },
-    { section: "team-tasks", tab: "Люди", heading: "Поручения лидерам" },
-    { section: "offices", tab: "Люди", heading: "Должности" },
-    { section: "tasks", tab: "Люди", heading: "Люди" },
+    { section: "create-task", tab: "Команда", heading: "Задания участникам" },
+    { section: "team-tasks", tab: "Команда", heading: "Поручения лидерам" },
+    { section: "offices", tab: "Команда", heading: "Должности" },
+    { section: "tasks", tab: "Команда", heading: "Команда" },
+    { section: "people", tab: "Люди", heading: "Люди" },
     { section: "decisions", tab: "Аналитика", heading: "Пункты, требующие решения" },
   ] as const;
   for (const item of cases) {

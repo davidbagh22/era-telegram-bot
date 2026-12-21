@@ -167,9 +167,11 @@ class AdminHomeContractTests(unittest.TestCase):
     def test_people_hub_carries_pending_badge_and_task_entry(self) -> None:
         self.assertIn("badge={item.key === \"applications\" ? pendingApplications : null}", self.people)
         self.assertIn("metrics.users_pending", self.admin)
-        self.assertIn("Дать задачу", self.people)
-        self.assertIn("Поручение лидеру", self.people)
-        self.assertIn("Задание участнику", self.people)
+        team = (FRONTEND / "screens" / "admin" / "AdminTeamHub.tsx").read_text(encoding="utf-8")
+        self.assertIn("Дать задачу", team)
+        self.assertIn("Поручение лидеру", team)
+        self.assertIn("Задание участнику", team)
+        self.assertNotIn("Дать задачу", self.people)
         self.assertIn('openTool("tasks-leaders", { openCreate: true })', self.admin)
         self.assertIn('openTool("tasks-create", { openCreate: true })', self.admin)
 

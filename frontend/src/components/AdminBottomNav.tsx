@@ -1,14 +1,16 @@
 import { useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { AnalyticsIcon, CommsIcon, EventIcon, PeopleIcon } from "./icons";
+import { AnalyticsIcon, CommsIcon, EventIcon, PeopleIcon, WorkIcon } from "./icons";
 
-export type AdminGroup = "analytics" | "events" | "broadcasts" | "people";
+export type AdminGroup = "analytics" | "events" | "broadcasts" | "people" | "team";
 
 const GROUPS: { key: AdminGroup; label: string; Icon: typeof AnalyticsIcon }[] = [
   { key: "analytics", label: "Аналитика", Icon: AnalyticsIcon },
   { key: "events", label: "События", Icon: EventIcon },
   { key: "broadcasts", label: "Рассылки", Icon: CommsIcon },
   { key: "people", label: "Люди", Icon: PeopleIcon },
+  // Tasks, posts, departments, rights, leaders and goals live in their own window (2026-12).
+  { key: "team", label: "Команда", Icon: WorkIcon },
 ];
 
 interface AdminBottomNavProps {
@@ -60,7 +62,7 @@ export function AdminBottomNav({ active, onChange }: AdminBottomNavProps) {
         width: "calc(100% - 1.25rem)",
         maxWidth: "32rem",
         display: "grid",
-        gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+        gridTemplateColumns: `repeat(${GROUPS.length}, minmax(0, 1fr))`,
         alignItems: "stretch",
         gap: "0.125rem",
         padding: "0.3rem",
@@ -93,16 +95,17 @@ export function AdminBottomNav({ active, onChange }: AdminBottomNavProps) {
               maxWidth: "100%",
               minWidth: 0,
               minHeight: "48px",
-              padding: "0.35rem 0.12rem",
+              padding: "0.35rem 0.04rem",
               borderRadius: "var(--era-radius-pill)",
               border: "none",
               background: isActive ? "var(--era-primary)" : "transparent",
               boxShadow: "none",
               color: isActive ? "var(--era-on-primary)" : "var(--era-nav-muted, var(--era-text-muted))",
               fontFamily: "var(--era-font-body)",
-              fontSize: "clamp(0.66rem, 2.9vw, 0.75rem)",
+              // Five sections must fit a 320px phone without clipping «Аналитика».
+              fontSize: "clamp(0.6rem, 2.9vw, 0.75rem)",
               fontWeight: isActive ? 700 : 500,
-              letterSpacing: "-0.01em",
+              letterSpacing: "-0.02em",
               lineHeight: 1.1,
               overflow: "hidden",
               boxSizing: "border-box",
