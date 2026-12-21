@@ -241,7 +241,7 @@ def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=Fals
 
     c.setFillColor(colors.HexColor(MUTED))
     c.setFont(body_font, 12)
-    c.drawCentredString(cx, y, PARTICIPATION_PHRASE)
+    c.drawCentredString(cx, y, str(snapshot.get("phrase") or PARTICIPATION_PHRASE))
     y -= 11 * mm
 
     event_title = str(snapshot.get("event_title") or "").strip() or "мероприятие ЭРА"
