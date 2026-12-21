@@ -50,8 +50,8 @@ class MainInlineKeyboardMiniAppButtonTests(unittest.TestCase):
     def test_fallback_menu_used_only_when_miniapp_is_unconfigured(self) -> None:
         without_miniapp = _button_texts(main_inline_keyboard())
         with_miniapp = _button_texts(main_inline_keyboard(miniapp_url="https://era-app.example/"))
-        self.assertIn("👤 Личный кабинет", without_miniapp)
-        self.assertNotIn("👤 Личный кабинет", with_miniapp)
+        self.assertNotIn("🔥 Открыть ЭРА", without_miniapp)
+        self.assertEqual(with_miniapp[1:], without_miniapp)
 
     def test_miniapp_menu_has_gateway_buttons_and_faq(self) -> None:
         markup = main_inline_keyboard(
@@ -59,12 +59,12 @@ class MainInlineKeyboardMiniAppButtonTests(unittest.TestCase):
         )
         self.assertEqual(
             _button_texts(markup),
-            ["🔥 Открыть ЭРА", "📊 Админ-сводка", "📥 Заявки", "🧭 Навигация", "🧭 Лидеры", "❓ Вопросы об ЭРА", "💬 Связь"],
+            ["🔥 Открыть ЭРА", "📅 Афиша", "👤 Я", "👥 Команда и чаты", "💬 Вопросы и связь", "⚙️ Управление"],
         )
 
     def test_leaders_button_opens_native_workflow(self) -> None:
         markup = main_inline_keyboard(privileged=True, miniapp_url='https://era-app.example/')
-        button = next(b for row in markup.inline_keyboard for b in row if b.text == '🧭 Лидеры')
+        button = next(b for row in markup.inline_keyboard for b in row if b.text == '⚙️ Управление')
         self.assertEqual(button.callback_data, 'wc:home')
         self.assertIsNone(button.web_app)
 
@@ -74,9 +74,9 @@ class MainInlineKeyboardMiniAppButtonTests(unittest.TestCase):
             button
             for row in markup.inline_keyboard
             for button in row
-            if button.text == "🧭 Навигация"
+            if button.text == "💬 Вопросы и связь"
         )
-        self.assertEqual(button.callback_data, "nav:guide")
+        self.assertEqual(button.callback_data, "contact:menu")
         self.assertIsNone(button.web_app)
 
     def test_navigation_guide_keyboard_deep_links_into_the_right_miniapp_screens(self) -> None:
@@ -114,7 +114,7 @@ class MainInlineKeyboardMiniAppButtonTests(unittest.TestCase):
             main_inline_keyboard(admin=True, miniapp_url="https://era-app.example/")
         )
         participant_markup = _button_texts(main_inline_keyboard(miniapp_url="https://era-app.example/"))
-        self.assertEqual([text for text in admin_markup if text not in {"📊 Админ-сводка", "📥 Заявки", "🧭 Лидеры"}], participant_markup)
+        self.assertEqual([text for text in admin_markup if text not in {"⚙️ Управление"}], participant_markup)
 
 
 if __name__ == "__main__":

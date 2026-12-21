@@ -11,10 +11,11 @@ from aiogram.types import (
 
 from app.keyboards.participant import (
     main_inline_keyboard as legacy_main_inline_keyboard,
+    menu_section_rows,
     navigation_guide_keyboard as legacy_navigation_guide_keyboard,
 )
 from app.services.anniversary_registration_service import MENU_BUTTON, MENU_TICKET_BUTTON
-from app.utils.deep_links import miniapp_admin_section_url, miniapp_admin_url, miniapp_leader_url
+from app.utils.deep_links import miniapp_admin_section_url, miniapp_admin_url
 from app.utils.constants import PRIVILEGED_ROLES
 from app.services.leadership_permission_service import is_assignment_active
 
@@ -29,46 +30,8 @@ def main_inline_keyboard(
     admin: bool = False,
     miniapp_url: str = "",
 ) -> InlineKeyboardMarkup:
-    """Primary bot shell without duplicating the Mini App workspace."""
-    base = legacy_main_inline_keyboard(
-        privileged=privileged,
-        admin=admin,
-        miniapp_url=miniapp_url,
-    )
-    rows = [list(row) for row in base.inline_keyboard]
-    vector_row = [InlineKeyboardButton(text="🧭 Мой вектор", callback_data="vector:home")]
-    rows.insert(1 if rows else 0, [InlineKeyboardButton(text="🎲 Досуг", callback_data="leisure:home")])
-
-    if miniapp_url:
-        insert_at = 1 if rows else 0
-        rows.insert(insert_at, vector_row)
-        insert_at += 1
-        if admin:
-            rows.insert(
-                insert_at,
-                [
-                    InlineKeyboardButton(
-                        text="⚙️ Управление ЭРА",
-                        web_app=WebAppInfo(url=miniapp_admin_url(miniapp_url)),
-                    )
-                ],
-            )
-        elif privileged:
-            rows.insert(
-                insert_at,
-                [
-                    InlineKeyboardButton(
-                        text="🧭 Режим лидера",
-                        web_app=WebAppInfo(url=miniapp_leader_url(miniapp_url)),
-                    )
-                ],
-            )
-    else:
-        # Emergency/local mode keeps the old bot tree intact and adds only the
-        # Telegram-native self-development entry.
-        rows.insert(max(0, len(rows) - 1), vector_row)
-
-    return InlineKeyboardMarkup(inline_keyboard=rows)
+    """Same five-section menu as the «Помощь» hub (see menu_section_rows)."""
+    return legacy_main_inline_keyboard(privileged=privileged, admin=admin, miniapp_url=miniapp_url)
 
 
 ADMIN_HUB_BUTTON = "⚙️ Админ"
@@ -132,33 +95,8 @@ def help_hub_keyboard(
     if anniversary:
         label = MENU_TICKET_BUTTON if anniversary_registered else MENU_BUTTON
         rows.append([InlineKeyboardButton(text=label, callback_data="anniversary:menu")])
-    rows.extend([
-        [
-            InlineKeyboardButton(text="📅 Афиша", callback_data="events:list"),
-            InlineKeyboardButton(text="🌱 Мой путь", callback_data="cabinet:open"),
-        ],
-        [
-            InlineKeyboardButton(text="⭐ Возможности", callback_data="offers:menu"),
-            InlineKeyboardButton(text="💬 Связь", callback_data="contact:menu"),
-        ],
-        [
-            InlineKeyboardButton(text="🧭 Мой вектор", callback_data="vector:home"),
-            InlineKeyboardButton(text="🎲 Досуг", callback_data="leisure:home"),
-        ],
-        [InlineKeyboardButton(text="❓ Вопросы об ЭРА", callback_data="faq:home")],
-    ])
-    role_row: list[InlineKeyboardButton] = []
-    if leaders:
-        role_row.append(InlineKeyboardButton(text="🧭 Лидеры", callback_data="wc:home"))
-    if media_chair:
-        role_row.append(InlineKeyboardButton(text="🎬 Медиа", callback_data="media:leader"))
-    if role_row:
-        rows.append(role_row)
-    if admin:
-        rows.append([InlineKeyboardButton(text=ADMIN_HUB_BUTTON, callback_data="admin:hub:open")])
-    elif privileged and miniapp_url:
-        rows.append([InlineKeyboardButton(text="🧭 Режим лидера", web_app=WebAppInfo(url=miniapp_leader_url(miniapp_url)))])
-    rows.append([InlineKeyboardButton(text="🧭 Навигация по ЭРА", callback_data="nav:guide")])
+    del miniapp_url, privileged
+    rows.extend(menu_section_rows(admin=admin, leaders=leaders, media_chair=media_chair))
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -220,22 +158,19 @@ def navigation_guide_keyboard(
 
 
 def contact_keyboard(back_callback: str | None = None, *, support_threads: bool = False) -> InlineKeyboardMarkup:
-    """Compact service centre: primary actions first, then structure."""
+    """Questions and help in one place; people and chats live in «Команда и чаты»."""
     rows: list[list[InlineKeyboardButton]] = [
-        [InlineKeyboardButton(text="❓ Задать вопрос", callback_data="question:start")],
+        [InlineKeyboardButton(text="❓ Вопросы об ЭРА", callback_data="faq:home")],
+        [InlineKeyboardButton(text="✍️ Задать вопрос", callback_data="question:start")],
     ]
     if support_threads:
         rows.append([InlineKeyboardButton(text="💬 Мои обращения", callback_data="support:mine:page:0")])
     rows.extend([
-        [InlineKeyboardButton(text="👥 Кто за что отвечает", callback_data="team:menu")],
-        [
-            InlineKeyboardButton(text="🏛 Департаменты", callback_data="departments:menu"),
-            InlineKeyboardButton(text="💬 Чаты", callback_data="department:chats"),
-        ],
         [
             InlineKeyboardButton(text="📜 Правила", callback_data="rules:open"),
             InlineKeyboardButton(text="ℹ️ О боте", callback_data="about:open"),
         ],
+        [InlineKeyboardButton(text="🧭 Где что найти", callback_data="nav:guide")],
     ])
     if back_callback:
         rows.append([InlineKeyboardButton(text="← К вопросам", callback_data=back_callback)])
@@ -251,7 +186,7 @@ def team_keyboard(general_chat_url: str | None = None) -> InlineKeyboardMarkup:
     ]
     if general_chat_url:
         rows.append([InlineKeyboardButton(text="💬 Общий чат ЭРА", url=general_chat_url)])
-    rows.append([InlineKeyboardButton(text="← Связь", callback_data="contact:menu")])
+    rows.append([InlineKeyboardButton(text="← Главное меню", callback_data="menu:main")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

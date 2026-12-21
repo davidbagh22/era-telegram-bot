@@ -1,5 +1,6 @@
 import pytest
 
+from app.keyboards.participant import journey_keyboard
 from app.handlers.participant.development import (
     _goal_review_keyboard,
     _question_keyboard,
@@ -16,6 +17,10 @@ from app.services.bot_notification_service import PrimaryAction, action_markup
 def _labels(markup) -> list[str]:
     return [button.text for row in markup.inline_keyboard for button in row]
 
+
+
+def _callback(markup, text):
+    return next(b.callback_data for row in markup.inline_keyboard for b in row if b.text == text)
 
 def test_primary_notification_action_requires_exactly_one_target() -> None:
     with pytest.raises(ValueError):
@@ -41,10 +46,8 @@ def test_participant_bot_shell_keeps_app_primary_and_vector_native() -> None:
     labels = _labels(main_inline_keyboard(miniapp_url="https://example.com/app"))
 
     assert labels[0] == "🔥 Открыть ЭРА"
-    assert "🧭 Мой вектор" in labels
-    assert "🧭 Навигация" in labels
-    assert "💬 Связь" in labels
-    assert "👤 Личный кабинет" not in labels
+    assert labels[1:] == ["📅 Афиша", "👤 Я", "👥 Команда и чаты", "💬 Вопросы и связь"]
+    assert "🧭 Мой вектор" in _labels(journey_keyboard())
 
 
 def test_role_shell_adds_only_relevant_workspace() -> None:
@@ -62,10 +65,12 @@ def test_role_shell_adds_only_relevant_workspace() -> None:
         )
     )
 
-    assert "🧭 Режим лидера" in leader
-    assert "⚙️ Управление ЭРА" not in leader
-    assert "⚙️ Управление ЭРА" in admin
-    assert "🧭 Режим лидера" not in admin
+    leader_kb = main_inline_keyboard(privileged=True, miniapp_url="https://example.com/app")
+    admin_kb = main_inline_keyboard(privileged=True, admin=True, miniapp_url="https://example.com/app")
+    assert leader.count("⚙️ Управление") == 1
+    assert admin.count("⚙️ Управление") == 1
+    assert _callback(leader_kb, "⚙️ Управление") == "wc:home"
+    assert _callback(admin_kb, "⚙️ Управление") == "admin:hub:open"
 
 
 def test_navigation_exposes_only_the_correct_role_workspace() -> None:
@@ -95,12 +100,11 @@ def test_contact_is_a_compact_service_centre() -> None:
     labels = _labels(contact_keyboard())
 
     assert labels == [
-        "❓ Задать вопрос",
-        "👥 Кто за что отвечает",
-        "🏛 Департаменты",
-        "💬 Чаты",
+        "❓ Вопросы об ЭРА",
+        "✍️ Задать вопрос",
         "📜 Правила",
         "ℹ️ О боте",
+        "🧭 Где что найти",
         "← Главное меню",
     ]
 
