@@ -231,6 +231,8 @@ def menu(positions: list[str]) -> list[dict]:
     for key, label in SINGLES:
         if key in positions:
             items.append({"label": label, "positions": [key]})
+    if "legal" in positions:  # separate legal-aid campaign
+        items.append({"label": LEGAL_TITLE, "positions": ["legal"]})
     return items
 
 async def current(session: AsyncSession) -> RecruitmentCampaign | None:

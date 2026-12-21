@@ -76,7 +76,7 @@ async def show_menu(target: Message, session: AsyncSession, settings: Settings, 
     rows = []
     for item in r.menu(positions):
         keys = item["positions"]
-        if keys[0] in dict(r.SINGLES):
+        if keys[0] not in dict(r.DEPARTMENTS) and keys[0] not in r.DEPUTY_OF:
             action = "form" if mode == "a" else "card"
             rows.append((item["label"], f"r27:{action}:{campaign.id}:{keys[0]}"))
         else:

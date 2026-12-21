@@ -456,6 +456,7 @@ class TorWordingTests(unittest.TestCase):
         self.assertIn("согласуешь с руководителем", deputy["note"])
         self.assertEqual([m["label"] for m in r.menu(keys)][:3],
                          ["Проектная деятельность", "Внешние связи", "Развитие сообщества"])
+        self.assertEqual(r.menu(["legal"]), [{"label": r.LEGAL_TITLE, "positions": ["legal"]}])
 
     def test_pdf_keeps_full_answers_and_symbols(self):
         import pypdf

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Card } from "../../components/Card";
 import type { Buttons, Candidate, Dashboard, Extension, Person, Preview, ReviewQueue, Vacancy } from "../../types/recruitment2027";
 import { recruitment } from "./api";
@@ -130,19 +130,26 @@ function Apply({ board, role, onClose }: { board: Dashboard; role: Vacancy; onCl
   const tooLong = answers.findIndex(a => a.length > limit);
   const missing = answers.map((a, i) => (!a.trim() && i < 9 ? i + 1 : 0)).filter(Boolean);
   const payload = (submit: boolean) => ({ campaign_id: cid, answers, revision, name, submit, terms, consent, reserve_consent: reserve });
+  // Edits made while a save is in flight keep the form dirty and are saved next with the new revision.
+  const edits = useRef(0);
   const persist = useCallback(async () => {
+    const version = edits.current;
     const result = await recruitment.submit(role.key, payload(false));
     setRevision(result.revision);
-    setDirty(false);
-    setSaved("Черновик сохранён");
+    if (edits.current === version) {
+      setDirty(false);
+      setSaved("Черновик сохранён");
+    }
   }, [answers, name, reserve, revision, role.key]);
   // Autosave a moment after typing stops. Over-limit text stays on screen and is not sent.
   useEffect(() => {
     if (!dirty || tooLong >= 0 || step !== "form") return;
     const timer = setTimeout(() => { act.run(persist); }, 1500);
     return () => clearTimeout(timer);
-  }, [dirty, answers, name, tooLong, step]);
-  const change = (i: number, value: string) => { const next = [...answers]; next[i] = value; setAnswers(next); setDirty(true); setSaved(""); };
+  }, [dirty, answers, name, tooLong, step, revision]);
+  const change = (i: number, value: string) => {
+    const next = [...answers]; next[i] = value; edits.current += 1; setAnswers(next); setDirty(true); setSaved("");
+  };
   if (step === "done") return <Card>
     <h3>Заявка №{number} принята</h3>
     <p>{role.title}</p>
@@ -154,7 +161,7 @@ function Apply({ board, role, onClose }: { board: Dashboard; role: Vacancy; onCl
     <p><strong>{role.title}</strong></p>
     {step === "form" ? <>
       <label>Имя и фамилия для анкеты
-        <input value={name} maxLength={160} onChange={e => { setName(e.target.value); setDirty(true); }} />
+        <input value={name} maxLength={160} onChange={e => { edits.current += 1; setName(e.target.value); setDirty(true); }} />
       </label>
       <p><small>Ник: {board.me.username ? "@" + board.me.username : "не указан"}</small></p>
       {board.questions.map((q, i) => <label key={q}>
