@@ -486,3 +486,63 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(chats, {703})
         bad = await self.api.post("export", json={"start": "2027-06-30", "end": "2027-01-01"})
         self.assertEqual(bad.status_code, 422)
+
+
+class LeaderWorkspaceTests(unittest.IsolatedAsyncioTestCase):
+    """Measured assessment hints, chair summary and the head–deputy link (reuses the GoalsTests fixture)."""
+    read = GoalsTests.read
+    asyncTearDown = GoalsTests.asyncTearDown
+
+    async def asyncSetUp(self):
+        await GoalsTests.asyncSetUp(self)
+        for i, key in ((5, "external"), (6, "external_dep")):
+            self.db.add(Office(id=i, title=POSITIONS[key][0]))
+            self.db.add(UserOffice(id=i*10+1, office_id=i, user_id=i, starts_at=START, appointed_by=1))
+            self.cfg.goals_2027_appointments[key] = i*10+1
+        due = datetime(2027, 3, 1, 12, tzinfo=YEREVAN)
+        self.db.add_all([
+            Task(id=901, title="В срок", description="", creator_id=1, assignee_id=3, deadline=due,
+                 status="completed", updated_at=due - timedelta(days=1), points=0),
+            Task(id=902, title="Просрочена", description="", creator_id=1, assignee_id=3, deadline=due,
+                 status="new", points=0),
+            Task(id=903, title="Минимум", description="", creator_id=1, assignee_id=3, deadline=None,
+                 status="completed", points=0, audience_filter_json={"position": "press", "goal": 0}),
+            Task(id=904, title="Будущая", description="", creator_id=1, assignee_id=3,
+                 deadline=self.now + timedelta(days=3), status="new", points=0),
+        ])
+        await self.db.commit()
+
+    async def test_chair_summary_and_measured_hints(self):
+        self.actor = self.users[1]
+        rows = {r["id"]: r for r in (await self.read())["leaders"]}
+        press = rows[3]
+        self.assertEqual((press["due"], press["on_time"], press["overdue"]), (2, 1, 1))
+        self.assertEqual(press["hints"], {"timing": 50, "reports": 0, "goals": 100})
+        self.assertGreater(press["weeks"], 20)
+        self.assertEqual(rows[6]["hints"], {"timing": None, "reports": 0, "goals": None})
+        self.assertEqual(next(iter(rows)), 3)  # the one with overdue work comes first
+        self.assertEqual((await self.read("assessment/3"))["hints"]["timing"], 50)
+        self.actor = self.users[3]
+        self.assertNotIn("hints", await self.read("assessment/3"))
+        self.assertNotIn("leaders", await self.read())
+
+    async def test_head_sees_and_tasks_only_own_deputy(self):
+        self.actor = self.users[5]
+        team = (await self.read())["team"]
+        self.assertEqual([(t["id"], t["position"]) for t in team], [(6, "external_dep")])
+        body = {"title": "Подготовить встречу с вузом", "deadline": (self.now + timedelta(days=2)).isoformat()}
+        created = await self.api.post("team/6/task", json=body)
+        self.assertEqual(created.status_code, 200, created.text)
+        task = await self.db.get(Task, created.json()["id"])
+        self.assertEqual((task.assignee_id, task.creator_id, task.audience_filter_json), (6, 5, {"from_head": "external"}))
+        from app.database.recruitment_2027 import RecruitmentDelivery
+        notice = await self.db.scalar(select(RecruitmentDelivery).where(
+            RecruitmentDelivery.delivery_key == f"r27:headtask:{task.id}"))
+        self.assertEqual((notice.chat_id, notice.kind), (706, "council_task"))
+        self.assertEqual((await self.read())["team"][0]["tasks"]["week"][0]["title"], "Подготовить встречу с вузом")
+        past = dict(body, deadline=(self.now - timedelta(hours=1)).isoformat())
+        self.assertEqual((await self.api.post("team/6/task", json=past)).status_code, 422)
+        self.assertEqual((await self.api.post("team/3/task", json=body)).status_code, 403)
+        self.actor = self.users[3]
+        self.assertEqual((await self.api.post("team/6/task", json=body)).status_code, 403)
+        self.assertNotIn("team", await self.read())

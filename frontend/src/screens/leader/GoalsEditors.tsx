@@ -6,10 +6,12 @@ function MemberReview({ id, board }: { id: number; board: Board }) {
   const [values, setValues] = useState<Record<string, string> | null>(null);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [hints, setHints] = useState<Record<string, number | null>>({});
   useEffect(() => {
     let alive = true;
-    goalsApi.assessment(id).then(({ assessment }) => {
+    goalsApi.assessment(id).then(({ assessment, hints }) => {
       if (!alive) return;
+      setHints(hints ?? {});
       setValues(Object.fromEntries(Object.entries(assessment?.ratings ?? {}).map(([k, v]) => [k, String(v)])));
       setNotice(assessment ? assessment.score + "% · " + assessment.status : "Оценки пока нет");
     }).catch(() => { if (alive) setNotice("Не удалось получить оценку. Обновите страницу."); });
@@ -26,8 +28,13 @@ function MemberReview({ id, board }: { id: number; board: Board }) {
     finally { setBusy(false); }
   }}>
     <p role="status">{notice}</p>
+    {Object.values(hints).some(v => v !== null) && <p>
+      <small>Расчёт по задачам и отчётам: {board.weights.filter(w => hints[w.key] != null).map(w => `${w.label.toLowerCase()} — ${hints[w.key]}`).join(", ")}.</small>{" "}
+      <button type="button" disabled={busy} onClick={() => setValues({ ...values,
+        ...Object.fromEntries(Object.entries(hints).filter(([, v]) => v !== null).map(([k, v]) => [k, String(v)])) })}>Подставить расчёт</button>
+    </p>}
     {board.weights.map(w => <label className="h1era-pair" key={w.key}>
-      <span>{w.label} · {w.weight}%</span>
+      <span>{w.label} · {w.weight}%{hints[w.key] != null ? ` · расчёт ${hints[w.key]}` : ""}</span>
       <input type="number" inputMode="numeric" min="0" max="100" step="1" required disabled={busy}
         value={values[w.key] ?? ""} onChange={e => setValues({ ...values, [w.key]: e.target.value })} />
     </label>)}
