@@ -13,8 +13,8 @@ P=["projects_dep","external_dep","community_dep"]
 async def m():
     s=get_settings();e,f=create_engine_and_sessionmaker(s.database_url);n=datetime.now(timezone.utc)
     async with f() as db:
-        print("APP",(await db.execute(select(A.position,A.status,func.count()).group_by(1,2))).all())
-        print("DLV",(await db.execute(select(D.kind,D.status,func.count()).group_by(1,2))).all())
+        print("APP",(await db.execute(select(A.position,A.status,func.count()).group_by(A.position,A.status))).all())
+        print("DLV",(await db.execute(select(D.kind,D.status,func.count()).group_by(D.kind,D.status))).all())
         v=await r.extend(db,s,1,P,None,n);print("EXT",v["added"],v["queued"])
         if G=="go" and v["added"]:
             await r.extend(db,s,1,P,v["key"],n)
