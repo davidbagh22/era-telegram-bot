@@ -16,7 +16,8 @@ from app.database.recruitment_2027 import RecruitmentDelivery
 from app.services.goals_2027_plan import END, POSITIONS, YEREVAN
 from app.utils.constants import TaskStatus
 
-TERM_POSITIONS = {"projects", "external", "community", "press", "people", "secretary"}
+TERM_POSITIONS = {"projects", "external", "community", "press", "people", "secretary",
+                  "projects_dep", "external_dep", "community_dep"}
 OPEN = (TaskStatus.NEW, TaskStatus.IN_PROGRESS, TaskStatus.REVIEW, TaskStatus.OVERDUE)
 
 
@@ -32,7 +33,7 @@ def add_months(day: date, months: int) -> date:
 
 
 def term_end(position: str, starts: date) -> date | None:
-    """Positions 3–8 serve one year from the appointment date. Chair and deputy terms are not changed."""
+    """Positions 3–8 and department deputies serve one year from appointment. Chair and deputy terms stay."""
     if position not in TERM_POSITIONS:
         return None
     return add_months(starts, 12) - timedelta(days=1)
@@ -118,10 +119,11 @@ async def welcome(session: AsyncSession, position: str, user: User, appointment_
     if not user.telegram_id or await session.scalar(
             select(RecruitmentDelivery.id).where(RecruitmentDelivery.delivery_key == key)):
         return
-    goals = "\n".join("• " + g for g in POSITIONS[position][1])
+    goals = ("Задачи на полугодие:\n" + "\n".join("• " + g for g in POSITIONS[position][1])
+             if POSITIONS[position][1] else "Участок работы и задачи согласуйте с руководителем департамента.")
     session.add(RecruitmentDelivery(
         campaign_id=None, delivery_key=key, chat_id=user.telegram_id,
         user_id=user.id, kind="welcome", status="queued",
-        text=(f"{user.first_name}, вы назначены: {POSITIONS[position][0]}.\n\nЗадачи на полугодие:\n{goals}\n\n"
+        text=(f"{user.first_name}, вы назначены: {POSITIONS[position][0]}.\n\n{goals}\n\n"
               "Начать работу — раздел «Руководство» в Mini App. Отчёт по понедельникам в 10:00 по Еревану."),
     ))

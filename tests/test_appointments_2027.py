@@ -13,6 +13,15 @@ class TermTests(unittest.TestCase):
         self.assertFalse(within_term("press", date(2027, 2, 1), date(2028, 2, 1)))
         self.assertTrue(within_term("deputy", date(2020, 1, 1), date(2030, 1, 1)))
 
+    def test_department_deputies_are_term_positions_without_invented_targets(self):
+        from app.services.goals_2027_plan import POSITIONS
+        from app.services.recruitment_2027 import DEPUTY_OF, title
+        for key in ("projects_dep", "external_dep", "community_dep"):
+            self.assertIn(key, DEPUTY_OF)
+            self.assertEqual(POSITIONS[key], (title(key), []))
+            self.assertEqual(term_end(key, date(2027, 2, 1)), date(2028, 1, 31))
+        self.assertNotIn("deputy", DEPUTY_OF)
+
     def test_checkpoints_30_days_then_every_four_months(self):
         days = [d for d, _ in checkpoints("people", date(2027, 1, 31))]
         self.assertEqual(days[:3], [date(2027, 3, 2), date(2027, 5, 31), date(2027, 9, 30)])
