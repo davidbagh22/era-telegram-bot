@@ -661,10 +661,13 @@ async def redeliver(session: AsyncSession, application_id: int) -> None:
     row.status, row.error, row.next_attempt_at = "queued", None, None
 
 
-def document(app: RecruitmentApplication) -> tuple[bytes, str, str]:
-    """PDF, caption and file name, always from the stored submission."""
+def document(app: RecruitmentApplication, fallback: dict | None = None) -> tuple[bytes, str, str]:
+    """PDF, caption and file name, always from the stored submission.
+
+    ``fallback`` names an applicant whose application predates submission snapshots; it is not stored.
+    """
     from app.services import recruitment_pdf as pdf
-    snap = app.snapshot or {}
+    snap = app.snapshot or fallback or {}
     name = snap.get("name") or "Кандидат"
     username = snap.get("username")
     position = title(app.position)

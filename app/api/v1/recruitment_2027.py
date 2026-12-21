@@ -251,9 +251,14 @@ async def appointed(application_id: Id, body: Appointment, session: Session, act
 async def application_pdf(application_id: Id, session: Session, roles: Chair) -> Response:
     """The same PDF the chair received, rebuilt from the stored submission. Never a public link."""
     app = await session.get(r.RecruitmentApplication, application_id)
-    if app is None or app.status in {"draft"} or not app.snapshot:
+    if app is None or app.status == "draft" or app.submitted_at is None:
         raise HTTPException(404, "application_not_found")
-    data, _, name = r.document(app)
+    fallback = None
+    if not app.snapshot:
+        user = await session.get(User, app.user_id)
+        fallback = {"name": r.display_name(user, app.applicant_name), "username": user.username,
+                    "telegram_id": user.telegram_id}
+    data, _, name = r.document(app, fallback)
     return Response(data, media_type="application/pdf", headers={
         "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}", "Cache-Control": "private, no-store"})
 
