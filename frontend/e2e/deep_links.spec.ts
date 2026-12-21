@@ -69,7 +69,9 @@ test("#/opportunities deep link opens Opportunities on offers", async ({ page })
   await page.goto(`/app/?devTelegramId=${PARTICIPANT_TELEGRAM_ID}#/opportunities`);
 
   await expect(page.getByRole("heading", { name: "Возможности" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Фильтры/ })).toBeVisible();
+  // Partner offers are hidden by default (2026-12); the 1000-point certificate shows instead.
+  await expect(page.getByRole("progressbar", { name: "Прогресс до сертификата" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Фильтры/ })).toHaveCount(0);
 });
 
 for (const hash of ["auctions", "rewards", "surveys"] as const) {
@@ -82,5 +84,7 @@ for (const hash of ["auctions", "rewards", "surveys"] as const) {
 test("legacy community deep link resolves to the simplified Opportunities surface", async ({ page }) => {
   await page.goto(`/app/?devTelegramId=${PARTICIPANT_TELEGRAM_ID}#/community`);
   await expect(page.getByRole("heading", { name: "Возможности" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Фильтры/ })).toBeVisible();
+  // Partner offers are hidden by default (2026-12); the 1000-point certificate shows instead.
+  await expect(page.getByRole("progressbar", { name: "Прогресс до сертификата" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Фильтры/ })).toHaveCount(0);
 });

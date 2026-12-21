@@ -20,7 +20,7 @@ import { useAsync } from "../hooks/useAsync";
 import type { Opportunity, OpportunityScope, OpportunitySort, OpportunityState } from "../types/opportunity";
 import { AuctionsPanel } from "./opportunities/AuctionsPanel";
 import { PointsRulesSheet } from "./opportunities/PointsRulesSheet";
-import { CertificatesPanel } from "./opportunities/CertificatesPanel";
+import { CertificatesPanel, ParticipantCertificatePanel } from "./opportunities/CertificatesPanel";
 import { RanksPanel } from "./opportunities/RanksPanel";
 import { RewardsPanel } from "./opportunities/RewardsPanel";
 import { SurveysPanel } from "./opportunities/SurveysPanel";
@@ -530,7 +530,8 @@ export function OpportunitiesScreen({ initialSection = "offers", initialItemId, 
       {initialSection === "offers" && (
         <>
           <RanksPanel />
-          <CertificatesPanel />
+          {/* Partner offers off → only the automatic 1000-point certificate (2026-12). */}
+          {showOffers ? <CertificatesPanel /> : <ParticipantCertificatePanel />}
           <PointsRulesSheet />
           {showOffers && <OffersList initialItemId={initialItemId ?? null} />}
         </>

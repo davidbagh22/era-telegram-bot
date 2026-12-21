@@ -37,7 +37,8 @@ async def my_certificates(user: User = Depends(get_current_user), session: Async
     rows = (await session.scalars(select(CertificateIssue).where(CertificateIssue.user_id == user.id)
                                   .order_by(CertificateIssue.id.desc()))).all()
     return [{"id": row.id, "number": row.document_number, "title": row.snapshot.get("title") or row.snapshot["event_title"],
-             "status": row.status, "issued_at": row.issued_at.isoformat()} for row in rows]
+             "status": row.status, "issued_at": row.issued_at.isoformat(),
+             "kind": row.snapshot.get("basis") or "event"} for row in rows]
 
 
 @router.get("/certificates/{issue_id}.pdf")

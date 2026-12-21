@@ -225,7 +225,7 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
         <ActionCell title="Моё портфолио" description="Резюме, сертификаты и подтверждённые результаты" meta="Открыть" onClick={() => setShowPortfolio(true)} />
         {/* The «Открытия» tab was removed (2026-12); its kept entries live here. */}
         <ActionCell title="Рейтинг" description="Результаты участников сообщества" meta="Открыть" onClick={() => { window.location.hash = "#/leaderboard"; }} />
-        <ActionCell title="Баллы и сертификат" description="Баланс и сертификат «Участник ЭРА» за 1000 баллов" meta="Открыть" onClick={() => { window.location.hash = "#/discover"; }} />
+        <ActionCell title="Баллы и сертификат" description="Баланс и сертификат «Участник ЭРА» за 1000 баллов" meta="Открыть" onClick={() => { window.location.hash = "#/opportunities"; }} />
         {me.status === "ready" && me.data.features.surveys && <ActionCell title="Опросы" description="Твой голос в решениях сообщества" meta="Открыть" onClick={() => { window.location.hash = "#/surveys"; }} />}
         {vectorEnabled && onOpenDevelopment && <ActionCell title="Мой вектор" description="Личные цели, состояние и история развития" meta="Открыть" onClick={onOpenDevelopment} />}
         {referralsEnabled && <ActionCell title="Пригласить в ЭРА" description="Персональная ссылка и история приглашений" meta="Открыть" onClick={() => setShowReferral(true)} />}

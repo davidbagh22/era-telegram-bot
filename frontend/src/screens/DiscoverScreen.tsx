@@ -51,6 +51,7 @@ export function DiscoverScreen({ user, category = "offers" }: { user: MiniAppUse
     {showTabs && category === "points" && <>
       {user.features.rewards && entry("Каталог", "Выбирай награды за свой вклад.", "rewards")}
       {user.features.auctions && entry("Аукционы", "Участвуй в открытых аукционах ЭРА.", "auctions")}
+      {entry("Сертификат и баллы", "Баланс и сертификат «Участник ЭРА» за 1000 баллов.", "opportunities")}
       {entry("Мой вклад", "Баланс, достижения и личные результаты.", "profile")}
       {entry("Рейтинг", "Результаты участников сообщества.", "leaderboard")}
     </>}
