@@ -122,7 +122,8 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
     tasks: data.tasks,
     volunteer: data.volunteer,
     leadership: data.leadership,
-    achievements: [...data.badges, ...data.certificates, ...data.recommendations],
+    // Badges are hidden unless the module is switched back on (2026-12).
+    achievements: [...(me.status === "ready" && me.data.features.badges ? data.badges : []), ...data.certificates, ...data.recommendations],
   } satisfies Record<DashboardCell, PortfolioEntry[]>;
   const registrations = data.registrations ?? [];
   const totalResults = Object.values(resultEntries).reduce((sum, entries) => sum + entries.length, 0);
@@ -222,6 +223,10 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
       <section style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
         <h2 style={{ margin: "0 0 0.15rem", fontSize: "var(--era-text-xl)" }}>Ещё</h2>
         <ActionCell title="Моё портфолио" description="Резюме, сертификаты и подтверждённые результаты" meta="Открыть" onClick={() => setShowPortfolio(true)} />
+        {/* The «Открытия» tab was removed (2026-12); its kept entries live here. */}
+        <ActionCell title="Рейтинг" description="Результаты участников сообщества" meta="Открыть" onClick={() => { window.location.hash = "#/leaderboard"; }} />
+        <ActionCell title="Баллы и сертификат" description="Баланс и сертификат «Участник ЭРА» за 1000 баллов" meta="Открыть" onClick={() => { window.location.hash = "#/discover"; }} />
+        {me.status === "ready" && me.data.features.surveys && <ActionCell title="Опросы" description="Твой голос в решениях сообщества" meta="Открыть" onClick={() => { window.location.hash = "#/surveys"; }} />}
         {vectorEnabled && onOpenDevelopment && <ActionCell title="Мой вектор" description="Личные цели, состояние и история развития" meta="Открыть" onClick={onOpenDevelopment} />}
         {referralsEnabled && <ActionCell title="Пригласить в ЭРА" description="Персональная ссылка и история приглашений" meta="Открыть" onClick={() => setShowReferral(true)} />}
         {me.status === "ready" && (

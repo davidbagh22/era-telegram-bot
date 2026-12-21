@@ -19,7 +19,7 @@ def test_main_menu_has_one_leisure_entry_and_no_flat_literature():
         for admin in (False, True):
             root = buttons(main_inline_keyboard(admin=admin, miniapp_url=url))
             assert not any(button.callback_data == "leisure:home" for button in root)
-            assert sum(button.callback_data == "leisure:home" for button in buttons(journey_keyboard())) == 1
+            assert sum(button.callback_data == "leisure:home" for button in buttons(journey_keyboard())) == 0
             assert not any(button.callback_data == "bookclub:home" for button in root)
             assert not any(button.callback_data == "bookclub:home" for button in buttons(compatibility_menu(admin=admin, miniapp_url=url)))
             reply = main_reply_keyboard(url, admin=admin)

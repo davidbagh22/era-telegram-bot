@@ -214,6 +214,9 @@ jobs:
       E2E_DISABLE_BACKGROUND_JOBS: "1"
       REDIS_URL: redis://127.0.0.1:6379/0
       LEADERS_CHAT_ID: "-1009000000000"
+      # Hidden by default since 2026-12, kept in code: e2e still covers them.
+      FEATURE_AUCTIONS: ALL
+      FEATURE_REWARDS: ALL
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

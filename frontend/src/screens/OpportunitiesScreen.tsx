@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   applyToOpportunity,
   describeActionError,
+  fetchMe,
   fetchOpportunities,
   fetchOpportunity,
   fetchOpportunityFacets,
@@ -514,6 +515,8 @@ interface OpportunitiesScreenProps {
 }
 
 export function OpportunitiesScreen({ initialSection = "offers", initialItemId, onBack }: OpportunitiesScreenProps = {}) {
+  const me = useAsync(fetchMe, []);
+  const showOffers = me.status === "ready" && Boolean(me.data.features.opportunities);
   return (
     <div className="era-page" style={{ padding: "1.25rem 1.25rem var(--era-page-bottom-safe)", display: "flex", flexDirection: "column", gap: "1rem" }}>
       {onBack && <button type="button" onClick={onBack}>← Назад</button>}
@@ -529,7 +532,7 @@ export function OpportunitiesScreen({ initialSection = "offers", initialItemId, 
           <RanksPanel />
           <CertificatesPanel />
           <PointsRulesSheet />
-          <OffersList initialItemId={initialItemId ?? null} />
+          {showOffers && <OffersList initialItemId={initialItemId ?? null} />}
         </>
       )}
       {initialSection === "auctions" && <AuctionsPanel />}

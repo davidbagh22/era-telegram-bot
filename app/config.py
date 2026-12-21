@@ -129,9 +129,14 @@ class Settings(BaseSettings):
     # silently materialise or change existing participants' point tasks.
     event_wizard_sync_event_ids: IdList = Field(default_factory=list)
     feature_games: str = "OFF"  # OFF until production smoke test and content review 
-    feature_auctions: str = "ALL"
-    feature_rewards: str = "ALL"
-    feature_era_pro: str = "ALL"
+    # 2026-12: hidden by the owner's decision (simpler app). Data stays; set
+    # the env var to ALL to bring a module back.
+    feature_auctions: str = "OFF"
+    feature_rewards: str = "OFF"
+    feature_era_pro: str = "OFF"
+    feature_literature: str = "OFF"
+    feature_opportunities: str = "OFF"
+    feature_badges: str = "OFF"
     feature_surveys: str = "ALL"
     feature_vector: str = "ALL"
     feature_referrals: str = "ALL"
@@ -159,6 +164,9 @@ class Settings(BaseSettings):
         "feature_auctions",
         "feature_rewards",
         "feature_era_pro",
+        "feature_literature",
+        "feature_opportunities",
+        "feature_badges",
         "feature_surveys",
         "feature_vector",
         "feature_referrals",

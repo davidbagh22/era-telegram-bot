@@ -9,6 +9,9 @@ export interface MiniAppFeatureFlags {
   role_recruitment: boolean;
   experts: boolean;
   goals_2027?: boolean;
+  literature?: boolean;
+  opportunities?: boolean;
+  badges?: boolean;
 }
 
 export interface MiniAppUserSummary {

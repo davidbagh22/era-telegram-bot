@@ -43,6 +43,8 @@ def _build_app(user, session: SimpleNamespace) -> FastAPI:
 
     app.dependency_overrides[get_current_user] = lambda: user
     app.dependency_overrides[get_session] = _session_override
+    # Module is OFF by default since 2026-12; these tests cover it switched on.
+    app.state.settings = Settings(bot_token="1234567890:test-token", feature_auctions="ALL")
     return app
 
 
