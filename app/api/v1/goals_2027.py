@@ -19,6 +19,7 @@ from app.services import council_minutes, leader_service, leadership_report_serv
 from app.services import department_chats as chats
 from app.services import goals_2027 as goals
 from app.services.audit_service import audit
+from app.services.authorization_service import is_full_admin
 from app.database.recruitment_2027 import RecruitmentDelivery
 from app.services.recruitment_2027 import queue_message
 from app.services.feature_flags import Feature
@@ -63,8 +64,10 @@ Roster = Annotated[dict[int, list[str]], Depends(active_roles)]
 @router.get("/community")
 async def community(session: Session, actor: Actor, now: Now, settings: Config) -> dict:
     people = await goals.roster(session, settings, now.date())
+    leader = actor.id in people or is_full_admin(actor, settings, actor.telegram_id)
+    # «ЭРА в цифрах» is for the leadership only; members still see the recruitment entry point.
     return {"as_of": now, "can_open": actor.id in people,
-            "totals": await goals.base_metrics(session, now, public=True)}
+            "totals": await goals.base_metrics(session, now, public=True) if leader else None}
 
 
 @router.get("/dashboard")

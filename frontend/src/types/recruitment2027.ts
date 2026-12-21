@@ -1,5 +1,20 @@
 export type RecruitmentView = "jobs" | "mine" | "selection" | "campaign";
 
+export interface RoleCard {
+  title: string;
+  meta: string;
+  quote: string | null;
+  intro: string | null;
+  note: string | null;
+  goals_title: string;
+  goals: string[];
+  work: string | null;
+  conditions: string;
+  approvals: string;
+  no_guarantee: string;
+  practice: string;
+}
+
 export interface Vacancy {
   key: string;
   title: string;
@@ -9,7 +24,17 @@ export interface Vacancy {
   limits: string;
   terms: string;
   vacant: boolean;
+  card: RoleCard;
+  section: string;
+  deputy_of: string | null;
 }
+
+export interface MenuItem {
+  label: string;
+  positions: string[];
+}
+
+export type Buttons = { text: string; url?: string; callback_data?: string }[][];
 
 export interface Schedule {
   opens: string;
@@ -27,6 +52,8 @@ export interface Preview {
   key: string;
   group: string;
   personal: string;
+  group_buttons: Buttons;
+  personal_buttons: Buttons;
   recipients: number;
   unavailable: number;
   chat: string;
@@ -45,6 +72,9 @@ export interface Assessment {
 
 export interface Application {
   id: number;
+  number: string;
+  revision: number;
+  applicant_name: string | null;
   position: string;
   name: string;
   user_id: number;
@@ -68,6 +98,20 @@ export interface Candidate extends Application {
   late: number;
   recused: boolean;
   band: string | null;
+  document: { status: DocumentStatus; label: string; error: string | null } | null;
+}
+
+export type DocumentStatus = "queued" | "sending" | "sent" | "failed" | "uncertain" | "setup";
+
+export interface Extension {
+  key: string;
+  positions: string[];
+  added: string[];
+  group: string;
+  personal: string;
+  group_buttons: Buttons;
+  personal_buttons: Buttons;
+  queued: number;
 }
 
 export interface Dashboard {
@@ -79,11 +123,15 @@ export interface Dashboard {
   questions: string[];
   mine: Application[];
   delivery_enabled: boolean;
+  menu: MenuItem[];
+  answer_limit: number;
+  me: { name: string; username: string | null };
 }
 
 export interface ReviewQueue {
   items: Candidate[];
   delivery: Record<string, number>;
+  documents: { counts: Record<string, number>; reasons: Record<string, number>; enabled: boolean; recipient_ready: boolean } | null;
 }
 
 export interface Person {

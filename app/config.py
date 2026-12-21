@@ -102,6 +102,8 @@ class Settings(BaseSettings):
     feature_goals_2027: str = "OFF"
     department_task_delivery_enabled: bool = False
     recruitment_2027_delivery_enabled: bool = False
+    # Application PDFs go only to the chair's private chat and do not need member mailings switched on.
+    recruitment_2027_chair_delivery_enabled: bool = True
     goals_2027_reminders_enabled: bool = False
     goals_2027_digest_hour: int = Field(default=10, ge=0, le=23)
     goals_2027_followup_hour: int = Field(default=17, ge=0, le=23)
