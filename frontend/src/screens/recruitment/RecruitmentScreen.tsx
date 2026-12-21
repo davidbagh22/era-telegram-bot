@@ -34,7 +34,8 @@ export function RecruitmentScreen() {
       </nav>}
     </Card>
     {view === "jobs" && <>
-      {board.mine.length > 0 && job.screen === "menu" && <Card><h3>Мои заявки</h3>{board.mine.map(a => <MyApplication key={a.id} board={board} id={a.id} onDone={load} />)}</Card>}
+      {board.mine.length > 0 && job.screen === "menu" && <Card><h3>Мои заявки</h3>{board.mine.map(a => <MyApplication key={a.id} board={board} id={a.id} onDone={load}
+        onContinue={() => setJob({ screen: "apply", role: role(a.position) })} />)}</Card>}
       {job.screen === "menu" && <Card>
         <h3>Выбери должность</h3>
         {board.menu.length === 0 && <p>Сейчас приём заявок закрыт.</p>}
@@ -53,7 +54,8 @@ export function RecruitmentScreen() {
         onAll={() => setJob({ screen: "menu" })} />}
       {job.screen === "terms" && <Card>
         <Terms role={job.role} />
-        {isOpen(board, job.role.key) && <button type="button" onClick={() => setJob({ screen: "apply", role: job.role })}>Подать заявку</button>}
+        {isOpen(board, job.role.key) && !current(board, job.role.key).some(a => a.status !== "draft") &&
+          <button type="button" onClick={() => setJob({ screen: "apply", role: job.role })}>Подать заявку</button>}
         <button type="button" onClick={() => setJob({ screen: "card", role: job.role })}>К описанию</button>
       </Card>}
       {job.screen === "apply" && <Apply board={board} role={job.role} onClose={() => { setJob({ screen: "menu" }); load(); }} />}
@@ -63,11 +65,19 @@ export function RecruitmentScreen() {
   </div>;
 }
 
+/** The user's applications for one position in the current campaign; earlier campaigns never block a new one. */
+function current(board: Dashboard, key: string) {
+  return board.mine.filter(a => a.campaign_id === board.campaign?.id && a.position === key && a.status !== "withdrawn");
+}
+
 function RoleCardView({ role, board, onApply, onTerms, onAll }: {
   role: Vacancy; board: Dashboard; onApply: () => void; onTerms: () => void; onAll: () => void;
 }) {
   const c = role.card;
   const campaign = board.campaign;
+  const own = current(board, role.key);
+  const sent = own.find(a => a.status !== "draft");
+  const draft = own.find(a => a.status === "draft");
   return <Card>
     <h3>{c.title}</h3>
     <p><small>{c.meta}</small></p>
@@ -76,7 +86,8 @@ function RoleCardView({ role, board, onApply, onTerms, onAll }: {
     {c.note && <p>{c.note}</p>}
     {c.goals.length > 0 && <><h4>{c.goals_title}</h4><ul>{c.goals.map(g => <li key={g}>{g}</li>)}</ul></>}
     {c.work && <><h4>Как будет устроена работа</h4><p>{c.work}</p></>}
-    {isOpen(board, role.key) && <button type="button" onClick={onApply}>Подать заявку</button>}
+    {sent ? <p><strong>Заявка №{sent.number} уже подана.</strong> Статус — в разделе «Мои заявки».</p>
+      : isOpen(board, role.key) && <button type="button" onClick={onApply}>{draft ? "Продолжить анкету" : "Подать заявку"}</button>}
     <button type="button" onClick={onTerms}>Условия и задание</button>
     <button type="button" onClick={onAll}>Все должности</button>
     {campaign?.status === "open" && campaign.positions.includes(role.key) && <Recommend campaignId={campaign.id} position={role.key} />}
@@ -93,13 +104,20 @@ function Terms({ role }: { role: Vacancy }) {
   </>;
 }
 
-function MyApplication({ board, id, onDone }: { board: Dashboard; id: number; onDone: () => void }) {
+function MyApplication({ board, id, onDone, onContinue }: {
+  board: Dashboard; id: number; onDone: () => void; onContinue: () => void;
+}) {
   const a = board.mine.find(x => x.id === id)!;
   const [text, setText] = useState(a.practice);
   const act = useAction();
   const role = board.roles.find(r => r.key === a.position);
-  return <div>
-    <strong>{role?.title}</strong> — {statusTitle[a.status]}
+  const draft = a.status === "draft";
+  return <div className="r27-mine">
+    <strong>{role?.title}</strong>
+    <p><small>{draft ? "Черновик · ответов " + a.answers.filter(x => x.trim()).length + " из " + board.questions.length
+      : `Заявка №${a.number} · ${statusTitle[a.status]}${a.submitted_at ? " · подана " + formatDate(a.submitted_at) : ""}`}</small></p>
+    {draft && a.campaign_id === board.campaign?.id && isOpen(board, a.position) && <button type="button" onClick={onContinue}>Продолжить анкету</button>}
+    {!draft && <details><summary>Мои ответы</summary><Answers questions={board.questions} answers={a.answers} /></details>}
     {a.feedback && <p>{a.feedback}</p>}
     {a.interview_at && <p>Собеседование: {formatDate(a.interview_at)}</p>}
     {a.status === "interview" && a.practice_due && <>
@@ -114,7 +132,7 @@ function MyApplication({ board, id, onDone }: { board: Dashboard; id: number; on
 }
 
 function Apply({ board, role, onClose }: { board: Dashboard; role: Vacancy; onClose: () => void }) {
-  const existing = board.mine.find(a => a.position === role.key && a.status === "draft");
+  const existing = current(board, role.key).find(a => a.status === "draft");
   const limit = board.answer_limit;
   const [answers, setAnswers] = useState<string[]>(existing?.answers ?? board.questions.map(() => ""));
   const [name, setName] = useState(existing?.applicant_name || board.me.name);

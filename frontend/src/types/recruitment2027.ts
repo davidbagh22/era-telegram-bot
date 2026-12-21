@@ -73,6 +73,7 @@ export interface Assessment {
 export interface Application {
   id: number;
   number: string;
+  campaign_id: number;
   revision: number;
   applicant_name: string | null;
   position: string;

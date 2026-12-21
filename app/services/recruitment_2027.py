@@ -251,7 +251,7 @@ def campaign_dict(c: RecruitmentCampaign | None, now: datetime) -> dict | None:
 
 def application_dict(a: RecruitmentApplication, name: str = "") -> dict:
     visible = a.status if a.status != "recommended" else "recommended"
-    return {"id": a.id, "number": f"{a.id:03d}", "position": a.position, "name": name, "user_id": a.user_id,
+    return {"id": a.id, "number": f"{a.id:03d}", "campaign_id": a.campaign_id, "position": a.position, "name": name, "user_id": a.user_id,
             "answers": a.answers, "reserve_consent": a.reserve_consent, "status": visible, "practice": a.practice,
             "practice_due": a.practice_due and utc(a.practice_due).isoformat(),
             "feedback": a.feedback if a.status in FINAL | {"approved", "reserve"} else "",

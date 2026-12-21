@@ -14,10 +14,13 @@ const lists = [
   ["completed", "Мои достижения"],
 ] as const;
 
+// Department deputies have no separate approved targets: their scope is agreed with the head.
+const DEPUTY_SCOPE = "Участок работы и задачи согласуются с руководителем департамента.";
+
 function Responsibilities({ positions }: { positions: Board["positions"] }) {
   return <>{positions.map(p => <div key={p.key}>
     <h4>{p.title}</h4>
-    <ul>{p.goals.map(goal => <li key={goal}>{goal}</li>)}</ul>
+    {p.goals.length ? <ul>{p.goals.map(goal => <li key={goal}>{goal}</li>)}</ul> : <p>{DEPUTY_SCOPE}</p>}
   </div>)}</>;
 }
 
@@ -100,7 +103,8 @@ export function GoalsBoard({ onReport, onTask, standalone }: Props) {
         </div>)}
       </details>}
       <details><summary>Структура и обязанности</summary>
-        {data.positions.map(p => <details key={p.key}><summary>{p.title}</summary><Titles items={p.goals} /></details>)}
+        {data.positions.map(p => <details key={p.key}><summary>{p.title}</summary>
+          {p.goals.length ? <Titles items={p.goals} /> : <p>{DEPUTY_SCOPE}</p>}</details>)}
       </details>
       {data.appointments && <AppointmentEditor board={data} refresh={refresh} />}
       {data.routes?.length > 0 && <DepartmentTask routes={data.routes} />}
