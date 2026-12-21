@@ -359,19 +359,19 @@ async def _qr_v2_uses_current_window_and_shared_ledger():
     from aiogram.types import Chat, Message, User as TelegramUser
     from app.config import Settings
     from app.handlers.emergency import rescue_start
-    from app.services.event_qr_service import qr_png as legacy_qr_png
+    from app.services.event_qr_service import qr_png as legacy_qr_png  # retired stub
     engine, factory = await _session_factory()
     settings = Settings(bot_token='1234567890:test-token', feature_attendance_qr='ALL', bot_username='ERA_1bot')
     try:
         async with factory() as session:
             manager, participant, stranger, event, _registration = await _seed_event(session)
             with pytest.raises(ValueError, match='attendance_not_open'):
-                await event_attendance_service.confirmation_qr(session, event.id, settings=settings, telegram_id=manager.telegram_id)
+                await event_attendance_service.confirmation_code(session, event.id, settings=settings, telegram_id=manager.telegram_id)
             await event_attendance_service.start_event(session, event.id, actor_user_id=manager.id, bot=None, miniapp_url='')
             await event_attendance_service.complete_event(session, event.id, actor_user_id=manager.id, bot=None, miniapp_url='')
             await session.commit()
-            link, image = await event_attendance_service.confirmation_qr(session, event.id, settings=settings, telegram_id=manager.telegram_id)
-            assert image.startswith(b'\x89PNG\r\n\x1a\n') and len(image) > 300
+            code, link = await event_attendance_service.confirmation_code(session, event.id, settings=settings, telegram_id=manager.telegram_id)
+            assert len(code) == 8 and code in link
             payload = parse_qs(urlparse(link).query)['start'][0]
             parsed = event_attendance_service.parse_confirmation_payload(payload)
             assert parsed and parsed[0] == event.id and len(parsed[1]) == 8
@@ -393,7 +393,7 @@ async def _qr_v2_uses_current_window_and_shared_ledger():
             await event_attendance_service.close_confirmation(session, event.id, actor_user_id=manager.id)
             await session.commit()
             with pytest.raises(ValueError, match='attendance_not_open'):
-                await event_attendance_service.confirmation_qr(session, event.id, settings=settings, telegram_id=manager.telegram_id)
+                await event_attendance_service.confirmation_code(session, event.id, settings=settings, telegram_id=manager.telegram_id)
     finally:
         await engine.dispose()
 
@@ -550,11 +550,11 @@ async def _qr_handler_checks_manager_permission_before_reading_code():
     from types import SimpleNamespace
     from unittest.mock import AsyncMock, patch
     from app.config import Settings
-    from app.handlers.admin.events_block6 import event_confirmation_qr
+    from app.handlers.admin.events_block6 import event_confirmation_code
     user = SimpleNamespace(telegram_id=22, role=Role.PARTICIPANT, is_blocked=False, is_archived=False, permission_grants=[])
     call = SimpleNamespace(data='admin:event:confirm_qr:1', from_user=SimpleNamespace(id=22), answer=AsyncMock(), message=SimpleNamespace(answer=AsyncMock()))
-    with patch('app.services.event_attendance_service.confirmation_qr', new=AsyncMock()) as qr:
-        await event_confirmation_qr(call, user, Settings(bot_token='1234567890:test-token', feature_attendance_qr='ALL'), SimpleNamespace())
+    with patch('app.services.event_attendance_service.confirmation_code', new=AsyncMock()) as qr:
+        await event_confirmation_code(call, user, Settings(bot_token='1234567890:test-token', feature_attendance_qr='ALL'), SimpleNamespace())
         qr.assert_not_awaited()
 
 
@@ -571,3 +571,15 @@ def test_qr_and_report_flags_default_and_blank_values_fail_closed():
     settings.attendance_qr_tester_ids = [11]
     assert event_attendance_service.attendance_v2_enabled(settings, 11)
     assert not event_attendance_service.attendance_v2_enabled(settings, 22)
+
+
+def test_completed_event_offers_a_code_not_a_qr():
+    from types import SimpleNamespace
+    from app.config import Settings
+    from app.handlers.admin.events_block6 import event_kb
+    from app.utils.constants import EventStatus
+    event = SimpleNamespace(id=5, status=EventStatus.COMPLETED, title="E")
+    markup = event_kb(event, settings=Settings(bot_token='1234567890:test-token', feature_attendance_qr='ALL'), telegram_id=1)
+    labels = [button.text for row in markup.inline_keyboard for button in row]
+    assert "🔢 Код подтверждения посещения" in labels
+    assert not any("QR" in label for label in labels)

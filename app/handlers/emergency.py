@@ -380,7 +380,7 @@ async def rescue_start(
             return
         parsed = event_attendance_service.parse_confirmation_payload(command.args)
         if parsed is None:
-            await message.answer('Ссылка подтверждения недействительна. Попросите актуальный QR у организатора.')
+            await message.answer('Ссылка подтверждения недействительна. Попросите актуальный код у организатора.')
             return
         event_id, code = parsed
         try:
@@ -389,7 +389,7 @@ async def rescue_start(
             messages = {'not_registered': 'Сначала зарегистрируйтесь на это мероприятие.',
                         'registration_not_active': 'Ваша регистрация на мероприятие не активна.',
                         'attendance_not_open': 'Подтверждение посещения закрыто или мероприятие ещё не завершено.',
-                        'invalid_attendance_code': 'Код недействителен. Попросите актуальный QR у организатора.',
+                        'invalid_attendance_code': 'Код недействителен. Попросите актуальный код у организатора.',
                         'event_not_found': 'Мероприятие не найдено.'}
             await message.answer(messages.get(str(exc), 'Не удалось подтвердить посещение. Обратитесь к организатору.'))
             return

@@ -16,7 +16,7 @@ from app.services.authorization_service import can_manage_events
 from app.services.event_card import format_event_text, send_event_card
 from app.services.event_publication_service import escaped_text_parts
 from app.services.event_registration_service import registration_count
-from app.services.notification_service import safe_send, safe_answer_photo
+from app.services.notification_service import safe_send
 from app.utils import texts
 from app.utils.constants import EVENT_STATUS_LABELS, EventStatus
 from app.utils.deep_links import telegram_event_registration_url
@@ -109,7 +109,7 @@ def event_kb(
             rows.append([InlineKeyboardButton(text="📥 Активности на проверке", callback_data="admin:event_activities:review")])
     from app.services.event_attendance_service import attendance_v2_enabled
     if settings and attendance_v2_enabled(settings, telegram_id) and event.status in {EventStatus.COMPLETED, EventStatus.REPORT_SUBMITTED}:
-        rows.append([InlineKeyboardButton(text="📷 QR подтверждения посещения", callback_data=f"admin:event:confirm_qr:{event.id}")])
+        rows.append([InlineKeyboardButton(text="🔢 Код подтверждения посещения", callback_data=f"admin:event:confirm_code:{event.id}")])
         rows.append([InlineKeyboardButton(text="🔒 Закрыть подтверждение посещения", callback_data=f"admin:event:close_confirmation:{event.id}")])
     rows.append([InlineKeyboardButton(text="← События", callback_data="admin:menu:activity")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
@@ -326,24 +326,26 @@ async def event_decision_finish(message: Message, user: User | None, settings: S
     await message.answer("Решение сохранено")
 
 
-@router.callback_query(F.data.regexp(r"^admin:event:confirm_qr:[0-9]+$"), F.message.chat.type == "private")
-async def event_confirmation_qr(call: CallbackQuery, user: User | None, settings: Settings, session: AsyncSession):
+# confirm_qr stays so buttons already sent in chats keep working.
+@router.callback_query(F.data.regexp(r"^admin:event:confirm_(?:code|qr):[0-9]+$"), F.message.chat.type == "private")
+async def event_confirmation_code(call: CallbackQuery, user: User | None, settings: Settings, session: AsyncSession):
     if not await guard(call, user, settings):
         return
     if not user or user.is_blocked or user.is_archived:
         return
-    from aiogram.types import BufferedInputFile
-    from app.services.event_attendance_service import confirmation_qr
+    from html import escape
+    from app.services.event_attendance_service import confirmation_code
     event_id = int(call.data.rsplit(':', 1)[-1])
     try:
-        _link, image = await confirmation_qr(session, event_id, settings=settings, telegram_id=call.from_user.id)
+        code, link = await confirmation_code(session, event_id, settings=settings, telegram_id=call.from_user.id)
     except ValueError:
-        await call.message.answer('QR доступен ведущему после завершения мероприятия, пока открыто подтверждение посещения.')
+        await call.message.answer('Код доступен ведущему после завершения мероприятия, пока открыто подтверждение посещения.')
         return
-    from html import escape
     event = await session.get(Event, event_id)
-    await safe_answer_photo(call.message, BufferedInputFile(image, filename=f'ERA-attendance-{event_id}.png'),
-        caption=f"Посещение: {escape(event.title)}\n\n" + 'Покажите QR участникам, которые присутствовали. Подтверждение откроется в личном боте. Повторное сканирование не начисляет баллы повторно.')
+    await call.message.answer(
+        f"Посещение: {escape(event.title)}\n\nКод: <code>{escape(code)}</code>\n\n"
+        "Назовите код тем, кто был на месте, или перешлите ссылку: "
+        f"{escape(link)}\nПовторный ввод не начисляет баллы повторно.", parse_mode="HTML")
 
 
 @router.callback_query(F.data.regexp(r"^admin:event:close_confirmation:[0-9]+$"), F.message.chat.type == "private")
