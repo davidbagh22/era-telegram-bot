@@ -248,12 +248,14 @@ export function AdminOfficesScreen() {
       .finally(() => setApplicationsLoading(false));
   }, [expandedOfficeId, refreshKey]);
 
+  const [justCreated, setJustCreated] = useState<number[]>([]);
   const handleCreate = useCallback(async () => {
     if (!title.trim()) return;
     setCreating(true);
     setActionError(null);
     try {
-      await createOffice(title.trim(), description.trim());
+      const created = await createOffice(title.trim(), description.trim());
+      setJustCreated((ids) => [...ids, created.id]);
       setTitle("");
       setDescription("");
       refresh();
@@ -296,6 +298,65 @@ export function AdminOfficesScreen() {
     refresh();
   }
 
+  const offices = state.status === "ready" ? state.data : [];
+  // Closed posts nobody holds and nobody applied to are folded away, so the
+  // list starts with the posts that need attention.
+  // A post created in this visit stays in view even while closed and empty.
+  const isDormant = (office: RecruitmentOffice) =>
+    !justCreated.includes(office.id) && office.recruitment_mode === "closed" && office.occupied === 0 && office.application_count === 0;
+  const activeOffices = offices.filter((office) => !isDormant(office));
+  const dormantOffices = offices.filter(isDormant);
+
+  const renderOffice = (office: RecruitmentOffice) => {
+    const expanded = expandedOfficeId === office.id;
+    return (
+      <Card key={office.id}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: ".7rem", alignItems: "flex-start" }}>
+          <div>
+            <strong>{office.title}</strong>
+            <span style={{ display: "block", marginTop: ".2rem", color: "var(--era-text-muted)", fontSize: ".78rem" }}>
+              {office.recruitment_mode === "auto" ? "Автонабор" : office.recruitment_mode === "manual" ? "Ручной набор" : "Набор закрыт"} · {office.occupied}{office.capacity == null ? "" : `/${office.capacity}`} занято · заявок {office.application_count}
+            </span>
+          </div>
+          <button type="button" onClick={() => setExpandedOfficeId(expanded ? null : office.id)}>{expanded ? "Свернуть" : "Управлять"}</button>
+        </div>
+        {office.description && <p style={{ margin: ".45rem 0", color: "var(--era-text-secondary)" }}>{office.description}</p>}
+        {expanded && (
+          <div style={{ marginTop: ".8rem", display: "flex", flexDirection: "column", gap: ".8rem" }}>
+            <OfficeSettings office={office} onSaved={refresh} />
+
+            <section>
+              <MonoLabel>Назначения</MonoLabel>
+              {office.assignments.length === 0 ? <p style={{ color: "var(--era-text-muted)", fontSize: ".82rem" }}>Пока никто не назначен.</p> : office.assignments.map((assignment) => (
+                <div key={assignment.assignment_id} style={{ display: "flex", justifyContent: "space-between", gap: ".6rem", alignItems: "center", minHeight: 44 }}>
+                  <span>{assignment.user_name}</span>
+                  <button type="button" disabled={busyId === office.id} onClick={() => void runAction(office.id, () => removeOfficeAssignment(assignment.assignment_id))}>Завершить</button>
+                </div>
+              ))}
+              {assigningOfficeId === office.id ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: ".45rem" }}>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: ".45rem" }}>
+                    <input placeholder="Имя, имя пользователя или номер Telegram" value={query} onChange={(event) => setQuery(event.target.value)} style={inputStyle} />
+                    <button type="button" disabled={searching || !query.trim()} onClick={() => void handleSearch()}>Найти</button>
+                  </div>
+                  {candidates.map((candidate) => <button key={candidate.id} type="button" onClick={() => void runAction(office.id, async () => { await assignOffice(office.id, candidate.id); setAssigningOfficeId(null); })} style={{ textAlign: "left" }}>{candidate.first_name} {candidate.last_name ?? ""}</button>)}
+                  <button type="button" onClick={() => setAssigningOfficeId(null)}>Отмена</button>
+                </div>
+              ) : <button type="button" onClick={() => { setAssigningOfficeId(office.id); setCandidates([]); setQuery(""); }}>Назначить человека</button>}
+            </section>
+
+            <section style={{ display: "flex", flexDirection: "column", gap: ".55rem" }}>
+              <MonoLabel>Заявки на роль</MonoLabel>
+              {applicationsLoading ? <p style={{ color: "var(--era-text-muted)" }}>Загрузка заявок…</p> : applications.length === 0 ? <EmptyState text="Заявок на эту роль пока нет." /> : applications.map((application) => <ApplicationCard key={application.id} application={application} onChanged={updateApplication} />)}
+            </section>
+
+            <button type="button" disabled={busyId === office.id} onClick={() => void runAction(office.id, () => deleteOffice(office.id))} style={{ color: "var(--era-error)" }}>Архивировать должность</button>
+          </div>
+        )}
+      </Card>
+    );
+  };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.8rem" }}>
       {actionError && <p style={{ color: "var(--era-error)", fontSize: ".82rem", margin: 0 }}>{actionError}</p>}
@@ -318,55 +379,13 @@ export function AdminOfficesScreen() {
       {state.status === "loading" && <p style={{ color: "var(--era-text-muted)" }}>Загрузка…</p>}
       {state.status === "error" && <EmptyState text="Не удалось загрузить должности." />}
       {state.status === "ready" && state.data.length === 0 && <EmptyState text="Должностей пока нет." />}
-      {state.status === "ready" && state.data.map((office) => {
-        const expanded = expandedOfficeId === office.id;
-        return (
-          <Card key={office.id}>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: ".7rem", alignItems: "flex-start" }}>
-              <div>
-                <strong>{office.title}</strong>
-                <span style={{ display: "block", marginTop: ".2rem", color: "var(--era-text-muted)", fontSize: ".78rem" }}>
-                  {office.recruitment_mode === "auto" ? "Автонабор" : office.recruitment_mode === "manual" ? "Ручной набор" : "Набор закрыт"} · {office.occupied}{office.capacity == null ? "" : `/${office.capacity}`} занято · заявок {office.application_count}
-                </span>
-              </div>
-              <button type="button" onClick={() => setExpandedOfficeId(expanded ? null : office.id)}>{expanded ? "Свернуть" : "Управлять"}</button>
-            </div>
-            {office.description && <p style={{ margin: ".45rem 0", color: "var(--era-text-secondary)" }}>{office.description}</p>}
-            {expanded && (
-              <div style={{ marginTop: ".8rem", display: "flex", flexDirection: "column", gap: ".8rem" }}>
-                <OfficeSettings office={office} onSaved={refresh} />
-
-                <section>
-                  <MonoLabel>Назначения</MonoLabel>
-                  {office.assignments.length === 0 ? <p style={{ color: "var(--era-text-muted)", fontSize: ".82rem" }}>Пока никто не назначен.</p> : office.assignments.map((assignment) => (
-                    <div key={assignment.assignment_id} style={{ display: "flex", justifyContent: "space-between", gap: ".6rem", alignItems: "center", minHeight: 44 }}>
-                      <span>{assignment.user_name}</span>
-                      <button type="button" disabled={busyId === office.id} onClick={() => void runAction(office.id, () => removeOfficeAssignment(assignment.assignment_id))}>Завершить</button>
-                    </div>
-                  ))}
-                  {assigningOfficeId === office.id ? (
-                    <div style={{ display: "flex", flexDirection: "column", gap: ".45rem" }}>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: ".45rem" }}>
-                        <input placeholder="Имя, имя пользователя или номер Telegram" value={query} onChange={(event) => setQuery(event.target.value)} style={inputStyle} />
-                        <button type="button" disabled={searching || !query.trim()} onClick={() => void handleSearch()}>Найти</button>
-                      </div>
-                      {candidates.map((candidate) => <button key={candidate.id} type="button" onClick={() => void runAction(office.id, async () => { await assignOffice(office.id, candidate.id); setAssigningOfficeId(null); })} style={{ textAlign: "left" }}>{candidate.first_name} {candidate.last_name ?? ""}</button>)}
-                      <button type="button" onClick={() => setAssigningOfficeId(null)}>Отмена</button>
-                    </div>
-                  ) : <button type="button" onClick={() => { setAssigningOfficeId(office.id); setCandidates([]); setQuery(""); }}>Назначить человека</button>}
-                </section>
-
-                <section style={{ display: "flex", flexDirection: "column", gap: ".55rem" }}>
-                  <MonoLabel>Заявки на роль</MonoLabel>
-                  {applicationsLoading ? <p style={{ color: "var(--era-text-muted)" }}>Загрузка заявок…</p> : applications.length === 0 ? <EmptyState text="Заявок на эту роль пока нет." /> : applications.map((application) => <ApplicationCard key={application.id} application={application} onChanged={updateApplication} />)}
-                </section>
-
-                <button type="button" disabled={busyId === office.id} onClick={() => void runAction(office.id, () => deleteOffice(office.id))} style={{ color: "var(--era-error)" }}>Архивировать должность</button>
-              </div>
-            )}
-          </Card>
-        );
-      })}
+      {state.status === "ready" && activeOffices.map(renderOffice)}
+      {state.status === "ready" && dormantOffices.length > 0 && (
+        <details>
+          <summary style={{ cursor: "pointer", fontWeight: 700, padding: ".4rem 0" }}>Закрытые · {dormantOffices.length}</summary>
+          <div style={{ display: "flex", flexDirection: "column", gap: ".8rem", marginTop: ".5rem" }}>{dormantOffices.map(renderOffice)}</div>
+        </details>
+      )}
     </div>
   );
 }

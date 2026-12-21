@@ -41,6 +41,7 @@ test("admin has 4 topic tabs, Режим участника, All Tools search, M
   // Люди -> Задачи (leaders tasks)
   await nav.getByRole("button", { name: "Люди", exact: true }).click();
   await page.getByRole("button", { name: /^Задачи/ }).click();
+  await page.getByRole("button", { name: /^Поручение лидеру Поручения в чат/ }).click();
   await expect(page.getByRole("heading", { name: "Поручения лидерам" })).toBeVisible();
   await page.getByRole("button", { name: /Поручение лидеру/ }).click();
   await expect(page.getByText("Новое поручение лидеру")).toBeVisible();

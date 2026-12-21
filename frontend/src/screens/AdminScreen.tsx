@@ -54,7 +54,8 @@ const TAB_BACK_LABEL: Record<AdminGroup, string> = {
 
 const TOOL_TAB = Object.fromEntries(ALL_ADMIN_TOOLS.map((tool) => [tool.key, SECTION_TAB[tool.group]])) as Record<AdminToolKey, AdminGroup>;
 
-const TASK_TOOLS: Partial<Record<AdminToolKey, TasksSection>> = {
+const TASK_TOOLS: Partial<Record<AdminToolKey, TasksSection | null>> = {
+  tasks: null,
   "tasks-leaders": "leaders",
   "tasks-create": "create",
   "tasks-review": "review",
@@ -250,7 +251,7 @@ export function AdminScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: b
     const back = () => returnToHub(tab);
     const backLabel = TAB_BACK_LABEL[tab];
     const taskSection = TASK_TOOLS[tool];
-    if (taskSection) {
+    if (taskSection !== undefined) {
       return (
         <AdminTasksScreen
           key={`${tool}:${tasksOpenCreate ? "open" : "closed"}`}

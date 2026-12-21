@@ -115,7 +115,7 @@ test("admin opens on Аналитика with «Нужно внимание» fir
   await adminTab(page, "Люди").click();
   await expect(page.getByRole("heading", { level: 1, name: "Люди" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Участники/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Команда и права/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Команда/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Контроль" })).toHaveCount(0);
 });
 
@@ -542,4 +542,42 @@ test("admin can remove an open task in Люди → Задания участн�
 
   await page.getByRole("button", { name: "Вернуть", exact: true }).click();
   await expect(card).toBeVisible();
+});
+
+test("Люди groups similar tools and folds closed empty posts away", async ({ page }) => {
+  const office = (id: number, title: string, mode: string, occupied: number, applications: number) => ({
+    id, title, description: null, recruitment_mode: mode, occupied, capacity: null, application_count: applications,
+    assignments: [], responsibilities: null, workload: null, application_deadline: null, is_public: null,
+  });
+  await page.route("**/api/v1/admin/recruitment/offices", (route) => route.fulfill({ json: [
+    office(-1, "Председатель", "closed", 1, 0),
+    office(-2, "Руководитель проектов", "manual", 0, 3),
+    office(-3, "Пресс-секретарь", "closed", 0, 0),
+    office(-4, "Член Совета", "closed", 0, 0),
+  ] }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enterAdminWorkspace(page);
+  await adminTab(page, "Люди").click();
+  for (const name of [/^Участники/, /^Заявки/, /^Задачи/, /^Команда/, /^Проекты/]) {
+    await expect(page.getByRole("button", { name }).first()).toBeVisible();
+  }
+  await expect(page.getByRole("button", { name: /^Должности/ })).toHaveCount(0);
+  await page.getByRole("button", { name: /^Команда/ }).first().click();
+  for (const name of [/^Должности/, /^Структура/, /^Команда и права/, /^Лидеры и Пульс/, /^Цели месяца/]) {
+    await expect(page.getByRole("button", { name })).toBeVisible();
+  }
+  if (process.env.E2E_SCREENSHOT_DIR) {
+    await page.screenshot({ path: `${process.env.E2E_SCREENSHOT_DIR}/people.png`, fullPage: true });
+  }
+
+  await page.getByRole("button", { name: /^Должности/ }).click();
+  await expect(page.getByText("Председатель", { exact: true })).toBeVisible();
+  await expect(page.getByText("Руководитель проектов", { exact: true })).toBeVisible();
+  await expect(page.getByText("Закрытые · 2")).toBeVisible();
+  await expect(page.getByText("Пресс-секретарь", { exact: true })).toBeHidden();
+  if (process.env.E2E_SCREENSHOT_DIR) {
+    await page.screenshot({ path: `${process.env.E2E_SCREENSHOT_DIR}/offices.png`, fullPage: true });
+  }
+  await page.getByText("Закрытые · 2").click();
+  await expect(page.getByText("Пресс-секретарь", { exact: true })).toBeVisible();
 });
