@@ -50,13 +50,12 @@ def general_chat_navigation_keyboard() -> ReplyKeyboardMarkup:
 
 
 def faq_home_keyboard() -> InlineKeyboardMarkup:
-    from app.content.era_faq import FAQ_CATEGORIES
+    from app.content.era_faq import FAQ_DATA, FAQ_MAIN_QUESTIONS
 
-    buttons = [InlineKeyboardButton(text=item["title"], callback_data=f"faq:cat:{key}")
-               for key, item in FAQ_CATEGORIES.items()]
-    rows = [buttons[:2], *[[button] for button in buttons[2:]]]
+    rows = [[InlineKeyboardButton(text=FAQ_DATA[q]["title"], callback_data=f"faq:q:{q}")]
+            for q in FAQ_MAIN_QUESTIONS]
     rows.extend([
-        [InlineKeyboardButton(text="💬 Связаться с ЭРА", callback_data="contact:menu")],
+        [InlineKeyboardButton(text="✍️ Задать свой вопрос", callback_data="question:start")],
         [InlineKeyboardButton(text="🏠 Главное меню", callback_data="menu:main")],
     ])
     return InlineKeyboardMarkup(inline_keyboard=rows)

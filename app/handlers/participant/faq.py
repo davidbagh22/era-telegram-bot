@@ -9,6 +9,7 @@ from app.content.era_faq import (
     FAQ_CATEGORIES,
     FAQ_DATA,
     FAQ_HOME_TEXT,
+    FAQ_MAIN_QUESTIONS,
     faq_category_text,
 )
 from app.database.models import User
@@ -87,7 +88,8 @@ async def faq_navigation(
             return
         category_id = item["category"]
         text = item["text"]
-        keyboard = get_faq_answer_keyboard(f"faq:cat:{category_id}", item.get("action"))
+        back = "faq:home" if question_id in FAQ_MAIN_QUESTIONS else f"faq:cat:{category_id}"
+        keyboard = get_faq_answer_keyboard(back, item.get("action"))
         event = "faq_question_opened"
     await call.answer()
     await edit_text_or_answer(

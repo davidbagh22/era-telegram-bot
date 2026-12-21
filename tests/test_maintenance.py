@@ -103,7 +103,7 @@ class MaintenanceTests(unittest.IsolatedAsyncioTestCase):
     async def test_main_menu_explains_the_bot(self) -> None:
         keyboard = main_inline_keyboard()
         labels = {button.text for row in keyboard.inline_keyboard for button in row}
-        self.assertIn("⭐ Возможности", labels)
+        self.assertEqual(labels, {"📅 Афиша", "👤 Я", "👥 Команда и чаты", "💬 Вопросы и связь"})
 
 
 if __name__ == "__main__":

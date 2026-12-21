@@ -42,6 +42,9 @@ class CabinetFlattenTests(unittest.TestCase):
                 "cabinet:points",
                 "cabinet:achievements",
                 "cabinet:rating",
+                "vector:home",
+                "offers:menu",
+                "leisure:home",
                 "menu:main",
             },
         )

@@ -2,9 +2,13 @@
 
 FAQ_HOME_TEXT = (
     "❓ Вопросы об ЭРА\n\n"
-    "Здесь собрали ответы на то, о чём нас спрашивают чаще всего.\n"
-    "Выбери тему — скорее всего, ответ уже здесь 👇"
+    "Самое главное — коротко. Выбери вопрос 👇\n"
+    "Не нашёл ответ — нажми «Задать свой вопрос»."
 )
+
+# The only questions shown on the FAQ home screen. Other answers stay in
+# FAQ_DATA so buttons in older messages still open them.
+FAQ_MAIN_QUESTIONS = ["q1", "q2", "q4", "q7", "q13", "q8", "q11"]
 
 FAQ_CATEGORIES = {
     "start": {"title": "🚀 Начать", "questions": ["q1", "q2", "q3", "q4", "q5"]},
