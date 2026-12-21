@@ -248,12 +248,14 @@ export function AdminOfficesScreen() {
       .finally(() => setApplicationsLoading(false));
   }, [expandedOfficeId, refreshKey]);
 
+  const [justCreated, setJustCreated] = useState<number[]>([]);
   const handleCreate = useCallback(async () => {
     if (!title.trim()) return;
     setCreating(true);
     setActionError(null);
     try {
-      await createOffice(title.trim(), description.trim());
+      const created = await createOffice(title.trim(), description.trim());
+      setJustCreated((ids) => [...ids, created.id]);
       setTitle("");
       setDescription("");
       refresh();
@@ -299,8 +301,9 @@ export function AdminOfficesScreen() {
   const offices = state.status === "ready" ? state.data : [];
   // Closed posts nobody holds and nobody applied to are folded away, so the
   // list starts with the posts that need attention.
+  // A post created in this visit stays in view even while closed and empty.
   const isDormant = (office: RecruitmentOffice) =>
-    office.recruitment_mode === "closed" && office.occupied === 0 && office.application_count === 0;
+    !justCreated.includes(office.id) && office.recruitment_mode === "closed" && office.occupied === 0 && office.application_count === 0;
   const activeOffices = offices.filter((office) => !isDormant(office));
   const dormantOffices = offices.filter(isDormant);
 
