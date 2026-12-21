@@ -1,0 +1,29 @@
+/* Form fields: label text, field and counter each on their own line. */
+.recruitment-2027 .r27-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 18px;
+}
+.recruitment-2027 .r27-field .r27-step {
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+.recruitment-2027 .r27-field input,
+.recruitment-2027 .r27-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+}
+.recruitment-2027 .r27-field textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+.recruitment-2027 .r27-field .r27-count {
+  align-self: flex-end;
+  opacity: 0.7;
+}
+.recruitment-2027 .r27-field .r27-count.error {
+  opacity: 1;
+  color: #ff6b6b;
+  align-self: stretch;
+}
