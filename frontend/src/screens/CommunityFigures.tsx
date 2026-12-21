@@ -13,6 +13,14 @@ export function CommunityFigures({ onTask }: { onTask?: (id: number) => void }) 
   const [jobs, setJobs] = useState(false);
   if (denied) return null;
   if (!data) return failed ? <button type="button" onClick={refresh}>Обновить «ЭРА в цифрах»</button> : null;
+  const recruitmentButton = <button type="button" aria-expanded={jobs} onClick={() => setJobs(!jobs)}>
+    {jobs ? "Свернуть набор" : "Набор в руководящую команду 2027"}
+  </button>;
+  // Figures are shown to the leadership only; members get just the recruitment entry point.
+  if (!data.totals) return <>
+    <Card className="h1era">{recruitmentButton}</Card>
+    {jobs && <Suspense fallback={<p>Загружаем должности…</p>}><Recruitment /></Suspense>}
+  </>;
   const { members, projects, initiatives, leaders } = data.totals;
   const rows = [
     ["Проектов", projects, 77], ["Внешних инициатив", initiatives, 195],
@@ -39,9 +47,7 @@ export function CommunityFigures({ onTask }: { onTask?: (id: number) => void }) 
       {data.can_open && <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? "Свернуть цели руководства" : "Цели руководства"}
       </button>}
-      <button type="button" aria-expanded={jobs} onClick={() => setJobs(!jobs)}>
-        {jobs ? "Свернуть набор" : "Структура и набор 2027"}
-      </button>
+      {recruitmentButton}
     </Card>
     {jobs && <Suspense fallback={<p>Загружаем должности…</p>}><Recruitment /></Suspense>}
     {data.can_open && open && <Suspense fallback={<p>Загружаем цели…</p>}><Board onTask={onTask} /></Suspense>}

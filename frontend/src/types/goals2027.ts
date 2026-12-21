@@ -1,7 +1,7 @@
 export interface Community {
   as_of: string;
   can_open: boolean;
-  totals: { projects: number; initiatives: number; members: number; leaders: number };
+  totals: { projects: number; initiatives: number; members: number; leaders: number } | null;
 }
 export type Assessment = { score: number; status: string; ratings: Record<string, number> };
 export type PersonalTask = { id: number; title: string; due: string | null; report_result?: boolean };

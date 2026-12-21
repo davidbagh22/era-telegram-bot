@@ -82,6 +82,7 @@ def add_system_jobs(
         scheduler.add_job(deliver_pending, "interval", minutes=1, args=(bot, settings, session_factory),
                           id="department-challenges", replace_existing=True, max_instances=1, coalesce=True)
     if (getattr(settings, "recruitment_2027_delivery_enabled", False)
+            or getattr(settings, "recruitment_2027_chair_delivery_enabled", False)
             or getattr(settings, "goals_2027_reminders_enabled", False)) and not settings.dev_auth_enabled:
         from app.services.recruitment_2027 import deliver_due
         scheduler.add_job(deliver_due, "interval", minutes=1, args=(session_factory, bot, settings),

@@ -4,7 +4,10 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Response
 from pydantic import BaseModel, Field
+from urllib.parse import quote
+
 from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_session, get_settings, require_approved_user
@@ -38,7 +41,8 @@ Actor = Annotated[User, Depends(member)]
 Config = Annotated[Settings, Depends(get_settings)]
 Now = Annotated[datetime, Depends(clock)]
 Id = Annotated[int, Path(gt=0)]
-Role = Literal["projects", "external", "community", "press", "people", "secretary", "legal"]
+Role = Literal["projects", "projects_dep", "external", "external_dep", "community", "community_dep", "press",
+               "people", "secretary", "legal"]
 
 
 async def council(session: Session, settings: Config, actor: Actor) -> list[str]:
@@ -67,6 +71,8 @@ def fail(exc: r.RecruitmentError) -> HTTPException:
 class Draft(BaseModel):
     campaign_id: int = Field(gt=0)
     answers: list[str] = Field(max_length=10)
+    revision: int | None = Field(default=None, ge=0)
+    name: str | None = Field(default=None, max_length=160)
     submit: bool = False
     terms: bool = False
     consent: bool = False
@@ -111,6 +117,11 @@ class Launch(Schedule):
     confirm: Literal[True]
 
 
+class Extend(BaseModel):
+    positions: list[Role] = Field(min_length=1)
+    key: str | None = Field(default=None, min_length=64, max_length=64)
+
+
 class Confirm(BaseModel):
     confirm: Literal[True]
 
@@ -125,9 +136,14 @@ async def board(session: Session, settings: Config, actor: Actor, now: Now) -> d
     campaign = await r.current(session)
     mine = await session.scalars(select(r.RecruitmentApplication).where(
         r.RecruitmentApplication.user_id == actor.id).order_by(r.RecruitmentApplication.id.desc()))
+    vacancies = await r.vacancies(session, settings)
+    vacant = {v["key"] for v in vacancies if v["vacant"]}
+    shown = [p for p in (campaign.positions if campaign else []) if p in vacant]
     return {"chair": "chair" in roles, "reviewer": bool(roles), "now": now.isoformat(),
-            "campaign": r.campaign_dict(campaign, now), "roles": await r.vacancies(session, settings),
-            "questions": r.QUESTIONS, "criteria": r.CRITERIA, "mine": [r.application_dict(a) for a in mine],
+            "campaign": r.campaign_dict(campaign, now), "roles": vacancies, "menu": r.menu(shown),
+            "questions": r.QUESTIONS, "criteria": r.CRITERIA, "answer_limit": r.ANSWER_LIMIT,
+            "me": {"name": r.display_name(actor), "username": actor.username},
+            "mine": [r.application_dict(a) for a in mine],
             "delivery_enabled": settings.recruitment_2027_delivery_enabled}
 
 
@@ -135,10 +151,14 @@ async def board(session: Session, settings: Config, actor: Actor, now: Now) -> d
 async def save(position: Role, body: Draft, session: Session, settings: Config, actor: Actor, now: Now) -> dict:
     try:
         app = await r.save(session, settings, actor, body.campaign_id, position, body.answers, submit=body.submit,
-                           terms=body.terms, consent=body.consent, reserve_consent=body.reserve_consent, now=now)
+                           terms=body.terms, consent=body.consent, reserve_consent=body.reserve_consent, now=now,
+                           revision=body.revision, name=body.name)
     except r.RecruitmentError as exc:
         raise fail(exc) from exc
-    return {"ok": True, "id": app.id, "status": app.status}
+    except IntegrityError as exc:
+        # A parallel submission from the bot or a second tap created the row first.
+        raise HTTPException(409, "Заявка уже отправлена. Повторная заявка на эту должность не создаётся.") from exc
+    return {"ok": True, "id": app.id, "status": app.status, "revision": app.revision, "number": f"{app.id:03d}"}
 
 
 @router.post("/applications/{application_id}/withdraw")
@@ -189,10 +209,12 @@ async def people(q: str, session: Session, actor: Actor) -> list[dict]:
 
 
 @router.get("/review")
-async def review(session: Session, actor: Actor, roles: Council) -> dict:
+async def review(session: Session, settings: Config, actor: Actor, roles: Council) -> dict:
     campaign = await r.current(session)
     cid = campaign and campaign.id
-    return {"items": await r.review_queue(session, actor, cid), "delivery": await r.delivery_stats(session, cid)}
+    return {"items": await r.review_queue(session, actor, cid, now=clock()),
+            "delivery": await r.delivery_stats(session, cid),
+            "documents": await r.document_stats(session, settings, clock()) if "chair" in roles else None}
 
 
 @router.get("/review.xlsx")
@@ -223,6 +245,42 @@ async def appointed(application_id: Id, body: Appointment, session: Session, act
     except r.RecruitmentError as exc:
         raise fail(exc) from exc
     return {"ok": True}
+
+
+@router.get("/applications/{application_id}/pdf")
+async def application_pdf(application_id: Id, session: Session, roles: Chair) -> Response:
+    """The same PDF the chair received, rebuilt from the stored submission. Never a public link."""
+    app = await session.get(r.RecruitmentApplication, application_id)
+    if app is None or app.status in {"draft"} or not app.snapshot:
+        raise HTTPException(404, "application_not_found")
+    data, _, name = r.document(app)
+    return Response(data, media_type="application/pdf", headers={
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}", "Cache-Control": "private, no-store"})
+
+
+@router.post("/applications/{application_id}/redeliver")
+async def redeliver(application_id: Id, body: Confirm, session: Session, actor: Actor, roles: Chair) -> dict:
+    try:
+        await r.redeliver(session, application_id)
+    except r.RecruitmentError as exc:
+        raise fail(exc) from exc
+    await audit(session, actor_id=actor.id, action="recruitment2027.redeliver",
+                entity_type="era_recruitment_application", entity_id=application_id, new_value=None)
+    return {"ok": True}
+
+
+@router.post("/campaigns/{campaign_id}/extend")
+async def extend(campaign_id: Id, body: Extend, session: Session, settings: Config, actor: Actor, roles: Chair,
+                 now: Now) -> dict:
+    try:
+        shown = await r.extend(session, settings, campaign_id, list(body.positions), body.key, now)
+    except r.RecruitmentError as exc:
+        raise fail(exc) from exc
+    if body.key:
+        await audit(session, actor_id=actor.id, action="recruitment2027.extend",
+                    entity_type="era_recruitment_campaign", entity_id=campaign_id,
+                    new_value={"positions": shown["positions"]})
+    return shown
 
 
 @router.post("/preview")

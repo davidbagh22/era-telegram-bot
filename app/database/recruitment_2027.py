@@ -48,6 +48,11 @@ class RecruitmentApplication(TimestampMixin, Base):
     feedback: Mapped[str] = mapped_column(Text, default="")
     recommended_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
     decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    # Draft revision guards fresh answers against an older autosave from another device.
+    revision: Mapped[int] = mapped_column(default=0, server_default="0")
+    applicant_name: Mapped[str | None] = mapped_column(String(160))
+    # Frozen at submission: name, username, Telegram ID and the question wording answered.
+    snapshot: Mapped[dict | None] = mapped_column(JSON)
 
 
 class RecruitmentReferral(TimestampMixin, Base):
@@ -73,3 +78,10 @@ class RecruitmentDelivery(TimestampMixin, Base):
     text: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
     error: Mapped[str | None] = mapped_column(Text)
+    application_id: Mapped[int | None] = mapped_column(ForeignKey("era_recruitment_applications.id"), index=True)
+    # Parse mode and inline buttons; never personal answers.
+    payload: Mapped[dict | None] = mapped_column(JSON)
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    message_id: Mapped[int | None] = mapped_column(BigInteger)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
