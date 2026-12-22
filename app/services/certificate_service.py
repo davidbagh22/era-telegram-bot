@@ -242,6 +242,7 @@ async def deliver_requested_certificates(bot, settings, session_factory):
     from app.services.certificate_pdf_service import build_certificate_pdf
     from app.services.notification_service import safe_send_once
 
+    await backfill_points_certificates(session_factory)
     async with session_factory() as session:
         rows = list(await session.scalars(select(AppSetting).where(
             AppSetting.key.like("event-certificate:pending:%"),
@@ -302,3 +303,41 @@ async def issue_points_certificate(session, user_id: int):
                 entity_id=issue.id, new_value={"number": issue.document_number, "template": TEMPLATE_VERSION})
     await enqueue_certificate_delivery(session, issue.id)
     return issue
+
+
+POINTS_BACKFILL_KEY = "points-cert:backfill:v1"
+
+
+async def backfill_points_certificates(session_factory) -> int:
+    """Once ever: issue «Участник ЭРА» to everyone already at 1000+ points.
+
+    Owner approved 2026-12-22. The unique AppSetting key is the once-only
+    guard; delivery then goes through the normal queue, 25 per minute.
+    """
+    from sqlalchemy import func
+    from sqlalchemy.exc import IntegrityError
+
+    from app.database.models import AppSetting, PointTransaction
+
+    async with session_factory() as session:
+        if await session.scalar(select(AppSetting.id).where(AppSetting.key == POINTS_BACKFILL_KEY)):
+            return 0
+        try:
+            async with session.begin_nested():
+                session.add(AppSetting(key=POINTS_BACKFILL_KEY, value={"started": True}))
+                await session.flush()
+        except IntegrityError:
+            return 0
+        user_ids = list(await session.scalars(
+            select(PointTransaction.user_id).group_by(PointTransaction.user_id)
+            .having(func.sum(PointTransaction.points) >= POINTS_CERTIFICATE_THRESHOLD)
+        ))
+        issued = 0
+        for user_id in user_ids:
+            async with session.begin_nested():
+                if await issue_points_certificate(session, user_id):
+                    issued += 1
+        marker = await session.scalar(select(AppSetting).where(AppSetting.key == POINTS_BACKFILL_KEY))
+        marker.value = {"issued": issued, "candidates": len(user_ids)}
+        await session.commit()
+        return issued
