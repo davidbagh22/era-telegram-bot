@@ -98,7 +98,7 @@ test("leader media request panel shows clear package steps", async ({ page }) =>
   await expect(page.getByRole("button", { name: "3. Отправить в Медиа" })).toBeVisible();
 });
 
-test("leader panel shows Сегодня counters and helper meanings", async ({ page }) => {
+test("leader panel shows Нужно сделать with only pending items", async ({ page }) => {
   await page.route("**/api/v1/leader/overview", (route) => route.fulfill({
     json: {
       departments: ["Внутренние связи"],
@@ -126,10 +126,10 @@ test("leader panel shows Сегодня counters and helper meanings", async ({ 
 
   await enterLeaderWorkspace(page);
   await expect(page.getByText(/Вы ведёте: Внутренние связи/)).toBeVisible();
-  await expect(page.getByText("Сегодня", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Счётчики только по вашей зоне/)).toBeVisible();
-  await expect(page.getByText("На проверке", { exact: true })).toBeVisible();
-  await expect(page.getByText(/Личные задачи, которые ждут вашего решения/)).toBeVisible();
+  await expect(page.getByText("Нужно сделать", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Проверить результаты/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Просроченные задачи/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "＋ Дать задачу" })).toBeVisible();
 });
 
 test("leader panel shows unavailable counters when overview fails", async ({ page }) => {
@@ -138,7 +138,7 @@ test("leader panel shows unavailable counters when overview fails", async ({ pag
   await page.route("**/api/v1/leader/activities", (route) => route.fulfill({ json: [] }));
 
   await enterLeaderWorkspace(page);
-  await expect(page.getByText(/Часть данных «Сегодня» недоступна/)).toBeVisible();
+  await expect(page.getByText(/Часть данных не загрузилась/)).toBeVisible();
   await expect(page.getByText("—").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Обновить" })).toBeVisible();
 });
