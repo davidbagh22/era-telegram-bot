@@ -57,7 +57,9 @@ jobs:
         run: |
           python -m venv /tmp/era-pip-audit
           /tmp/era-pip-audit/bin/python -m pip install --disable-pip-version-check --no-input pip-audit
-          /tmp/era-pip-audit/bin/pip-audit -r requirements-lock.txt --strict
+          # CVE-2026-137940 (Pillow 13.0.0): no fixed release yet; owner accepted
+          # the temporary exception 2026-12-22. Remove once Pillow ships a fix.
+          /tmp/era-pip-audit/bin/pip-audit -r requirements-lock.txt --strict --ignore-vuln CVE-2026-137940
       - name: Run tests against application environment
         run: python -m pytest -q -n auto --durations=25
 
