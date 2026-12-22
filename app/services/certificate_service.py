@@ -242,6 +242,7 @@ async def deliver_requested_certificates(bot, settings, session_factory):
     from app.services.certificate_pdf_service import build_certificate_pdf
     from app.services.notification_service import safe_send_once
 
+    await backfill_points_certificates(session_factory)
     async with session_factory() as session:
         rows = list(await session.scalars(select(AppSetting).where(
             AppSetting.key.like("event-certificate:pending:%"),
@@ -258,3 +259,85 @@ async def deliver_requested_certificates(bot, settings, session_factory):
                 status = "sent" if result.sent else "needs_attention"
             row.key = row.key.replace(":pending:", f":{status}:")
         await session.commit()
+
+
+POINTS_CERTIFICATE_THRESHOLD = 1000
+POINTS_CERTIFICATE_PHRASE = "за активное участие в жизни сообщества"
+
+
+async def issue_points_certificate(session, user_id: int):
+    """Issue the one automatic «Участник ЭРА» certificate at 1000 points.
+
+    Owner decision 2026-12: points unlock only this first certificate. Once per
+    person, ever (a revoked one is not re-issued). Returns the new issue or None.
+    """
+    from app.services.points_service import total_points
+
+    basis = f"points:{POINTS_CERTIFICATE_THRESHOLD}:user:{user_id}"
+    await _lock(session, basis)
+    if await session.scalar(select(CertificateIssue.id).where(CertificateIssue.basis_key == basis).limit(1)):
+        return None
+    target = await session.get(User, user_id)
+    if (not target or target.is_blocked or target.is_archived
+            or target.application_status != ApplicationStatus.APPROVED):
+        return None
+    if await total_points(session, user_id) < POINTS_CERTIFICATE_THRESHOLD:
+        return None
+    now = datetime.now(timezone.utc)
+    snapshot = dict(full_name=f"{target.first_name} {target.last_name or ''}".strip(),
+                    event_title="Молодёжное сообщество ЭРА", event_date=now.date().isoformat(),
+                    phrase=POINTS_CERTIFICATE_PHRASE, title=f"«Участник ЭРА» за {POINTS_CERTIFICATE_THRESHOLD} баллов", signatory=DEFAULT_PARTICIPATION_SIGNATORY,
+                    template_version=TEMPLATE_VERSION, basis="points")
+    item = PortfolioItem(user_id=user_id, title="Сертификат «Участник ЭРА»", item_type="certificate",
+                         description=f"Выдан автоматически за {POINTS_CERTIFICATE_THRESHOLD} баллов",
+                         issued_by=user_id, verified_by=user_id, status="verified", issued_at=now.date())
+    session.add(item)
+    await session.flush()
+    issue = CertificateIssue(user_id=user_id, event_id=None, portfolio_item_id=item.id, basis_key=basis,
+                             revision=1, request_key=f"points-cert:{user_id}"[:64], snapshot=snapshot,
+                             issued_by=user_id, issued_at=now, status="issued")
+    session.add(issue)
+    await session.flush()
+    item.description = f"{issue.document_number}. Сертификат «Участник ЭРА» за {POINTS_CERTIFICATE_THRESHOLD} баллов."
+    await audit(session, actor_id=None, action="certificate.points_issued", entity_type="certificate",
+                entity_id=issue.id, new_value={"number": issue.document_number, "template": TEMPLATE_VERSION})
+    await enqueue_certificate_delivery(session, issue.id)
+    return issue
+
+
+POINTS_BACKFILL_KEY = "points-cert:backfill:v1"
+
+
+async def backfill_points_certificates(session_factory) -> int:
+    """Once ever: issue «Участник ЭРА» to everyone already at 1000+ points.
+
+    Owner approved 2026-12-22. The unique AppSetting key is the once-only
+    guard; delivery then goes through the normal queue, 25 per minute.
+    """
+    from sqlalchemy import func
+    from sqlalchemy.exc import IntegrityError
+
+    from app.database.models import AppSetting, PointTransaction
+
+    async with session_factory() as session:
+        if await session.scalar(select(AppSetting.id).where(AppSetting.key == POINTS_BACKFILL_KEY)):
+            return 0
+        try:
+            async with session.begin_nested():
+                session.add(AppSetting(key=POINTS_BACKFILL_KEY, value={"started": True}))
+                await session.flush()
+        except IntegrityError:
+            return 0
+        user_ids = list(await session.scalars(
+            select(PointTransaction.user_id).group_by(PointTransaction.user_id)
+            .having(func.sum(PointTransaction.points) >= POINTS_CERTIFICATE_THRESHOLD)
+        ))
+        issued = 0
+        for user_id in user_ids:
+            async with session.begin_nested():
+                if await issue_points_certificate(session, user_id):
+                    issued += 1
+        marker = await session.scalar(select(AppSetting).where(AppSetting.key == POINTS_BACKFILL_KEY))
+        marker.value = {"issued": issued, "candidates": len(user_ids)}
+        await session.commit()
+        return issued

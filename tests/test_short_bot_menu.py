@@ -69,7 +69,7 @@ def test_help_hub_keeps_every_old_reply_entry_as_inline_buttons():
         for markup in (journey_keyboard(), contact_keyboard(), team_keyboard())
         for b in _inline(markup)
     }
-    assert {"offers:menu", "leisure:home", "vector:home", "faq:home", "nav:guide",
+    assert {"vector:home", "cabinet:rating", "faq:home", "nav:guide",
             "departments:menu", "department:chats", "team:offices"} <= one_hop
     assert "wc:home" not in participant and "admin:hub:open" not in participant
 

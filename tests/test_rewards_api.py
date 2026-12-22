@@ -5,6 +5,8 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 from fastapi import FastAPI
+
+from app.config import Settings
 from fastapi.testclient import TestClient
 
 from app.api.deps import get_current_user, get_session
@@ -32,6 +34,8 @@ def _build_app(user, session: SimpleNamespace) -> FastAPI:
 
     app.dependency_overrides[get_current_user] = lambda: user
     app.dependency_overrides[get_session] = _session_override
+    # Module is OFF by default since 2026-12; these tests cover it switched on.
+    app.state.settings = Settings(bot_token="1234567890:test-token", feature_rewards="ALL")
     return app
 
 
@@ -86,3 +90,11 @@ class ParticipantRewardsApiTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_points_shop_and_auction_are_off_by_default() -> None:
+    from app.config import Settings as _Settings
+
+    settings = _Settings(bot_token="1234567890:test-token")
+    assert settings.feature_rewards == "OFF"
+    assert settings.feature_auctions == "OFF"

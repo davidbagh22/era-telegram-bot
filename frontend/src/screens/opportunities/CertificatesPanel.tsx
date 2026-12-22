@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { fetchHome, fetchOpportunities } from "../../api/client";
+import { downloadCertificate, fetchCertificates } from "../../api/career";
 import { Card } from "../../components/Card";
 import { useAsync } from "../../hooks/useAsync";
 
@@ -101,6 +102,69 @@ export function CertificatesPanel() {
           );
         })}
       </div>
+    </section>
+  );
+}
+
+/** Owner decision 2026-12: points unlock exactly one certificate, issued
+ * automatically at 1000 points. No application, no partner ladder. */
+export const PARTICIPANT_CERTIFICATE_POINTS = 1000;
+
+export function ParticipantCertificatePanel() {
+  const home = useAsync(() => fetchHome(), []);
+  const certificates = useAsync(() => fetchCertificates(), []);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const balance = home.status === "ready" ? home.data.points_balance : 0;
+  const issued = certificates.status === "ready"
+    ? certificates.data.find((item) => item.kind === "points" && item.status === "issued") ?? null
+    : null;
+  const progress = Math.min(100, Math.round((balance / PARTICIPANT_CERTIFICATE_POINTS) * 100));
+
+  const download = async (id: number, number: string) => {
+    setDownloadError(null);
+    try {
+      const blob = await downloadCertificate(id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${number}.pdf`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setDownloadError("Не удалось скачать. Сертификат также пришёл в бот.");
+    }
+  };
+
+  return (
+    <section aria-label="Сертификат «Участник ЭРА»" style={{ display: "grid", gap: "0.65rem" }}>
+      <Card style={{ padding: "1rem" }}>
+        <p style={{ margin: 0, fontSize: "0.72rem", fontWeight: 850, letterSpacing: "0.06em", color: "var(--era-text-muted)", textTransform: "uppercase" }}>
+          Сертификат
+        </p>
+        <h2 style={{ margin: "0.25rem 0 0", fontSize: "var(--era-text-xl)" }}>«Участник ЭРА»</h2>
+        {issued ? (
+          <>
+            <p style={{ margin: "0.4rem 0 0.75rem", color: "var(--era-text-muted)", fontSize: "0.86rem", lineHeight: 1.45 }}>
+              Выдан автоматически, № {issued.number}. Он также пришёл вам в бот.
+            </p>
+            <button type="button" className="era-btn-primary" onClick={() => { void download(issued.id, issued.number); }}>
+              Скачать PDF
+            </button>
+          </>
+        ) : (
+          <>
+            <p style={{ margin: "0.4rem 0 0.6rem", color: "var(--era-text-muted)", fontSize: "0.86rem", lineHeight: 1.45 }}>
+              Наберите {PARTICIPANT_CERTIFICATE_POINTS.toLocaleString("ru-RU")} баллов, и сертификат придёт сам. Сейчас{" "}
+              {home.status === "ready" ? balance.toLocaleString("ru-RU") : "…"} из {PARTICIPANT_CERTIFICATE_POINTS.toLocaleString("ru-RU")}.
+            </p>
+            <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress} aria-label="Прогресс до сертификата"
+              style={{ height: 8, borderRadius: 999, background: "var(--era-surface-2)", overflow: "hidden" }}>
+              <div style={{ width: `${progress}%`, height: "100%", background: "var(--era-primary)" }} />
+            </div>
+          </>
+        )}
+        {downloadError && <p style={{ margin: "0.5rem 0 0", color: "var(--era-error)", fontSize: "0.82rem" }}>{downloadError}</p>}
+      </Card>
     </section>
   );
 }

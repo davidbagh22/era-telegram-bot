@@ -215,17 +215,12 @@ def journey_keyboard(
             ],
             [
                 InlineKeyboardButton(text="⭐ Баллы", callback_data="cabinet:points"),
-                InlineKeyboardButton(text="🏅 Знаки", callback_data="cabinet:achievements"),
-            ],
-            [
                 InlineKeyboardButton(text="🏆 Рейтинг", callback_data="cabinet:rating"),
-                InlineKeyboardButton(text="🎓 Портфолио", callback_data="cabinet:portfolio"),
             ],
             [
-                InlineKeyboardButton(text="⭐ Возможности", callback_data="offers:menu"),
-                InlineKeyboardButton(text="🎲 Досуг", callback_data="leisure:home"),
+                InlineKeyboardButton(text="🎓 Портфолио", callback_data="cabinet:portfolio"),
+                InlineKeyboardButton(text="⚙️ Мои данные", callback_data="cabinet:profile"),
             ],
-            [InlineKeyboardButton(text="⚙️ Мои данные", callback_data="cabinet:profile")],
             [InlineKeyboardButton(text="← Главное меню", callback_data="menu:main")],
         ]
     )

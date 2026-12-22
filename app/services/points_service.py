@@ -115,7 +115,22 @@ async def add_points(
         entity_id=user_id,
         new_value={"points": points, "reason": reason},
     )
+    if points > 0:
+        await _maybe_issue_points_certificate(session, user_id)
     return transaction
+
+
+async def _maybe_issue_points_certificate(session: AsyncSession, user_id: int) -> None:
+    """Crossing 1000 points issues «Участник ЭРА» once; never blocks the award."""
+    import logging
+
+    from app.services.certificate_service import issue_points_certificate
+
+    try:
+        async with session.begin_nested():
+            await issue_points_certificate(session, user_id)
+    except Exception:  # noqa: BLE001 - the points award must stand regardless
+        logging.getLogger(__name__).exception("points certificate failed for user %s", user_id)
 
 
 async def total_points(session: AsyncSession, user_id: int) -> int:
