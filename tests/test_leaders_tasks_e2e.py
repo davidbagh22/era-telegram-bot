@@ -184,9 +184,16 @@ class LeadersTasksEndToEndTests(unittest.IsolatedAsyncioTestCase):
             remind_moment = due - timedelta(hours=23, minutes=50)
             r_stats = await run_leaders_task_reminders(bot, self.settings, self.sessions, now=remind_moment)
             self.assertEqual(r_stats["deadline"], 1)
+            # The task's author (admin) is also told about the deadline (2026-12).
+            author_calls = [c for c in bot.send_message.await_args_list if c.args and c.args[0] == self.admin.telegram_id]
+            author_calls += [c for c in bot.send_message.await_args_list if c.kwargs.get("chat_id") == self.admin.telegram_id]
+            self.assertEqual(len(author_calls), 1)
             # Re-running same slot does not duplicate.
             r_stats2 = await run_leaders_task_reminders(bot, self.settings, self.sessions, now=remind_moment + timedelta(minutes=5))
             self.assertEqual(r_stats2["deadline"], 0)
+            author_calls = [c for c in bot.send_message.await_args_list if c.args and c.args[0] == self.admin.telegram_id]
+            author_calls += [c for c in bot.send_message.await_args_list if c.kwargs.get("chat_id") == self.admin.telegram_id]
+            self.assertEqual(len(author_calls), 1)
             bot.send_message.side_effect = None
             bot.send_message.return_value = SimpleNamespace(message_id=902)
 

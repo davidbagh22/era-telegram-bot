@@ -291,6 +291,25 @@ async def run_leaders_task_reminders(
             )
             if sent:
                 stats["deadline"] += 1
+            # Owner decision 2026-12: the task's author (admin) gets the same
+            # deadline heads-up, DM only, once per deadline stage.
+            author = await session.get(User, task.creator_id) if task.creator_id != task.assignee_id else None
+            if author is not None and not author.is_blocked and not author.is_archived:
+                await safe_send_once(
+                    bot,
+                    settings,
+                    author.telegram_id,
+                    (
+                        f"⏳ <b>Срок задачи {label}</b>\n\n"
+                        f"Задача #{task.id}: {escape(task.title)}\n"
+                        f"Ответственный: {resp_mention}\n"
+                        f"Срок: {deadline_label(due)} (Ереван)"
+                    ),
+                    delivery_key=f"leaders-deadline-author:{task.id}:{due_cycle}:{stage_kind}",
+                    notification_type="leaders_task_reminder",
+                    parse_mode="HTML",
+                    max_attempts=1,
+                )
 
         await session.commit()
     return stats

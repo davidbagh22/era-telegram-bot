@@ -704,7 +704,7 @@ async def deliver_attendance_notifications(bot: Bot, settings, session_factory) 
             body = (f'🔥 Мероприятие начинается\n\n{title}\n📍 {escape(payload["location"])}\n\n'
                     'Вы зарегистрированы. После завершения ведущий даст код для подтверждения посещения.'
                     if payload['phase'] == 'start' else
-                    f'✅ Мероприятие завершено\n\n{title}\n\nЕсли вы были на месте, получите код у ведущего и подтвердите посещение. Баллы начисляются один раз.')
+                    f'✅ Мероприятие завершено\n\n{title}\n\nСпасибо, что были с нами! Если вы были на месте, получите код у ведущего и подтвердите посещение. Баллы начисляются один раз.')
             retry = needs_attention = False
             for recipient in sorted(set(payload['recipients']) & eligible):
                 keyboard = _event_button(settings.effective_miniapp_url, event.id)
