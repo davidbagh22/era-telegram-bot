@@ -112,6 +112,7 @@ def test_scan_creates_one_request_per_freshly_ended_event_and_notifies_owner_onc
                          if c.kwargs["delivery_key"].startswith(f"post-event-certs:notice:{d.ended.id}:"))
             assert "Форум лидеров" in first.args[3] and "Зарегистрировались: 3" in first.args[3]
             assert "Отметили присутствие: 1" in first.args[3]
+            assert "команде Медиа" in first.args[3]
             assert first.kwargs["reply_markup"].inline_keyboard[0][0].callback_data == f"pec:v:{d.ended.id}:0"
         finally:
             await engine.dispose()

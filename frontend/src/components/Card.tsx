@@ -7,12 +7,14 @@ interface CardProps {
   gradient?: boolean;
   /** Rare near-black accent card (ToR §7). Use sparingly. */
   dark?: boolean;
+  /** White highlight card (indigo/red/white theme): one or two per screen. */
+  white?: boolean;
   className?: string;
   style?: CSSProperties;
   onClick?: () => void;
 }
 
-export function Card({ children, gradient = false, dark = false, className: extraClassName, style, onClick }: CardProps) {
+export function Card({ children, gradient = false, dark = false, white = false, className: extraClassName, style, onClick }: CardProps) {
   const interactive = Boolean(onClick);
   const sharedStyle: CSSProperties = {
     borderRadius: "var(--era-radius-card)",
@@ -23,7 +25,14 @@ export function Card({ children, gradient = false, dark = false, className: extr
     color: dark ? "#f8fafc" : "var(--era-text)",
     ...style,
   };
-  const baseClassName = dark
+  if (white) {
+    sharedStyle.border = "1px solid #ffffff";
+    sharedStyle.background = "#ffffff";
+    sharedStyle.boxShadow = "var(--era-shadow-lift)";
+  }
+  const baseClassName = white
+    ? "era-card era-card-white"
+    : dark
     ? "era-card era-card-dark"
     : gradient
       ? "era-card era-premium-ambient era-gradient-drift"

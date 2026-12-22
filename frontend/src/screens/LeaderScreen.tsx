@@ -6,7 +6,6 @@ import {
 } from "../api/client";
 import { ActionCell } from "../components/ActionCell";
 import { Card } from "../components/Card";
-import { MetricCard } from "../components/MetricCard";
 import type { LeaderOverview } from "../types/leader";
 import { ActivitiesTab } from "./leader/ActivitiesTab";
 import { LeaderMediaRequestPanel } from "./leader/LeaderMediaRequestPanel";
@@ -196,9 +195,40 @@ export function LeaderScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: 
         </p>
       </div>
 
-      <button type="button" className="era-btn-primary" onClick={() => openSection("overview")}>
-        ＋ Дать задачу
-      </button>
+      <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: "0.6rem" }}>
+        <button
+          type="button"
+          aria-label="＋ Дать задачу"
+          onClick={() => openSection("overview")}
+          style={{
+            minHeight: 132,
+            border: 0,
+            borderRadius: "var(--era-radius-card)",
+            padding: "1rem",
+            background: "linear-gradient(150deg, color-mix(in srgb, var(--era-primary) 75%, #ffffff), var(--era-primary) 60%, color-mix(in srgb, var(--era-primary) 70%, #000000))",
+            color: "#ffffff",
+            boxShadow: "var(--era-shadow-red)",
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "space-between",
+            alignItems: "flex-start",
+            textAlign: "left",
+          }}
+        >
+          <span aria-hidden="true" style={{ width: 40, height: 40, borderRadius: 14, background: "rgba(255,255,255,.22)", display: "grid", placeItems: "center", fontSize: "1.4rem", fontWeight: 700 }}>＋</span>
+          <span style={{ fontFamily: "var(--era-font-display)", fontWeight: 700, fontSize: "1.05rem", lineHeight: 1.2 }}>Дать задачу</span>
+        </button>
+        <div style={{ display: "grid", gap: "0.6rem" }}>
+          <Card white onClick={() => openSection("overview")} style={{ padding: "0.75rem 0.9rem" }}>
+            <strong style={{ display: "block", fontFamily: "var(--era-font-display)", fontSize: "1.35rem" }}>{metricValue(overviewState, today.teamSize)}</strong>
+            <span style={{ fontSize: "0.78rem", color: "var(--era-text-secondary)" }}>в команде</span>
+          </Card>
+          <Card onClick={() => openSection("overview")} style={{ padding: "0.75rem 0.9rem" }}>
+            <strong style={{ display: "block", fontFamily: "var(--era-font-display)", fontSize: "1.35rem" }}>{metricValue(overviewState, today.eventsSoon)}</strong>
+            <span style={{ fontSize: "0.78rem", color: "var(--era-text-secondary)" }}>события сегодня/завтра</span>
+          </Card>
+        </div>
+      </div>
 
       {goalsEnabled && <GoalsBoard onTask={onTask} onReport={() => openSection("weekly-pulse")} />}
 
@@ -232,20 +262,6 @@ export function LeaderScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: 
             onClick={() => openSection(item.open)}
           />
         ))}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem" }}>
-          <MetricCard
-            label="В команде"
-            value={metricValue(overviewState, today.teamSize)}
-            hint="Люди вашей зоны"
-            onClick={() => openSection("overview")}
-          />
-          <MetricCard
-            label="События сегодня/завтра"
-            value={metricValue(overviewState, today.eventsSoon)}
-            hint="Мероприятия зоны на ближайшие сутки"
-            onClick={() => openSection("overview")}
-          />
-        </div>
       </Card>
 
       <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", minWidth: 0 }}>
