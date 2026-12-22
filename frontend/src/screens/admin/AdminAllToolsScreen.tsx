@@ -37,7 +37,7 @@ export type AdminToolKey =
   | "surveys"
   | "miniapp-editor";
 
-export type AdminSectionName = "Аналитика" | "События" | "Рассылки" | "Люди";
+export type AdminSectionName = "Аналитика" | "События" | "Рассылки" | "Люди" | "Команда";
 
 export interface AdminToolItem {
   key: AdminToolKey;
@@ -53,16 +53,16 @@ export const ALL_ADMIN_TOOLS: AdminToolItem[] = [
   { key: "verification", label: "Проверка состава", group: "Люди", description: "Кампании проверки, напоминания и ручные решения", keywords: "верификация состав" },
   { key: "development", label: "Состояние и развитие", group: "Люди", description: "Добровольные ежемесячные отметки «Мой вектор»", keywords: "вектор чекин развитие" },
   { key: "data-rights", label: "Данные и права", group: "Люди", description: "Запросы на удаление персональных данных", keywords: "удаление приватность экспорт" },
-  { key: "tasks", label: "Задачи", group: "Люди", description: "Поручения лидерам, задания участникам, проверка и задачи сообщества", keywords: "задачи задания поручения проверка" },
-  { key: "tasks-leaders", label: "Поручения лидерам", group: "Люди", description: "Поручение лидеру: чат лидеров, ответственный и приёмка", keywords: "задачи лидеры поручения беру" },
-  { key: "tasks-create", label: "Задания участникам", group: "Люди", description: "Задание участнику: открытый набор, чаты, баллы", keywords: "задачи задание создать баллы" },
-  { key: "tasks-review", label: "Проверить результаты заданий", group: "Люди", description: "Принять, вернуть на доработку или отклонить", keywords: "задачи проверка результаты" },
-  { key: "tasks-missions", label: "Задачи сообщества", group: "Люди", description: "Авторские задания как реальные задачи", keywords: "миссии задачи сообщества шаблоны" },
-  { key: "leaders-chat", label: "Лидеры и Пульс", group: "Люди", description: "Команда чата лидеров, поручения и Пульс недели", keywords: "чат лидеров пульс штаб" },
-  { key: "appoint-leader", label: "Команда и права", group: "Люди", description: "Человек → роль → что может делать", keywords: "права полномочия делегировать руководитель команда" },
-  { key: "offices", label: "Должности", group: "Люди", description: "Роли, набор, заявки, назначения и ответственность", keywords: "офисы должности вакансии роли" },
-  { key: "team-structure", label: "Структура", group: "Люди", description: "Департаменты, направления и устройство команды", keywords: "структура департаменты направления" },
-  { key: "team-goals", label: "Цели месяца", group: "Люди", description: "Что команда должна довести до результата", keywords: "цели месяц фокус" },
+  { key: "tasks", label: "Задачи", group: "Команда", description: "Поручения лидерам, задания участникам, проверка и задачи сообщества", keywords: "задачи задания поручения проверка" },
+  { key: "tasks-leaders", label: "Поручения лидерам", group: "Команда", description: "Поручение лидеру: чат лидеров, ответственный и приёмка", keywords: "задачи лидеры поручения беру" },
+  { key: "tasks-create", label: "Задания участникам", group: "Команда", description: "Задание участнику: открытый набор, чаты, баллы", keywords: "задачи задание создать баллы" },
+  { key: "tasks-review", label: "Проверить результаты заданий", group: "Команда", description: "Принять, вернуть на доработку или отклонить", keywords: "задачи проверка результаты" },
+  { key: "tasks-missions", label: "Задачи сообщества", group: "Команда", description: "Авторские задания как реальные задачи", keywords: "миссии задачи сообщества шаблоны" },
+  { key: "leaders-chat", label: "Лидеры и Пульс", group: "Команда", description: "Команда чата лидеров, поручения и Пульс недели", keywords: "чат лидеров пульс штаб" },
+  { key: "appoint-leader", label: "Команда и права", group: "Команда", description: "Человек → роль → что может делать", keywords: "права полномочия делегировать руководитель команда" },
+  { key: "offices", label: "Должности", group: "Команда", description: "Роли, набор, заявки, назначения и ответственность", keywords: "офисы должности вакансии роли" },
+  { key: "team-structure", label: "Структура", group: "Команда", description: "Департаменты, направления и устройство команды", keywords: "структура департаменты направления" },
+  { key: "team-goals", label: "Цели месяца", group: "Команда", description: "Что команда должна довести до результата", keywords: "цели месяц фокус" },
   { key: "team-contacts", label: "Организации", group: "Люди", description: "Партнёры, контакты и рабочие отношения", keywords: "организации партнеры контакты" },
   { key: "projects", label: "Проекты", group: "Люди", description: "Создание, модерация, команды и обложки проектов", keywords: "проекты модерация команды" },
   { key: "offers", label: "Возможности, награды и аукционы", group: "Люди", description: "Партнёры, сертификаты, награды и аукционы", keywords: "партнеры награды аукцион офферы" },

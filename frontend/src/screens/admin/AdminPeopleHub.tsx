@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { ActionCell } from "../../components/ActionCell";
 import { AdminGroup, AdminSectionHeader } from "../../components/AdminSection";
-import { Card } from "../../components/Card";
 import type { AdminToolKey } from "./AdminAllToolsScreen";
 
 type HubItem = { key: AdminToolKey; title: string; description: string; leading: string };
@@ -12,21 +11,7 @@ type HubEntry = HubItem | HubGroup;
 const isGroup = (entry: HubEntry): entry is HubGroup => "items" in entry;
 
 // Similar tools are gathered under one entry; every tool is still one tap
-// away inside its group, so nothing is lost.
-const TEAM: HubGroup = {
-  id: "team",
-  title: "Команда",
-  description: "Должности, структура, права, лидеры и цели",
-  leading: "⚑",
-  items: [
-    { key: "offices", title: "Должности", description: "Роли, набор, заявки и назначения", leading: "▤" },
-    { key: "team-structure", title: "Структура", description: "Департаменты и направления", leading: "⌘" },
-    { key: "appoint-leader", title: "Команда и права", description: "Роль → должность/зона → пакеты → чат", leading: "⚑" },
-    { key: "leaders-chat", title: "Лидеры и Пульс", description: "Чат лидеров и Пульс недели", leading: "♦" },
-    { key: "team-goals", title: "Цели месяца", description: "Что команда должна довести до результата", leading: "◎" },
-  ],
-};
-
+// away inside its group, so nothing is lost. Team tools moved to «Команда».
 const PARTNERS: HubGroup = {
   id: "partners",
   title: "Партнёры и награды",
@@ -41,8 +26,6 @@ const PARTNERS: HubGroup = {
 const PRIMARY: HubEntry[] = [
   { key: "participants", title: "Участники", description: "Поиск, профиль, роль, баллы и награды", leading: "👥" },
   { key: "applications", title: "Заявки", description: "Новые регистрации и решения по ним", leading: "✓" },
-  { key: "tasks", title: "Задачи", description: "Поручения, задания участникам, проверка и задачи сообщества", leading: "★" },
-  TEAM,
   { key: "projects", title: "Проекты", description: "Создание, модерация, команды и обложки проектов", leading: "◆" },
 ];
 
@@ -56,15 +39,10 @@ const MORE: HubEntry[] = [
 export function AdminPeopleHub({
   pendingApplications = null,
   onOpen,
-  onCreateLeaderTask,
-  onCreateParticipantTask,
 }: {
   pendingApplications?: number | null;
   onOpen: (key: AdminToolKey) => void;
-  onCreateLeaderTask: () => void;
-  onCreateParticipantTask: () => void;
 }) {
-  const [chooserOpen, setChooserOpen] = useState(false);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
 
   const renderEntry = (item: HubEntry) => {
@@ -109,40 +87,7 @@ export function AdminPeopleHub({
 
   return (
     <div className="era-admin-hub">
-      <AdminSectionHeader title="Люди" description="Участники, задачи, команда и проекты.">
-        <button type="button" className="era-btn-primary" onClick={() => setChooserOpen((open) => !open)}>
-          {chooserOpen ? "Скрыть выбор" : "＋ Дать задачу"}
-        </button>
-      </AdminSectionHeader>
-
-      {chooserOpen && (
-        <Card style={{ display: "grid", gap: "0.65rem", marginBottom: "0.25rem" }}>
-          <div>
-            <strong>Что именно создать?</strong>
-            <p style={{ margin: "0.35rem 0 0", color: "var(--era-text-secondary)", fontSize: "0.85rem", lineHeight: 1.45 }}>
-              Это разные системы. Выберите нужную — кнопка откроет правильную форму.
-            </p>
-          </div>
-          <ActionCell
-            title="Поручение лидеру"
-            description="Задача руководителю/лидеру зоны: ответственный, чат лидеров, приёмка"
-            leading="★"
-            onClick={() => {
-              setChooserOpen(false);
-              onCreateLeaderTask();
-            }}
-          />
-          <ActionCell
-            title="Задание участнику"
-            description="Открытое задание участникам ЭРА: набор в чаты, заявки «Беру», баллы"
-            leading="＋"
-            onClick={() => {
-              setChooserOpen(false);
-              onCreateParticipantTask();
-            }}
-          />
-        </Card>
-      )}
+      <AdminSectionHeader title="Люди" description="Участники, заявки и проекты." />
 
       <AdminGroup title="Главное">
         {PRIMARY.map(renderEntry)}
