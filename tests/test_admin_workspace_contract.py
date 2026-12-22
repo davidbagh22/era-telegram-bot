@@ -73,9 +73,9 @@ class AdminWorkspaceContractTests(unittest.TestCase):
 
     def test_admin_navigation_keeps_only_operational_destinations(self) -> None:
         nav = (FRONTEND / "components" / "AdminBottomNav.tsx").read_text(encoding="utf-8")
-        for label in ["Аналитика", "События", "Рассылки", "Люди"]:
+        for label in ["Аналитика", "События", "Рассылки", "Люди", "Команда"]:
             self.assertIn(f'label: "{label}"', nav)
-        self.assertIn("repeat(4, minmax(0, 1fr))", nav)
+        self.assertIn("repeat(${GROUPS.length}, minmax(0, 1fr))", nav)
         for label in ["Контроль", "Обслуживание", "Главная", "Задачи"]:
             self.assertNotIn(f'label: "{label}"', nav)
 

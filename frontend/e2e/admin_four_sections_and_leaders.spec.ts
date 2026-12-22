@@ -13,10 +13,10 @@ test("admin has 4 topic tabs, Режим участника, All Tools search, M
   await enterAdmin(page);
 
   const nav = page.getByRole("navigation", { name: "Разделы управления ЭРА" });
-  for (const label of ["Аналитика", "События", "Рассылки", "Люди"]) {
+  for (const label of ["Аналитика", "События", "Рассылки", "Люди", "Команда"]) {
     await expect(nav.getByRole("button", { name: label, exact: true })).toBeVisible();
   }
-  await expect(nav.getByRole("button")).toHaveCount(4);
+  await expect(nav.getByRole("button")).toHaveCount(5);
   await expect(page.getByRole("button", { name: "Режим участника", exact: true })).toBeVisible();
 
   // Check 320px and 430px have zero horizontal overflow on the 4-tab bar
@@ -39,8 +39,9 @@ test("admin has 4 topic tabs, Режим участника, All Tools search, M
   await expect(page.getByText("Предпросмотр глазами участника")).toBeVisible();
 
   // Люди -> Задачи (leaders tasks)
-  await nav.getByRole("button", { name: "Люди", exact: true }).click();
+  await nav.getByRole("button", { name: "Команда", exact: true }).click();
   await page.getByRole("button", { name: /^Задачи/ }).click();
+  await page.getByRole("button", { name: /^Поручение лидеру Поручения в чат/ }).click();
   await expect(page.getByRole("heading", { name: "Поручения лидерам" })).toBeVisible();
   await page.getByRole("button", { name: /Поручение лидеру/ }).click();
   await expect(page.getByText("Новое поручение лидеру")).toBeVisible();
@@ -69,7 +70,7 @@ test("admin has 4 topic tabs, Режим участника, All Tools search, M
 test("admin bottom nav, task form, and analytics stay contained and balanced across 320-430px viewports", async ({ page }) => {
   await enterAdmin(page);
   const nav = page.getByRole("navigation", { name: "Разделы управления ЭРА" });
-  const tabs = ["Аналитика", "События", "Рассылки", "Люди"] as const;
+  const tabs = ["Аналитика", "События", "Рассылки", "Люди", "Команда"] as const;
 
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
@@ -98,7 +99,7 @@ test("admin bottom nav, task form, and analytics stay contained and balanced acr
 
   // Task creation form: explicit labels, inline chat destination chips, datetime-local contained inside card
   await page.setViewportSize({ width: 390, height: 844 });
-  await nav.getByRole("button", { name: "Люди", exact: true }).click();
+  await nav.getByRole("button", { name: "Команда", exact: true }).click();
   await page.getByRole("button", { name: "＋ Дать задачу" }).click();
   await page.getByRole("button", { name: /Задание участнику/ }).click();
 
