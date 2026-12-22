@@ -50,7 +50,7 @@ function zoneLabel(overview: LeaderOverview | null): string {
   if (!overview) return "Ваша зона ответственности";
   const parts = [...overview.departments, ...overview.directions];
   if (parts.length === 0) {
-    return "Зона пока не привязана к отделу или направлению — видны люди и события, доступные по вашей роли.";
+    return "Зона пока не привязана к отделу — видны люди и события по вашей роли.";
   }
   return `Вы ведёте: ${parts.join(" · ")}`;
 }
@@ -173,29 +173,38 @@ export function LeaderScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: 
     );
   }
 
+  // Home (2026-12): one clear action, then only what needs attention now.
+  const metricsReady = !homeLoading || overview !== null;
+  const todo: { key: string; title: string; description: string; count: number; leading: string; open: LeaderSection }[] = [
+    { key: "review", title: "Проверить результаты", description: "Личные задачи ждут вашего решения", count: today.inReview, leading: "✓", open: "overview" },
+    { key: "overdue", title: "Просроченные задачи", description: "Срок прошёл — уточните статус или перенесите", count: today.overdue, leading: "!", open: "overview" },
+    { key: "applications", title: "Заявки на задания", description: "Участники откликнулись на открытое задание", count: today.pendingApplications, leading: "✋", open: "open-tasks" },
+    { key: "activities", title: "Сдачи по событиям", description: "Предпроверка перед начислением баллов", count: today.pendingActivities, leading: "✦", open: "activities" },
+  ].filter((item) => item.count > 0) as { key: string; title: string; description: string; count: number; leading: string; open: LeaderSection }[];
+
   return (
     <div className="era-page" style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
       <div>
         <p style={{ margin: "0 0 0.25rem", color: "var(--era-text-muted)", fontSize: "var(--era-text-xs)", fontWeight: 800, textTransform: "uppercase" }}>
-          Рабочая панель
+          Моя зона
         </p>
         <h1 style={{ fontFamily: "var(--era-font-display)", fontSize: "var(--era-text-3xl)", margin: 0 }}>
           Панель
         </h1>
         <p style={{ margin: "0.5rem 0 0", color: "var(--era-text-muted)", lineHeight: 1.45 }}>
-          {zoneLabel(overview)}. Статус лидера не даёт права управлять всей командой ЭРА — только вашей зоной и пакетами прав.
+          {zoneLabel(overview)}
         </p>
       </div>
 
+      <button type="button" className="era-btn-primary" onClick={() => openSection("overview")}>
+        ＋ Дать задачу
+      </button>
+
       {goalsEnabled && <GoalsBoard onTask={onTask} onReport={() => openSection("weekly-pulse")} />}
-      <Card style={{ display: "grid", gap: "0.65rem" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", alignItems: "flex-start", flexWrap: "wrap" }}>
-          <div>
-            <strong style={{ fontSize: "1.05rem" }}>Сегодня</strong>
-            <p style={{ margin: "0.35rem 0 0", color: "var(--era-text-secondary)", fontSize: "0.82rem", lineHeight: 1.45 }}>
-              Счётчики только по вашей зоне. Нажмите карточку, чтобы перейти к действию.
-            </p>
-          </div>
+
+      <Card style={{ display: "grid", gap: "0.65rem" }} aria-label="Нужно сделать">
+        <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", alignItems: "center" }}>
+          <strong style={{ fontSize: "1.05rem" }}>Нужно сделать</strong>
           {homeFailed && (
             <button type="button" onClick={reloadHome}>
               Обновить
@@ -204,55 +213,39 @@ export function LeaderScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: 
         </div>
         {homeFailed && (
           <p style={{ margin: 0, color: "var(--era-error)", fontSize: "0.82rem", lineHeight: 1.45 }}>
-            Часть данных «Сегодня» недоступна (показано «—»). Обновите, чтобы не опираться на устаревшие или пустые нули.
+            Часть данных не загрузилась. Обновите, чтобы не пропустить дела.
           </p>
         )}
-        {homeLoading && !overview && !homeFailed ? (
-          <p style={{ margin: 0, color: "var(--era-text-muted)" }}>Загрузка пульса зоны…</p>
-        ) : (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem" }}>
-            <MetricCard
-              label="На проверке"
-              value={metricValue(overviewState, today.inReview)}
-              tone={overviewState.status !== "error" && today.inReview > 0 ? "gold" : undefined}
-              hint={overviewState.status === "error" ? "Не удалось загрузить" : "Личные задачи, которые ждут вашего решения"}
-              onClick={() => openSection("overview")}
-            />
-            <MetricCard
-              label="Заявки на задания"
-              value={metricValue(applicationsState, today.pendingApplications)}
-              tone={applicationsState.status !== "error" && today.pendingApplications > 0 ? "violet" : undefined}
-              hint={applicationsState.status === "error" ? "Не удалось загрузить" : "Кто откликнулся на открытое задание участникам"}
-              onClick={() => openSection("open-tasks")}
-            />
-            <MetricCard
-              label="События сегодня/завтра"
-              value={metricValue(overviewState, today.eventsSoon)}
-              hint={overviewState.status === "error" ? "Не удалось загрузить" : "Мероприятия вашей зоны на ближайшие сутки"}
-              onClick={() => openSection("overview")}
-            />
-            <MetricCard
-              label="Активности"
-              value={metricValue(activitiesState, today.pendingActivities)}
-              tone={activitiesState.status !== "error" && today.pendingActivities > 0 ? "magenta" : undefined}
-              hint={activitiesState.status === "error" ? "Не удалось загрузить" : "Сдачи по событиям на предпроверке"}
-              onClick={() => openSection("activities")}
-            />
-            <MetricCard
-              label="Просрочено"
-              value={metricValue(overviewState, today.overdue)}
-              tone={overviewState.status !== "error" && today.overdue > 0 ? "red" : undefined}
-              hint={overviewState.status === "error" ? "Не удалось загрузить" : "Ваши задачи с просроченным сроком"}
-              onClick={() => openSection("overview")}
-            />
-            <MetricCard
-              label="В команде"
-              value={metricValue(overviewState, today.teamSize)}
-              hint={overviewState.status === "error" ? "Не удалось загрузить" : "Люди в контуре — отсюда задачи и сообщения"}
-              onClick={() => openSection("overview")}
-            />
-          </div>
+        {!metricsReady && !homeFailed && <p style={{ margin: 0, color: "var(--era-text-muted)" }}>Проверяем вашу зону…</p>}
+        {metricsReady && !homeFailed && todo.length === 0 && (
+          <p style={{ margin: 0, color: "var(--era-text-secondary)", lineHeight: 1.45 }}>
+            ✓ Срочных дел нет. Можно дать команде новую задачу.
+          </p>
         )}
+        {todo.map((item) => (
+          <ActionCell
+            key={item.key}
+            title={item.title}
+            description={item.description}
+            leading={item.leading}
+            badge={item.count}
+            onClick={() => openSection(item.open)}
+          />
+        ))}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.5rem" }}>
+          <MetricCard
+            label="В команде"
+            value={metricValue(overviewState, today.teamSize)}
+            hint="Люди вашей зоны"
+            onClick={() => openSection("overview")}
+          />
+          <MetricCard
+            label="События сегодня/завтра"
+            value={metricValue(overviewState, today.eventsSoon)}
+            hint="Мероприятия зоны на ближайшие сутки"
+            onClick={() => openSection("overview")}
+          />
+        </div>
       </Card>
 
       <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", minWidth: 0 }}>
