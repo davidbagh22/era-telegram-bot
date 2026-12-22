@@ -5,7 +5,7 @@ import { installTelegramStub } from "./helpers_telegram";
 const USER_A = 900001;
 const USER_B = 900002;
 const BLUE = "#2f7cf6";
-const SURFACE = "#14204d";
+const SURFACE = "#1e1b5e";
 
 async function tokenFor(page: Page, telegramId: number): Promise<string> {
   const response = await page.request.post("/api/v1/miniapp/auth", { data: { devTelegramId: telegramId } });
@@ -202,7 +202,7 @@ test.describe("personal colour", () => {
     await expect(page.getByRole("button", { name: "Вернуть цвет ЭРА" })).toBeDisabled();
     await expect.poll(() => getAccent(page, USER_A)).toBeNull();
     expect(await page.evaluate(() => localStorage.getItem("era.accent.v1"))).toBeNull();
-    expect(DEFAULT_ACCENT).toBe("#c41e3a");
+    expect(DEFAULT_ACCENT).toBe("#e3173e");
   });
 
   test("typing a hex code character by character keeps the full value and saves only what was typed", async ({ page }) => {

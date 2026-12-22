@@ -10,7 +10,7 @@ def _read(path: str) -> str:
 
 def test_participant_navigation_is_viewport_fixed_and_safe_area_aware() -> None:
     # FloatingNav keeps the fixed-dock contract under AURA×ORBIT; active state
-    # uses the semantic --era-selected token instead of a hardcoded violet wash.
+    # is a white pill with the accent icon (indigo/red/white theme, Dec 2026).
     source = _read("frontend/src/components/FloatingNav.tsx")
     layout = _read("frontend/src/layouts/UserLayout.tsx")
 
@@ -20,7 +20,7 @@ def test_participant_navigation_is_viewport_fixed_and_safe_area_aware() -> None:
     assert 'transform: "translateX(-50%)"' in source
     assert 'className="era-bottom-nav"' in source
     assert 'aria-current={isActive ? "page" : undefined}' in source
-    assert 'background: isActive ? "var(--era-selected)" : "transparent"' in source
+    assert 'background: isActive ? "#ffffff" : "transparent"' in source
     assert 'label: "Орбита"' in source
     assert 'label: "Афиша"' in source
     assert "--era-bottom-nav-clearance" in layout
@@ -33,8 +33,8 @@ def test_aura_theme_has_dark_nav_glass_and_visible_noninteractive_grain() -> Non
     nav_css = _read("frontend/src/theme/layout-safety.css")
     base_tokens = _read("frontend/src/theme/tokens.css")
 
-    assert "--era-nav-border: rgba(169, 182, 224, 0.25)" in nav_css
-    assert "--era-nav-glass: rgba(14, 23, 60, 0.9)" in nav_css
+    assert "--era-nav-border: rgba(185, 183, 224, 0.25)" in nav_css
+    assert "--era-nav-glass: rgba(18, 16, 64, 0.9)" in nav_css
     assert "--era-bottom-nav-clearance:" in base_tokens
     assert "body::before" in base_tokens
     assert "z-index: 9999" in base_tokens

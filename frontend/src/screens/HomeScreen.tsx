@@ -312,8 +312,8 @@ export function HomeScreen({
                   padding: "0.3rem 0.7rem",
                   border: "none",
                   borderRadius: "var(--era-radius-pill)",
-                  background: viewMode === mode ? "var(--era-selected)" : "transparent",
-                  color: viewMode === mode ? "var(--era-cyan)" : "var(--era-text-secondary)",
+                  background: viewMode === mode ? "#ffffff" : "transparent",
+                  color: viewMode === mode ? "var(--era-primary)" : "var(--era-text-secondary)",
                   fontSize: "0.78rem",
                   fontWeight: 700,
                 }}

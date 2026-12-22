@@ -12,7 +12,7 @@ export type ColorScheme = "dark" | "light";
 export interface Rgb { r: number; g: number; b: number }
 export interface Hsl { h: number; s: number; l: number }
 
-export const DEFAULT_ACCENT = "#c41e3a";
+export const DEFAULT_ACCENT = "#e3173e";
 export const TEXT_CONTRAST = 4.5;
 export const UI_CONTRAST = 3;
 
@@ -36,8 +36,8 @@ export const ACCENT_PRESETS: readonly AccentPreset[] = [
 
 /** Surfaces the accent must stay legible on. `ink` is the dark text colour. */
 export const SURFACES: Record<ColorScheme, { bg: string; surface: string; surface2: string; surface3: string; ink: string }> = {
-  dark: { bg: "#0a1233", surface: "#14204d", surface2: "#1c2b5f", surface3: "#253672", ink: "#0a1233" },
-  light: { bg: "#f4f6fc", surface: "#ffffff", surface2: "#e9edf9", surface3: "#d9e0f4", ink: "#0a1233" },
+  dark: { bg: "#0b0a2e", surface: "#1e1b5e", surface2: "#26237a", surface3: "#302c94", ink: "#0b0a2e" },
+  light: { bg: "#f4f6fc", surface: "#ffffff", surface2: "#e9edf9", surface3: "#d9e0f4", ink: "#0b0a2e" },
 };
 
 const WHITE = "#ffffff";
