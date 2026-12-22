@@ -157,7 +157,7 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
   return (
     <div className={rootClass} style={{ padding: "1.25rem 1rem var(--era-page-bottom-safe)", display: "flex", flexDirection: "column", gap: "1.5rem" }}>
       <EditorBlocks screen="profile" />
-      <Card gradient>
+      <Card white>
         <div style={{ display: "flex", gap: "0.9rem", alignItems: "center" }}>
           <Avatar firstName={data.first_name} lastName={data.last_name} size="lg" />
           <div data-testid="profile-identity" style={{ minWidth: 0 }}>

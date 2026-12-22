@@ -386,7 +386,7 @@ export function HomeScreen({
         <section aria-label="У меня сейчас" style={{ display: "flex", flexDirection: "column", gap: ".65rem" }}>
           <MonoLabel>У меня сейчас</MonoLabel>
           {data.next_step ? (
-            <Card gradient onClick={nextStepClick} style={{ padding: "1.15rem" }}>
+            <Card white onClick={nextStepClick} style={{ padding: "1.15rem" }}>
               <strong style={{ display: "block", fontSize: "1.1rem" }}>{data.next_step.title}</strong>
               <p style={{ margin: ".4rem 0 0", color: "var(--era-text-secondary)", fontSize: ".9rem", lineHeight: 1.5 }}>
                 {data.next_step.description}
@@ -454,6 +454,7 @@ export function HomeScreen({
           <TypographyFeedCard
             key={event.id}
             title={event.title}
+            date={event.event_date}
             dateLine={formatFeedDateLine({ date: event.event_date, time: event.event_time, endTime: event.end_time })}
             onClick={onOpenEvent ? () => onOpenEvent(event.id) : onOpenEvents}
           />

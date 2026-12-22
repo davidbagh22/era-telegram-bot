@@ -634,3 +634,24 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--er
 .era-orbit-node--teams { --flow-node: #3d36c9; }
 .era-orbit-node__shell { background: radial-gradient(ellipse at 22% 12%, color-mix(in srgb, var(--flow-node, #6c63ff) 64%, transparent), transparent 64%), radial-gradient(ellipse at 90% 90%, #2a25a0, transparent 68%), #1e1b5e; }
 .era-typography-feed-card { background: radial-gradient(ellipse at 100% 0%, #8c1629, transparent 58%), linear-gradient(125deg, #1e1b5e, #12103f 65%, #2a25a0); }
+
+/* White highlight surface: flips text tokens so children stay readable. */
+.era-card-white {
+  --era-text: #0b0a2e;
+  --era-text-secondary: #4a4870;
+  --era-text-muted: #4a4870;
+  --era-text-faint: #5d5b85;
+  --era-cyan: var(--era-primary);
+  --era-border: rgba(11, 10, 46, 0.12);
+  --era-surface: #f2f1fb;
+  --era-surface-2: #e8e7f5;
+  --era-ring-track: #e8e7f5;
+  color: #0b0a2e;
+}
+/* Calendar tile on feed cards: white "tear-off" date. */
+.era-typography-feed-card--cal { flex-direction: row; align-items: center; justify-content: flex-start; gap: 0.9rem; min-height: 0; }
+.era-typography-feed-card__body { display: flex; flex-direction: column; gap: 0.45rem; min-width: 0; flex: 1; }
+.era-cal-tile { flex: none; width: 60px; height: 66px; border-radius: 18px; background: #ffffff; color: #0b0a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.6); }
+.era-cal-tile__day { font-family: var(--era-font-display); font-weight: 700; font-size: 22px; line-height: 1; color: var(--era-primary); }
+.era-cal-tile__month { margin-top: 3px; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; }
+.era-typography-feed-card--cal .era-typography-feed-card__title { font-size: clamp(1.05rem, 4.8vw, 1.3rem); overflow-wrap: break-word; hyphens: auto; }
