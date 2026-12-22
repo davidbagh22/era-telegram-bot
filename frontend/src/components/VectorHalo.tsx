@@ -5,10 +5,10 @@
 // wherever it appears, not two different visual languages.
 const AREA_ORDER = ["energy", "support", "autonomy", "connection", "direction"] as const;
 const AREA_COLORS: Record<(typeof AREA_ORDER)[number], string> = {
-  energy: "#ff8a9c",
-  support: "#c41e3a",
+  energy: "#ff6b85",
+  support: "#e3173e",
   autonomy: "#ffffff",
-  connection: "#7fa2ff",
+  connection: "#8e88ff",
   direction: "#6ce8ba",
 };
 const AREA_LABELS: Record<(typeof AREA_ORDER)[number], string> = {

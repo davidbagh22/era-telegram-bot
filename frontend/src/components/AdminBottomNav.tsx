@@ -98,9 +98,9 @@ export function AdminBottomNav({ active, onChange }: AdminBottomNavProps) {
               padding: "0.35rem 0.04rem",
               borderRadius: "var(--era-radius-pill)",
               border: "none",
-              background: isActive ? "var(--era-primary)" : "transparent",
+              background: isActive ? "#ffffff" : "transparent",
               boxShadow: "none",
-              color: isActive ? "var(--era-on-primary)" : "var(--era-nav-muted, var(--era-text-muted))",
+              color: isActive ? "var(--era-primary)" : "var(--era-nav-muted, var(--era-text-muted))",
               fontFamily: "var(--era-font-body)",
               // Five sections must fit a 320px phone without clipping «Аналитика».
               fontSize: "clamp(0.6rem, 2.9vw, 0.75rem)",

@@ -220,9 +220,9 @@
 }
 
 .analytics-tabs button[aria-selected="true"] {
-  background: var(--era-primary, #c41e3a);
+  background: var(--era-primary, #e3173e);
   color: var(--era-on-primary, #fff);
-  border-color: var(--era-primary, #c41e3a);
+  border-color: var(--era-primary, #e3173e);
 }
 
 .analytics-section-head {
