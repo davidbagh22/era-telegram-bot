@@ -1,4 +1,5 @@
 """Human-confirmed event certificates; no implicit awards or external sends."""
+import asyncio
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -242,6 +243,12 @@ async def revoke_certificate(session, actor, settings, issue_id, reason):
     return issue
 
 
+# Rendering one PDF briefly takes about 110 MB of a 512 MB server, so a whole
+# event's certificates go out one at a time, with a pause, over several runs.
+DELIVERIES_PER_RUN = 5
+DELIVERY_PAUSE_SECONDS = 3
+
+
 async def deliver_requested_certificates(bot, settings, session_factory):
     from aiogram.types import BufferedInputFile
     from app.database.models import AppSetting
@@ -252,8 +259,10 @@ async def deliver_requested_certificates(bot, settings, session_factory):
     async with session_factory() as session:
         rows = list(await session.scalars(select(AppSetting).where(
             AppSetting.key.like("event-certificate:pending:%"),
-        ).order_by(AppSetting.id).limit(25).with_for_update(skip_locked=True)))
-        for row in rows:
+        ).order_by(AppSetting.id).limit(DELIVERIES_PER_RUN).with_for_update(skip_locked=True)))
+        for index, row in enumerate(rows):
+            if index:
+                await asyncio.sleep(DELIVERY_PAUSE_SECONDS)
             issue = await session.get(CertificateIssue, row.value["issue_id"])
             user = await session.get(User, issue.user_id) if issue else None
             status = "skipped"
@@ -318,7 +327,7 @@ async def backfill_points_certificates(session_factory) -> int:
     """Once ever: issue «Участник ЭРА» to everyone already at 1000+ points.
 
     Owner approved 2026-12-22. The unique AppSetting key is the once-only
-    guard; delivery then goes through the normal queue, 25 per minute.
+    guard; delivery then goes through the normal queue, a few per minute.
     """
     from sqlalchemy import func
     from sqlalchemy.exc import IntegrityError

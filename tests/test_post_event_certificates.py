@@ -793,3 +793,35 @@ def test_automatic_issue_never_replaces_a_revoked_certificate():
         finally:
             await engine.dispose()
     run(scenario())
+
+
+def test_queue_renders_one_pdf_at_a_time_with_pauses_and_small_batches():
+    async def scenario():
+        engine, factory = await make_db()
+        try:
+            async with factory() as session:
+                d = await seed(session)
+                for index in range(certificate_service.DELIVERIES_PER_RUN + 2):
+                    person = User(telegram_id=9500 + index, first_name=f"Гость {index}",
+                                  application_status=ApplicationStatus.APPROVED)
+                    session.add(person)
+                    await session.flush()
+                    session.add(EventRegistration(event_id=d.ended.id, user_id=person.id,
+                                                  status=RegistrationStatus.ATTENDED))
+                    await session.flush()
+                    await certificate_service.issue_post_event_certificate(
+                        session, d.owner, user_id=person.id, event_id=d.ended.id, automatic=True)
+                await session.commit()
+            steps = []
+            with (patch("app.services.certificate_pdf_service.build_certificate_pdf",
+                        side_effect=lambda *a, **k: steps.append("pdf") or b"%PDF"),
+                  patch("app.services.certificate_service.asyncio.sleep",
+                        AsyncMock(side_effect=lambda _s: steps.append("pause"))),
+                  patch("app.services.notification_service.safe_send_once", AsyncMock(return_value=sent()))):
+                await certificate_service.deliver_requested_certificates(SimpleNamespace(), d.settings, factory)
+                assert steps == ["pdf"] + ["pause", "pdf"] * (certificate_service.DELIVERIES_PER_RUN - 1)
+                await certificate_service.deliver_requested_certificates(SimpleNamespace(), d.settings, factory)
+            assert steps.count("pdf") == certificate_service.DELIVERIES_PER_RUN + 2
+        finally:
+            await engine.dispose()
+    run(scenario())
