@@ -132,6 +132,7 @@ class SystemSchedulerTests(unittest.TestCase):
                 "telegram-analytics-sources",
                 "review-sla-reminders",
                 "support-answer-delivery",
+                "memory-trim",
                 "system-heartbeat",
                 "system-full-diagnostic",
                 "render-live-stale-monitor",
