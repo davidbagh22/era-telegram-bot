@@ -87,7 +87,7 @@ jiter==0.19.0
     # via openai
 lxml==6.2.1
     # via python-docx
-magic-filter==1.0.12
+magic-filter==2.0.0
     # via aiogram
 mako==1.4.3
     # via alembic
