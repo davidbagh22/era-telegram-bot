@@ -21,7 +21,6 @@ from app.database.models import (
 from app.services import office_management_service
 from app.services.audit_service import audit
 from app.services.leadership_permission_service import detect_appointment_conflicts
-from app.services.leadership_recurring_service import sync_recurring_tasks
 from app.utils.constants import (
     PositionApplicationStatus,
     ProjectStatus,
@@ -308,7 +307,6 @@ async def appoint_from_application(
     application.status = PositionApplicationStatus.APPOINTED
     application.reviewed_by = appointed_by_id
     application.reviewed_at = datetime.now(timezone.utc)
-    await sync_recurring_tasks(session, assignment, today=resolved_starts_at)
     await audit(
         session,
         actor_id=appointed_by_id,

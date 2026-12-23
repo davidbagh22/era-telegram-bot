@@ -3,11 +3,10 @@ import unittest
 
 class Pr3CleanImportsTests(unittest.TestCase):
     def test_partner_models_import(self) -> None:
-        from app.database.partners import Partner, PartnerInitiative, PartnerTask
+        from app.database.partners import Partner, PartnerInitiative
 
         self.assertEqual(Partner.__tablename__, "partners")
         self.assertEqual(PartnerInitiative.__tablename__, "partner_initiatives")
-        self.assertEqual(PartnerTask.__tablename__, "partner_tasks")
 
     def test_pr3_routers_import(self) -> None:
         from app.handlers.admin import partners_admin

@@ -825,21 +825,6 @@ class LeadershipReport(TimestampMixin, Base):
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
-class LeadershipRecurringTemplate(TimestampMixin, Base):
-    """Role-level recurring-responsibility definitions (ToR sections 36-37).
-    Actual per-period instances are ordinary Task rows -- see ToR section 81
-    ("не создавать LeadershipTask, если Task способен покрыть функцию")."""
-
-    __tablename__ = "leadership_recurring_templates"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    office_id: Mapped[int | None] = mapped_column(ForeignKey("offices.id"), index=True)
-    title: Mapped[str] = mapped_column(String(255))
-    description: Mapped[str | None] = mapped_column(Text)
-    frequency: Mapped[str] = mapped_column(String(16), default="monthly")
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
-
-
 class LeadershipAttentionItem(TimestampMixin, Base):
     """Escalation item raised by a 🔴 quick report or a rule-based problem
     signal (ToR sections 41 and 61)."""
