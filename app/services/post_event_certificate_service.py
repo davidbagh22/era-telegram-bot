@@ -1,9 +1,11 @@
-"""Post-event certificate review: the owner decides, then each certificate goes out once.
+"""Post-event certificates: confirmed attendance is automatic, the rest is a human choice.
 
-When an event ends, its owner and responsible person get one notice with the
-title, date, number of registrations and a button to choose recipients. Nothing
-is issued or sent to participants until an authorized person confirms. Issuing
-goes through ``certificate_service`` and delivery through its outbox
+When an event ends, everyone whose attendance is confirmed gets a certificate
+without any manual step, including people confirmed during ``AUTO_WINDOW`` after
+the end. This covers only events that end after the feature first ran
+(``AUTO_SINCE_KEY``) and whose certificate switch was not turned off. The owner
+and responsible person get one notice; people without confirmed attendance get a
+certificate only if an authorized person chooses them. Issuing goes through ``certificate_service`` and delivery through its outbox
 (``event-certificate:pending:*``), whose sender makes one attempt and never
 replays an uncertain send.
 
@@ -37,11 +39,15 @@ NOTICE_TYPE = "post_event_certificate_review"
 # Only freshly ended events are announced one by one; older ones get a single
 # one-time summary instead (``BACKFILL_KEY``).
 RECENT_WINDOW = timedelta(days=3)
+AUTO_SINCE_KEY = "post-event-certs:auto-since:v1"
+# Attendance is often marked, or a photo approved, some days after the event.
+AUTO_WINDOW = timedelta(days=14)
 BACKFILL_KEY = "post-event-certs:backfill:v1"
 END_GRACE = timedelta(hours=1)
 DEFAULT_DURATION = timedelta(hours=3)
 EXCLUDED_EVENT_STATUSES = (EventStatus.DRAFT, EventStatus.PENDING_APPROVAL, EventStatus.CANCELLED)
 NOTICES_PER_RUN = 20
+PHOTO_REMINDER = "📸 И не забудьте фото: пришлите лучшие кадры команде Медиа, чтобы они попали в отчёт и соцсети."
 
 
 class ReviewError(ValueError):
@@ -206,7 +212,7 @@ async def load_review(session, event_id: int, *, for_update: bool = False) -> Ap
 
 
 async def ensure_review(session, event: Event, *, source: str, now: datetime | None = None,
-                        notify: bool = True) -> AppSetting | None:
+                        notify: bool = True, auto: bool = False) -> AppSetting | None:
     """Create the event's single review request; ``None`` when it exists or nobody qualifies."""
     if await load_review(session, event.id) is not None:
         return None
@@ -223,11 +229,14 @@ async def ensure_review(session, event: Event, *, source: str, now: datetime | N
         "created_at": (now or datetime.now(timezone.utc)).isoformat(),
         "history": [],
     }
+    if auto:
+        value["auto"] = True
     row = AppSetting(key=review_key(event.id), value=value)
     try:
         async with session.begin_nested():
             session.add(row)
-            if selectable and notify:
+            # An automatic event always gets its notice: it also asks for photos.
+            if (selectable or auto) and notify:
                 session.add(AppSetting(key=f"{NOTICE_PENDING_PREFIX}{event.id}", value={"event_id": event.id}))
     except IntegrityError:
         return None
@@ -374,6 +383,25 @@ async def list_reviews(session, actor, settings, *, hidden: bool = False) -> lis
     return [(event, values[event.id]) for event in events if _in_scope(scope, event)]
 
 
+def auto_notice_text(event: Event, people: list[Candidate]) -> str:
+    covered = sum(1 for c in people if c.certificate_status == "issued")
+    waiting = sum(1 for c in people if c.selectable)
+    lines = [
+        "🎓 Мероприятие прошло, сертификаты выдаются сами",
+        "",
+        event.title[:200],
+        f"{event.event_date:%d.%m.%Y}" + (f", {event.event_time:%H:%M}" if event.event_time else ""),
+        f"Зарегистрировались: {len(people)}",
+        f"Сертификат выдан: {covered}",
+    ]
+    if waiting:
+        lines += [f"Посещение не подтверждено: {waiting}", "",
+                  "Если кто-то из них был, отметьте посещение, и сертификат уйдёт сам. "
+                  "Или выберите людей вручную по кнопке ниже."]
+    lines += ["", PHOTO_REMINDER]
+    return "\n".join(lines)
+
+
 def notice_text(event: Event, people: list[Candidate]) -> str:
     attended = sum(1 for c in people if c.attended)
     covered = sum(1 for c in people if c.certificate_id is not None)
@@ -390,7 +418,7 @@ def notice_text(event: Event, people: list[Candidate]) -> str:
         lines.append(f"Сертификат уже есть: {covered}")
     lines += ["", "Откройте список и отметьте участников. Пока вы не подтвердите выдачу, "
                   "участникам ничего не отправляется.",
-              "", "📸 И не забудьте фото: пришлите лучшие кадры команде Медиа, чтобы они попали в отчёт и соцсети."]
+              "", PHOTO_REMINDER]
     return "\n".join(lines)
 
 
@@ -399,13 +427,52 @@ def notice_markup(event_id: int) -> InlineKeyboardMarkup:
         InlineKeyboardButton(text="Выбрать участников", callback_data=f"pec:v:{event_id}:0")]])
 
 
+async def auto_since(session, now: datetime) -> datetime:
+    """Moment automatic issuing first ran; events that ended earlier stay manual."""
+    query = select(AppSetting).where(AppSetting.key == AUTO_SINCE_KEY)
+    row = await session.scalar(query)
+    if row is None:
+        try:
+            async with session.begin_nested():
+                session.add(AppSetting(key=AUTO_SINCE_KEY, value={"at": now.isoformat()}))
+            return now
+        except IntegrityError:
+            row = await session.scalar(query)
+    return datetime.fromisoformat(row.value["at"])
+
+
+async def issue_to_confirmed(session, settings, event: Event) -> int:
+    """Issue to everyone with confirmed attendance and no certificate; returns the number issued."""
+    people = [c for c in await candidates(session, event.id) if c.selectable and c.attended]
+    if not people:
+        return 0
+    issuer = (await configured_owner(session, settings)
+              or await session.get(User, event.responsible_id or event.created_by))
+    if issuer is None:
+        logger.warning("Automatic certificates have no issuer event_id=%s", event.id)
+        return 0
+    issued = 0
+    for person in people:
+        try:
+            async with session.begin_nested():
+                _issue, created = await certificate_service.issue_post_event_certificate(
+                    session, issuer, user_id=person.user_id, event_id=event.id, automatic=True)
+        except Exception:  # noqa: BLE001 — one person must not block the others; the next scan retries
+            logger.exception("Automatic certificate failed event_id=%s user_id=%s", event.id, person.user_id)
+            continue
+        issued += int(created)
+    return issued
+
+
 async def scan_ended_events(bot, settings, session_factory, *, now: datetime | None = None) -> None:
     if not getattr(settings, "post_event_certificate_review_enabled", True):
         return
     now = now or datetime.now(timezone.utc)
     tz = ZoneInfo(settings.timezone)
-    earliest = (now - RECENT_WINDOW).astimezone(tz).date() - timedelta(days=1)
+    automatic = getattr(settings, "post_event_certificate_auto_enabled", True)
+    earliest = (now - (AUTO_WINDOW if automatic else RECENT_WINDOW)).astimezone(tz).date() - timedelta(days=1)
     async with session_factory() as session:
+        since = await auto_since(session, now) if automatic else None
         events = list(await session.scalars(
             select(Event).where(Event.event_date >= earliest, Event.event_date <= now.astimezone(tz).date(),
                                 Event.status.not_in(EXCLUDED_EVENT_STATUSES))
@@ -413,11 +480,14 @@ async def scan_ended_events(bot, settings, session_factory, *, now: datetime | N
         known = set(await session.scalars(select(AppSetting.key).where(
             AppSetting.key.in_([review_key(e.id) for e in events])))) if events else set()
         for event in events:
-            if review_key(event.id) in known:
-                continue
-            ends = event_ends_at(event, await session.get(EventExperience, event.id), settings.timezone)
-            if now - RECENT_WINDOW <= ends <= now:
-                await ensure_review(session, event, source="scheduler", now=now)
+            experience = await session.get(EventExperience, event.id)
+            ends = event_ends_at(event, experience, settings.timezone)
+            auto = (since is not None and max(since, now - AUTO_WINDOW) <= ends <= now
+                    and getattr(experience, "issue_certificate", None) is not False)
+            if auto:
+                await issue_to_confirmed(session, settings, event)
+            if review_key(event.id) not in known and now - RECENT_WINDOW <= ends <= now:
+                await ensure_review(session, event, source="scheduler", now=now, auto=auto)
         await backfill_past_events(session, settings, now)
         await session.commit()
     await deliver_review_notices(bot, settings, session_factory)
@@ -500,15 +570,18 @@ async def deliver_review_notices(bot, settings, session_factory) -> None:
             event = await session.get(Event, event_id) if isinstance(event_id, int) else None
             review = await load_review(session, event_id) if event is not None else None
             outcome = "obsolete"
-            if event is not None and review is not None and review.value.get("state") == "open":
-                text = notice_text(event, await candidates(session, event.id))
+            auto = bool(review is not None and review.value.get("auto"))
+            if event is not None and review is not None and (review.value.get("state") == "open" or auto):
+                people = await candidates(session, event.id)
+                text = auto_notice_text(event, people) if auto else notice_text(event, people)
+                markup = None if auto and not any(c.selectable for c in people) else notice_markup(event.id)
                 recipients = await notice_recipients(session, settings, event)
                 statuses = []
                 for person in recipients:
                     result = await safe_send_once(
                         bot, settings, person.telegram_id, text,
                         delivery_key=f"post-event-certs:notice:{event.id}:{person.telegram_id}",
-                        notification_type=NOTICE_TYPE, reply_markup=notice_markup(event.id), max_attempts=2)
+                        notification_type=NOTICE_TYPE, reply_markup=markup, max_attempts=2)
                     statuses.append(result.status)
                 outcome = ("sent" if "sent" in statuses else "needs_attention") if recipients else "no_recipient"
                 if outcome != "sent":

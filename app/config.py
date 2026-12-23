@@ -91,9 +91,12 @@ class Settings(BaseSettings):
     # verified chairman account (ERA_CHAIR_USER_ID). Never inferred from ADMIN_IDS.
     event_registration_owner_telegram_id: int | None = Field(default=None, gt=0)
     event_registration_owner_excel_enabled: bool = True
-    # After an event ends the same owner (and the event's responsible person) is
-    # asked who gets a certificate. Participants receive nothing until confirmed.
+    # After an event ends, everyone with confirmed attendance gets a certificate
+    # automatically; the owner and the responsible person get one notice and can
+    # choose people whose attendance was not marked.
     post_event_certificate_review_enabled: bool = True
+    # OFF returns to the fully manual choice for every event.
+    post_event_certificate_auto_enabled: bool = True
 
     # One feature-flag mechanism for participant-facing optional modules.
     # Valid values: OFF / TESTERS / ALL. Testers are explicit and never

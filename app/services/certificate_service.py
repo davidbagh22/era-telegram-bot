@@ -1,4 +1,5 @@
 """Human-confirmed event certificates; no implicit awards or external sends."""
+import asyncio
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -179,8 +180,11 @@ async def enqueue_certificate_delivery(session, issue_id) -> bool:
     return True
 
 
-async def issue_post_event_certificate(session, actor, *, user_id: int, event_id: int):
-    """Issue after the owner's post-event confirmation; returns ``(issue, created)``.
+async def issue_post_event_certificate(session, actor, *, user_id: int, event_id: int, automatic: bool = False):
+    """Issue after an event; returns ``(issue, created)``.
+
+    By default the owner's explicit choice is the basis. ``automatic`` issues
+    without one and therefore accepts only confirmed attendance.
 
     Any earlier document for the same event and person wins, including a revoked
     one: a revocation is a human decision that a batch must not silently undo.
@@ -194,10 +198,12 @@ async def issue_post_event_certificate(session, actor, *, user_id: int, event_id
     if latest is not None:
         return latest, False
     snapshot = await certificate_snapshot(session, user_id, event_id, DEFAULT_PARTICIPATION_SIGNATORY,
-                                          allowed_statuses=POST_EVENT_STATUSES)
+                                          allowed_statuses=((RegistrationStatus.ATTENDED,) if automatic
+                                                            else POST_EVENT_STATUSES))
     now = datetime.now(timezone.utc)
     item = PortfolioItem(user_id=user_id, title=f"Сертификат участника: {snapshot['event_title']}",
-                         item_type="certificate", description="Выдан организатором после мероприятия",
+                         item_type="certificate", description=("Выдан автоматически после подтверждённого посещения" if automatic
+                                      else "Выдан организатором после мероприятия"),
                          related_event_id=event_id, issued_by=actor.id, verified_by=actor.id,
                          status="verified", issued_at=now.date())
     session.add(item)
@@ -209,7 +215,8 @@ async def issue_post_event_certificate(session, actor, *, user_id: int, event_id
     await session.flush()
     item.description = f"{issue.document_number}. Сертификат участника ЭРА."
     await audit(session, actor_id=actor.id, action="certificate.post_event_issued", entity_type="certificate",
-                entity_id=issue.id, new_value={"number": issue.document_number, "template": TEMPLATE_VERSION})
+                entity_id=issue.id, new_value={"number": issue.document_number, "template": TEMPLATE_VERSION,
+                                               "automatic": automatic})
     await enqueue_certificate_delivery(session, issue.id)
     return issue, True
 
@@ -236,6 +243,12 @@ async def revoke_certificate(session, actor, settings, issue_id, reason):
     return issue
 
 
+# Rendering one PDF briefly takes about 110 MB of a 512 MB server, so a whole
+# event's certificates go out one at a time, with a pause, over several runs.
+DELIVERIES_PER_RUN = 5
+DELIVERY_PAUSE_SECONDS = 3
+
+
 async def deliver_requested_certificates(bot, settings, session_factory):
     from aiogram.types import BufferedInputFile
     from app.database.models import AppSetting
@@ -246,8 +259,10 @@ async def deliver_requested_certificates(bot, settings, session_factory):
     async with session_factory() as session:
         rows = list(await session.scalars(select(AppSetting).where(
             AppSetting.key.like("event-certificate:pending:%"),
-        ).order_by(AppSetting.id).limit(25).with_for_update(skip_locked=True)))
-        for row in rows:
+        ).order_by(AppSetting.id).limit(DELIVERIES_PER_RUN).with_for_update(skip_locked=True)))
+        for index, row in enumerate(rows):
+            if index:
+                await asyncio.sleep(DELIVERY_PAUSE_SECONDS)
             issue = await session.get(CertificateIssue, row.value["issue_id"])
             user = await session.get(User, issue.user_id) if issue else None
             status = "skipped"
@@ -312,7 +327,7 @@ async def backfill_points_certificates(session_factory) -> int:
     """Once ever: issue «Участник ЭРА» to everyone already at 1000+ points.
 
     Owner approved 2026-12-22. The unique AppSetting key is the once-only
-    guard; delivery then goes through the normal queue, 25 per minute.
+    guard; delivery then goes through the normal queue, a few per minute.
     """
     from sqlalchemy import func
     from sqlalchemy.exc import IntegrityError

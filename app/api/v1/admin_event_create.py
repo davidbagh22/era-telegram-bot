@@ -771,8 +771,6 @@ async def publish_event(
     experience.wizard_step = 10
     experience.is_complete = True
     if project_topic:
-        if experience.issue_certificate is None:
-            experience.issue_certificate = False
         experience.broadcast_targets = list(dict.fromkeys([*(experience.broadcast_targets or []), "project_topic"]))
     experience.announcement_status = "pending"
     await session.flush()

@@ -26,7 +26,7 @@ class ManagementReportTests(IsolatedAsyncioTestCase):
             await conn.run_sync(Base.metadata.create_all)
         self.sessions = async_sessionmaker(self.engine, expire_on_commit=False)
         self.settings = Settings(bot_token='1234567890:test-token', feature_management_reports='ALL')
-        self.now = datetime(2026, 10, 16, 6, 0, tzinfo=timezone.utc)  # 09:00 Moscow
+        self.now = datetime(2026, 10, 19, 6, 0, tzinfo=timezone.utc)  # Monday, 09:00 Moscow
         self.bot = SimpleNamespace(send_message=AsyncMock(return_value=SimpleNamespace(message_id=10)))
         self.factory_patch = patch('app.services.notification_service._session_factory', return_value=self.sessions)
         self.factory_patch.start()
@@ -54,14 +54,19 @@ class ManagementReportTests(IsolatedAsyncioTestCase):
             await session.commit()
         await send_management_reports(self.bot, self.settings, self.sessions, now=self.now+timedelta(hours=5))
         assert self.bot.send_message.await_count == 1
-        text = next(c.args[1] for c in self.bot.send_message.await_args_list if 'Итоги за сутки' in c.args[1])
+        text = next(c.args[1] for c in self.bot.send_message.await_args_list if 'Итоги недели' in c.args[1])
         assert '09:00 МСК' in text and 'Ответить на обращения: 1' in text
         assert 'PRIVATE' not in text and 'Admin private' not in text and 'Member private' not in text
         async with self.sessions() as session:
             deliveries = (await session.scalars(select(NotificationDelivery))).all()
             assert len(deliveries) == 1
-            assert any(d.delivery_key == 'daily:2026-10-16:11' for d in deliveries)
+            assert any(d.delivery_key == 'weekly:2026-10-19:11' for d in deliveries)
             assert all(d.status == 'sent' and d.attempt_count == 1 for d in deliveries)
+
+    async def test_no_report_on_other_weekdays(self):
+        for day in range(1, 7):
+            await send_management_reports(self.bot, self.settings, self.sessions, now=self.now+timedelta(days=day))
+        self.bot.send_message.assert_not_awaited()
 
     async def test_missing_game_health_backup_data_are_not_reported_as_zero_or_healthy(self):
         async with self.sessions() as session:
@@ -95,30 +100,30 @@ class ManagementReportTests(IsolatedAsyncioTestCase):
         await send_management_reports(self.bot, self.settings, self.sessions, now=self.now)
         assert self.bot.send_message.await_args.args[0] == 11
 
-    async def test_one_daily_issue_even_on_monday_and_first_day_of_month(self):
+    async def test_one_issue_on_monday_that_is_also_first_day_of_month(self):
         now = datetime(2026, 6, 1, 6, tzinfo=timezone.utc)
         await send_management_reports(self.bot, self.settings, self.sessions, now=now)
         await send_management_reports(self.bot, self.settings, self.sessions, now=now+timedelta(hours=1))
         assert self.bot.send_message.await_count == 1
         async with self.sessions() as session:
             keys = set((await session.scalars(select(NotificationDelivery.delivery_key))).all())
-            assert keys == {'daily:2026-06-01:11'}
+            assert keys == {'weekly:2026-06-01:11'}
             snapshot_keys = set((await session.scalars(select(AppSetting.key).where(AppSetting.key.like('management-report:%')))).all())
-            assert snapshot_keys == {'management-report:daily:2026-06-01'}
+            assert snapshot_keys == {'management-report:weekly:2026-06-01'}
 
     async def test_previous_report_is_compared_without_republishing_it(self):
-        await send_management_reports(self.bot, self.settings, self.sessions, now=self.now-timedelta(days=1))
+        await send_management_reports(self.bot, self.settings, self.sessions, now=self.now-timedelta(days=7))
         await send_management_reports(self.bot, self.settings, self.sessions, now=self.now)
         assert 'Новых одобрено: 0 (+0)' in self.bot.send_message.await_args.args[1]
         assert 'Участников к предыдущему отчёту' not in self.bot.send_message.await_args.args[1]
         assert self.bot.send_message.await_count == 2
 
-    async def test_restart_recovers_only_today_without_weekly_monthly_backfill(self):
+    async def test_restart_recovers_only_this_monday_without_weekly_monthly_backfill(self):
         await send_management_reports(self.bot, self.settings, self.sessions, now=self.now)
         await send_management_reports(self.bot, self.settings, self.sessions, now=self.now+timedelta(hours=3))
         async with self.sessions() as session:
             keys = set((await session.scalars(select(NotificationDelivery.delivery_key))).all())
-            assert keys == {'daily:2026-10-16:11'}
+            assert keys == {'weekly:2026-10-19:11'}
         assert self.bot.send_message.await_count == 1
 
     async def test_period_before_game_measurement_is_unknown_not_zero(self):
@@ -191,7 +196,7 @@ class ManagementReportTests(IsolatedAsyncioTestCase):
         assert '🟢 Состояние: в норме' not in text
         assert 'Проверить состояние сервиса' in text
         details = management_report_details_text(metrics)
-        assert 'нет свежей проверки' in details and '16.10.2026 07:00 МСК' in details
+        assert 'нет свежей проверки' in details and '19.10.2026 07:00 МСК' in details
 
     async def test_manual_statistics_does_not_create_a_second_automatic_issue(self):
         from app.handlers.admin.commands_ready import management_report_command
@@ -205,7 +210,7 @@ class ManagementReportTests(IsolatedAsyncioTestCase):
         await send_management_reports(self.bot, self.settings, self.sessions, now=self.now+timedelta(hours=2))
         assert self.bot.send_message.await_count == 1
 
-    async def test_separate_literature_digest_is_folded_into_the_daily_summary(self):
+    async def test_separate_literature_digest_is_folded_into_the_weekly_summary(self):
         from app.services.literature_analytics_service import send_literature_admin_digest
         await send_literature_admin_digest(self.bot, self.settings, self.sessions)
         self.bot.send_message.assert_not_awaited()

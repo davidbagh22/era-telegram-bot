@@ -72,6 +72,10 @@ HELPER_READY = (
     "«Был» — присутствие подтверждено; «не был» — отмечено отсутствие. "
     "«Выбрать всех» не включает отсутствующих."
 )
+HELPER_AUTO = (
+    "Кому отметили присутствие, сертификат уходит сам. "
+    "Здесь можно выдать его тем, кого не отметили: участникам ничего не уйдёт, пока вы не подтвердите."
+)
 HELPER_NOT_READY = (
     "Выдача откроется после окончания мероприятия. "
     "Пока можно проверить явку и фото-подтверждения на этой карточке."
@@ -179,7 +183,7 @@ async def read_post_event_certificates(
         rev=int(value.get("rev") or 0),
         selected_count=len(selected),
         candidates=_serialize_candidates(people, selected),
-        helper=HELPER_READY,
+        helper=HELPER_AUTO if value.get("auto") else HELPER_READY,
     )
 
 
