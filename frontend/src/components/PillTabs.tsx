@@ -34,10 +34,8 @@ export function PillTabs<T extends string>({ options, active, onChange }: PillTa
               padding: "0.625rem 0.75rem",
               border: `1px solid ${isActive ? "var(--era-border-strong)" : "var(--era-border)"}`,
               borderRadius: "var(--era-radius-control)",
-              background: isActive
-                ? "linear-gradient(135deg, rgba(var(--era-accent-rgb), 0.18), rgba(var(--era-accent-text-rgb), 0.08)), var(--era-surface)"
-                : "var(--era-surface)",
-              color: isActive ? "var(--era-text)" : "var(--era-text-muted)",
+              background: isActive ? "#ffffff" : "var(--era-surface)",
+              color: isActive ? "var(--era-bg)" : "var(--era-text-muted)",
               fontSize: "var(--era-text-sm)",
               fontWeight: isActive ? 800 : 600,
               overflowWrap: "anywhere",

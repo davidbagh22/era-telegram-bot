@@ -248,7 +248,7 @@ function DailyChart({ title, days }: { title: string; days: TelegramAnalyticsSou
               y={90 - (value / max) * 70}
               width={Math.max(0.4, width - 1)}
               height={(value / max) * 70}
-              fill="var(--era-primary, #c41e3a)"
+              fill="var(--era-primary, #e3173e)"
               opacity={day.value === null ? 0.35 : 0.9}
             >
               <title>

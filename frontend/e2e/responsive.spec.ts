@@ -40,7 +40,7 @@ for (const width of WIDTHS) {
     await expectNoHorizontalOverflow(page, width);
 
     const nav = page.getByRole("navigation", { name: "Основная навигация" });
-    for (const tabName of ["Проекты", "Афиша", "Открытия", "Я", "Орбита"]) {
+    for (const tabName of ["Проекты", "Афиша", "Я", "Орбита"]) {
       await nav.getByRole("button", { name: tabName, exact: true }).click();
       await expectNoHorizontalOverflow(page, width);
     }

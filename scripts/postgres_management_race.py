@@ -24,7 +24,7 @@ async def main():
     engine = create_async_engine(url)
     sessions = async_sessionmaker(engine, expire_on_commit=False)
     uid = 8_000_000_000 + int(uuid.uuid4().hex[:7], 16)
-    now = datetime(2026, 10, 16, 6, tzinfo=timezone.utc)
+    now = datetime(2026, 10, 19, 6, tzinfo=timezone.utc)
     settings = Settings(bot_token='0000000000:CIREPORTTOKEN', database_url=url,
                         feature_management_reports='TESTERS', management_report_recipient_ids=[uid])
     calls = []
@@ -44,12 +44,12 @@ async def main():
         )), 60)
         assert len(calls) == 1, len(calls)
         async with sessions() as session:
-            receipt = await session.scalar(select(NotificationDelivery).where(NotificationDelivery.delivery_key == f'daily:2026-10-16:{uid}'))
+            receipt = await session.scalar(select(NotificationDelivery).where(NotificationDelivery.delivery_key == f'weekly:2026-10-19:{uid}'))
             assert receipt.status == 'sent' and receipt.attempt_count == 1
-            keys = [f'daily:2026-10-16:{uid}']
+            keys = [f'weekly:2026-10-19:{uid}']
             receipts = (await session.scalars(select(NotificationDelivery).where(NotificationDelivery.delivery_key.in_(keys)))).all()
             assert len(receipts) == 1 and all(row.status == 'sent' and row.attempt_count == 1 for row in receipts)
-            assert await session.scalar(select(func.count()).select_from(AppSetting).where(AppSetting.key == 'management-report:daily:2026-10-16')) == 1
+            assert await session.scalar(select(func.count()).select_from(AppSetting).where(AppSetting.key == 'management-report:weekly:2026-10-19')) == 1
             applicant = User(telegram_id=uid+1, first_name='CI Applicant', application_status=ApplicationStatus.PENDING)
             session.add(applicant)
             await session.commit()
@@ -77,7 +77,7 @@ async def main():
                 AuditLog.action.in_(('user.approved', 'user.rejected')))) == 1
     finally:
         await engine.dispose()
-    print('PostgreSQL: exactly one daily report under 8 schedulers; 8 concurrent approve/reject decisions produce one audit and reward')
+    print('PostgreSQL: exactly one weekly report under 8 schedulers; 8 concurrent approve/reject decisions produce one audit and reward')
 
 
 if __name__ == '__main__':

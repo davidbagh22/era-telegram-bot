@@ -105,7 +105,7 @@ async function requestBlobWithHeaders(path: string, retry = true): Promise<{ blo
 
 export const fetchCareerDashboard = () => request<CareerDashboard>("/api/v1/career/dashboard");
 
-export interface IssuedCertificate { id: number; number: string; title: string; status: string; issued_at: string }
+export interface IssuedCertificate { id: number; number: string; title: string; status: string; issued_at: string; kind?: "event" | "points" }
 export const fetchCertificates = () => request<IssuedCertificate[]>("/api/v1/career/certificates");
 export const downloadCertificate = (id: number) => requestBlob(`/api/v1/career/certificates/${id}.pdf`);
 

@@ -369,6 +369,40 @@ export function suggestExpert(payload: SuggestExpertPayload): Promise<ExpertSugg
   return authorizedPost<ExpertSuggestionAck>("/api/v1/experts/suggestions", payload);
 }
 
+const H1 = "/api/v1/goals-2027";
+export const goalsApi = {
+  exportMine: (start: string, end: string) => authorizedPost<{ sent: boolean; tasks: number; portfolio: number }>(H1 + "/export", { start, end }),
+  week: (body: { result: string; next_step: string; help: string; risk?: boolean }) => authorizedPost(H1 + "/week", body),
+  minutes: (body: object) => authorizedPost<{ id: number; late: boolean }>(H1 + "/minutes", body),
+  decide: (id: number, body: object) => authorizedPost(H1 + "/minutes/" + id + "/decision", body),
+  pdf: async (id: number) => {
+    if (!sessionToken) throw new ApiError(401, "missing_token");
+    const response = await fetch(API_BASE_URL + H1 + "/minutes/" + id + "/pdf", {
+      cache: "no-store", headers: { Authorization: "Bearer " + sessionToken },
+    });
+    if (!response.ok) throw new ApiError(response.status, await parseErrorDetail(response));
+    return response.blob();
+  },
+  link: (key: string, appointment_id: number | null, previous_id: number | null) =>
+    authorizedSend("PUT", H1 + "/positions/" + key, { appointment_id, previous_id }),
+  announce: (id: number, body: object) =>
+    authorizedPost<{ id: number }>(H1 + "/departments/" + id + "/task", body),
+  bind: (id: number, target: string) => authorizedPost(H1 + "/departments/" + id + "/chat", { target }),
+  configure: (id: number, revision: string, action: "enable" | "pause" | "unbind") =>
+    authorizedPatch(H1 + "/departments/" + id + "/chat", { revision, action }),
+  community: () => authorizedGet<import("../types/goals2027").Community>(H1 + "/community"),
+  dashboard: () => authorizedGet<import("../types/goals2027").Board>(H1 + "/dashboard"),
+  assessment: (id: number) =>
+    authorizedGet<{ assessment: import("../types/goals2027").Assessment | null; hints?: import("../types/goals2027").Hints }>(
+      H1 + "/assessment/" + id),
+  teamTask: (id: number, body: { title: string; description: string; deadline: string }) =>
+    authorizedPost<{ id: number }>(H1 + "/team/" + id + "/task", body),
+  rate: (id: number, ratings: Record<string, number>) =>
+    authorizedSend<import("../types/goals2027").Assessment>("PUT", H1 + "/assessment/" + id, ratings),
+  outcome: (kind: string, id: number, payload?: { occurred_on: string; reach?: number }) =>
+    authorizedSend<{ changed: boolean }>(payload ? "PUT" : "DELETE", H1 + "/outcomes/" + kind + "/" + id, payload),
+};
+
 export function fetchHome(): Promise<HomeSnapshot> {
   return authorizedGet<HomeSnapshot>("/api/v1/home");
 }
@@ -1554,3 +1588,15 @@ export type WorkCampaign={id:number;text:string;status:string;kind:string;mode:s
 export const fetchWorkScopes=()=>authorizedGet<WorkScopes>('/api/v1/workcenter/scopes');
 export const fetchWorkTeam=(q='',page=0,candidates=false)=>authorizedGet<{items:WorkPerson[];has_more:boolean}>(`/api/v1/workcenter/team?q=${encodeURIComponent(q)}&page=${page}&candidates=${candidates}`);
 export const fetchWorkCampaigns=()=>authorizedGet<WorkCampaign[]>('/api/v1/workcenter/campaigns');
+
+export { authorizedGet, authorizedSend };
+
+export async function authorizedBlob(path: string): Promise<Blob> {
+  if (!sessionToken) throw new ApiError(401, "missing_token");
+  if (!path.startsWith("/api/v1/")) throw new ApiError(400, "invalid_path");
+  const response = await fetch(API_BASE_URL + path, {
+    cache: "no-store", headers: { Authorization: "Bearer " + sessionToken },
+  });
+  if (!response.ok) throw new ApiError(response.status, await parseErrorDetail(response));
+  return response.blob();
+}

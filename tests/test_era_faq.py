@@ -18,7 +18,7 @@ from app.content.era_faq import (
     faq_message_context,
 )
 from app.handlers.participant import faq, navigation, questions
-from app.keyboards.bot_shell import main_inline_keyboard
+from app.keyboards.bot_shell import contact_keyboard, main_inline_keyboard
 from app.keyboards.faq import faq_category_keyboard, get_faq_answer_keyboard
 from app.middlewares.faq_context import FaqContextMiddleware
 from app.states.question import QuestionStates
@@ -91,13 +91,14 @@ class FaqTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(set(seen), set(FAQ_DATA))
         for url in ["", "https://example.org/app"]:
             self.assertIn(
-                "faq:home",
+                "contact:menu",
                 [
                     b.callback_data
                     for row in main_inline_keyboard(miniapp_url=url).inline_keyboard
                     for b in row
                 ],
             )
+        self.assertIn("faq:home", [b.callback_data for row in contact_keyboard().inline_keyboard for b in row])
 
     async def test_every_screen_edits_and_records_audit_and_clears_state(self):
         for data in [
@@ -313,3 +314,14 @@ class FaqTests(unittest.IsolatedAsyncioTestCase):
                 )
             handler.assert_not_awaited()
             answer.assert_awaited_once()
+
+
+def test_faq_home_shows_only_the_main_questions():
+    from app.content.era_faq import FAQ_DATA, FAQ_MAIN_QUESTIONS
+    from app.keyboards.faq import faq_home_keyboard
+
+    callbacks = [b.callback_data for row in faq_home_keyboard().inline_keyboard for b in row]
+    assert callbacks[: len(FAQ_MAIN_QUESTIONS)] == [f"faq:q:{q}" for q in FAQ_MAIN_QUESTIONS]
+    assert not any(c.startswith("faq:cat:") for c in callbacks)
+    assert set(FAQ_MAIN_QUESTIONS) <= set(FAQ_DATA)
+    assert len(FAQ_MAIN_QUESTIONS) <= 7

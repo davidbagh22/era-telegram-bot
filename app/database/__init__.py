@@ -4,7 +4,6 @@ from app.database.models import *  # noqa: F403
 import app.database.recruitment_model_extensions  # noqa: F401
 from app.database.development_models import (  # noqa: F401
     AdminVisibilitySetting,
-    AnalyticsSnapshot,
     AssessmentAnswer,
     AssessmentConsent,
     AssessmentDefinition,
@@ -22,7 +21,6 @@ from app.database.development_models import (  # noqa: F401
     MonthlyContext,
     PersonalInsight,
     PersonalNote,
-    Recommendation,
     RecommendationHistory,
     UserVectorProfile,
     WeeklyPulse,
@@ -49,6 +47,8 @@ from app.database.community_verification_models import (  # noqa: F401
     CommunityVerificationCampaign,
     CommunityVerificationDelivery,
 )
+import app.database.goals_2027_models  # noqa: F401
+import app.database.recruitment_2027  # noqa: F401
 from app.database.leadership_models import (  # noqa: F401
     BroadcastAcknowledgement,
     LeadershipFeedback,
@@ -71,7 +71,6 @@ import app.database.media_models  # noqa: F401
 __all__ = [
     "Base",
     "AdminVisibilitySetting",
-    "AnalyticsSnapshot",
     "AssessmentAnswer",
     "AssessmentConsent",
     "AssessmentDefinition",
@@ -89,7 +88,6 @@ __all__ = [
     "MonthlyContext",
     "PersonalInsight",
     "PersonalNote",
-    "Recommendation",
     "RecommendationHistory",
     "UserVectorProfile",
     "WeeklyPulse",

@@ -47,32 +47,41 @@ def main_inline_keyboard(
         rows.append(
             [InlineKeyboardButton(text="🔥 Открыть ЭРА", web_app=WebAppInfo(url=miniapp_url))]
         )
-        rows.append([InlineKeyboardButton(text="🧭 Навигация", callback_data="nav:guide")])
-    else:
-        rows.append(
-            [
-                InlineKeyboardButton(text="👤 Личный кабинет", callback_data="cabinet:open"),
-                InlineKeyboardButton(text="📅 Афиша", callback_data="events:list"),
-            ]
-        )
-        rows.append(
-            [
-                InlineKeyboardButton(text="✅ Задачи", callback_data="cabinet:tasks"),
-                InlineKeyboardButton(text="⭐ Возможности", callback_data="offers:menu"),
-            ]
-        )
-        if privileged or admin:
-            rows.append([InlineKeyboardButton(text="⚙️ Панель", callback_data="panel:open")])
-    if privileged or admin:
-        rows.append([InlineKeyboardButton(text='🧭 Лидеры',callback_data='wc:home')])
-    if admin:
-        rows.insert(1 if miniapp_url else 0, [
-            InlineKeyboardButton(text="📊 Админ-сводка", callback_data="admin:management:open"),
-            InlineKeyboardButton(text="📥 Заявки", callback_data="admin:applications"),
-        ])
-    rows.append([InlineKeyboardButton(text="❓ Вопросы об ЭРА", callback_data="faq:home")])
-    rows.append([InlineKeyboardButton(text="💬 Связь", callback_data="contact:menu")])
+    rows.extend(menu_section_rows(admin=admin, leaders=privileged or admin))
     return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def menu_section_rows(
+    *, admin: bool = False, leaders: bool = False, media_chair: bool = False
+) -> list[list[InlineKeyboardButton]]:
+    """The bot's one menu: four sections for everyone plus «Управление» by role.
+
+    Every older entry lives inside one of these sections: «Я» holds the
+    vector, points, badges, rating, portfolio, opportunities and leisure;
+    «Команда и чаты» holds departments, offices and chats; «Вопросы и связь»
+    holds FAQ, questions, requests, rules and the bot guide; «Управление»
+    opens the admin hub (statistics, applications, leaders) or the leaders'
+    workspace."""
+    rows = [
+        [
+            InlineKeyboardButton(text="📅 Афиша", callback_data="events:list"),
+            InlineKeyboardButton(text="👤 Я", callback_data="cabinet:open"),
+        ],
+        [
+            InlineKeyboardButton(text="👥 Команда и чаты", callback_data="team:menu"),
+            InlineKeyboardButton(text="💬 Вопросы и связь", callback_data="contact:menu"),
+        ],
+    ]
+    role_row: list[InlineKeyboardButton] = []
+    if admin:
+        role_row.append(InlineKeyboardButton(text="⚙️ Управление", callback_data="admin:hub:open"))
+    elif leaders:
+        role_row.append(InlineKeyboardButton(text="⚙️ Управление", callback_data="wc:home"))
+    if media_chair:
+        role_row.append(InlineKeyboardButton(text="🎬 Медиа", callback_data="media:leader"))
+    if role_row:
+        rows.append(role_row)
+    return rows
 
 
 def open_app_button(
@@ -200,16 +209,18 @@ def journey_keyboard(
     del internal_chat_url, external_chat_url
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="⚙️ Мои данные", callback_data="cabinet:profile")],
             [
+                InlineKeyboardButton(text="🧭 Мой вектор", callback_data="vector:home"),
                 InlineKeyboardButton(text="✅ Задачи", callback_data="cabinet:tasks"),
-                InlineKeyboardButton(text="🎓 Портфолио", callback_data="cabinet:portfolio"),
             ],
             [
                 InlineKeyboardButton(text="⭐ Баллы", callback_data="cabinet:points"),
-                InlineKeyboardButton(text="🏅 Знаки", callback_data="cabinet:achievements"),
+                InlineKeyboardButton(text="🏆 Рейтинг", callback_data="cabinet:rating"),
             ],
-            [InlineKeyboardButton(text="🏆 Рейтинг", callback_data="cabinet:rating")],
+            [
+                InlineKeyboardButton(text="🎓 Портфолио", callback_data="cabinet:portfolio"),
+                InlineKeyboardButton(text="⚙️ Мои данные", callback_data="cabinet:profile"),
+            ],
             [InlineKeyboardButton(text="← Главное меню", callback_data="menu:main")],
         ]
     )

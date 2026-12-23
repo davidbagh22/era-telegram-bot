@@ -35,7 +35,7 @@ def test_admin_has_native_shortcuts_even_with_the_app_enabled():
         hub = buttons(admin_hub_keyboard(miniapp_url)) + buttons(admin_hub_keyboard(miniapp_url, expanded=True))
         assert {'admin:applications', 'admin:management:open'} <= {b.callback_data for b in hub}
         inline = buttons(main_inline_keyboard(miniapp_url=miniapp_url, admin=True))
-        assert {'admin:applications', 'admin:management:open'} <= {b.callback_data for b in inline}
+        assert 'admin:hub:open' in {b.callback_data for b in inline}
         assert not any(b.text == '📥 Заявки' for b in buttons(main_reply_keyboard(miniapp_url)))
         if miniapp_url:
             assert any(b.web_app and b.text == '🔥 Открыть ЭРА' for b in inline)

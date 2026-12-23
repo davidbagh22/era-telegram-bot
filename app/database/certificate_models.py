@@ -14,7 +14,8 @@ class CertificateIssue(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-    event_id: Mapped[int] = mapped_column(ForeignKey("events.id"), index=True)
+    # NULL only for the automatic «Участник ЭРА» certificate at 1000 points.
+    event_id: Mapped[int | None] = mapped_column(ForeignKey("events.id"), index=True)
     portfolio_item_id: Mapped[int] = mapped_column(ForeignKey("portfolio_items.id"))
     basis_key: Mapped[str] = mapped_column(String(100), index=True)
     revision: Mapped[int] = mapped_column(default=1)

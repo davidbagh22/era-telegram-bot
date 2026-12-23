@@ -6,6 +6,7 @@ import { useAsync, type AsyncState } from "../hooks/useAsync";
 import type { DashboardData } from "../types/admin";
 import type { AdminMetricKey } from "../types/adminMetrics";
 import { AdminAllToolsScreen, ALL_ADMIN_TOOLS, type AdminSectionName, type AdminToolKey } from "./admin/AdminAllToolsScreen";
+import { GoalsBoard } from "./leader/GoalsBoard";
 import { AdminAnalyticsHome } from "./admin/AdminAnalyticsHome";
 import type { AnalyticsHubAction } from "./admin/AdminAnalyticsHubScreen";
 import { AdminApplicationsScreen } from "./admin/AdminApplicationsScreen";
@@ -23,6 +24,7 @@ import { AdminMiniAppEditorScreen } from "./admin/AdminMiniAppEditorScreen";
 import { AdminOffersScreen, type OffersSection } from "./admin/AdminOffersScreen";
 import { AdminOfficesScreen } from "./admin/AdminOfficesScreen";
 import { AdminPeopleHub } from "./admin/AdminPeopleHub";
+import { AdminTeamHub } from "./admin/AdminTeamHub";
 import { AdminProjectsScreen } from "./admin/AdminProjectsScreen";
 import { AdminSurveysScreen } from "./admin/AdminSurveysScreen";
 import { AdminTasksScreen, type TasksSection } from "./admin/AdminTasksScreen";
@@ -42,6 +44,7 @@ const SECTION_TAB: Record<AdminSectionName, AdminGroup> = {
   События: "events",
   Рассылки: "broadcasts",
   Люди: "people",
+  Команда: "team",
 };
 
 const TAB_BACK_LABEL: Record<AdminGroup, string> = {
@@ -49,11 +52,13 @@ const TAB_BACK_LABEL: Record<AdminGroup, string> = {
   events: "К событиям",
   broadcasts: "К рассылкам",
   people: "К людям",
+  team: "К команде",
 };
 
 const TOOL_TAB = Object.fromEntries(ALL_ADMIN_TOOLS.map((tool) => [tool.key, SECTION_TAB[tool.group]])) as Record<AdminToolKey, AdminGroup>;
 
-const TASK_TOOLS: Partial<Record<AdminToolKey, TasksSection>> = {
+const TASK_TOOLS: Partial<Record<AdminToolKey, TasksSection | null>> = {
+  tasks: null,
   "tasks-leaders": "leaders",
   "tasks-create": "create",
   "tasks-review": "review",
@@ -78,7 +83,7 @@ const EVENT_TOOLS: Partial<Record<AdminToolKey, EventsSection>> = {
 };
 
 type EmptyTools = Record<AdminGroup, AdminToolKey | null>;
-const NO_TOOLS: EmptyTools = { analytics: null, events: null, broadcasts: null, people: null };
+const NO_TOOLS: EmptyTools = { analytics: null, events: null, broadcasts: null, people: null, team: null };
 
 type InitialAdminRoute = {
   tab: AdminGroup;
@@ -110,11 +115,12 @@ function initialAdminRoute(): InitialAdminRoute {
     applicationId: null,
   };
   if (section === "applications") return { ...base, tab: "people", tool: "applications", applicationId: positiveId(query.get("applicationId")) };
-  if (section === "team-tasks") return { ...base, tab: "people", tool: "tasks-leaders" };
-  if (section === "offices") return { ...base, tab: "people", tool: "offices" };
-  if (section === "appoint-leader") return { ...base, tab: "people", tool: "appoint-leader" };
-  if (section === "people" || section === "tasks") return { ...base, tab: "people" };
-  if (section === "create-task") return { ...base, tab: "people", tool: "tasks-create", tasksOpenCreate: true };
+  if (section === "team-tasks") return { ...base, tab: "team", tool: "tasks-leaders" };
+  if (section === "offices") return { ...base, tab: "team", tool: "offices" };
+  if (section === "appoint-leader") return { ...base, tab: "team", tool: "appoint-leader" };
+  if (section === "people") return { ...base, tab: "people" };
+  if (section === "tasks" || section === "team") return { ...base, tab: "team" };
+  if (section === "create-task") return { ...base, tab: "team", tool: "tasks-create", tasksOpenCreate: true };
   if (section === "events") return { ...base, tab: "events" };
   if (section === "create-event") return { ...base, tab: "events", eventsLaunch: { section: "create" } };
   if (section === "broadcast") return { ...base, tab: "broadcasts", broadcastsView: "compose" };
@@ -122,7 +128,7 @@ function initialAdminRoute(): InitialAdminRoute {
   return base;
 }
 
-export function AdminScreen() {
+export function AdminScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: boolean; onTask?: (id: number) => void } = {}) {
   const [launchRoute] = useState<InitialAdminRoute>(() => initialAdminRoute());
   const [group, setGroup] = useState<AdminGroup>(launchRoute.tab);
   const [toolByTab, setToolByTab] = useState<EmptyTools>(() => (
@@ -148,7 +154,7 @@ export function AdminScreen() {
       : dashboardRequest;
   const pendingApplications = dashboard.status === "ready" ? (dashboard.data.metrics.users_pending ?? null) : null;
 
-  const scrollByTab = useRef<Record<AdminGroup, number>>({ analytics: 0, events: 0, broadcasts: 0, people: 0 });
+  const scrollByTab = useRef<Record<AdminGroup, number>>({ analytics: 0, events: 0, broadcasts: 0, people: 0, team: 0 });
 
   const showTab = (next: AdminGroup, resetScroll = false) => {
     scrollByTab.current[group] = window.scrollY;
@@ -249,7 +255,7 @@ export function AdminScreen() {
     const back = () => returnToHub(tab);
     const backLabel = TAB_BACK_LABEL[tab];
     const taskSection = TASK_TOOLS[tool];
-    if (taskSection) {
+    if (taskSection !== undefined) {
       return (
         <AdminTasksScreen
           key={`${tool}:${tasksOpenCreate ? "open" : "closed"}`}
@@ -315,6 +321,7 @@ export function AdminScreen() {
       <div className="era-admin-content" data-admin-content data-admin-section={group}>
         {activeTool ? renderTool(group, activeTool) : (
           <>
+            {goalsEnabled && group === "analytics" && analyticsView.kind === "home" && <GoalsBoard onTask={onTask} />}
             {group === "analytics" && (
               analyticsView.kind === "decisions" ? (
                 <AdminDecisionQueueScreen
@@ -369,8 +376,11 @@ export function AdminScreen() {
             )}
 
             {group === "people" && (
-              <AdminPeopleHub
-                pendingApplications={pendingApplications}
+              <AdminPeopleHub pendingApplications={pendingApplications} onOpen={(key) => openTool(key)} />
+            )}
+
+            {group === "team" && (
+              <AdminTeamHub
                 onOpen={(key) => openTool(key)}
                 onCreateLeaderTask={() => openTool("tasks-leaders", { openCreate: true })}
                 onCreateParticipantTask={() => openTool("tasks-create", { openCreate: true })}

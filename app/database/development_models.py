@@ -215,17 +215,6 @@ class PersonalNote(TimestampMixin, Base):
     remind_after_months: Mapped[int | None] = mapped_column(Integer)
 
 
-class Recommendation(TimestampMixin, Base):
-    __tablename__ = "recommendations"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    semantic_tag: Mapped[str] = mapped_column(String(64), unique=True, index=True)
-    family: Mapped[str] = mapped_column(String(64), index=True)
-    title: Mapped[str] = mapped_column(String(255))
-    experiment: Mapped[str] = mapped_column(Text)
-    active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
-
-
 class RecommendationHistory(TimestampMixin, Base):
     __tablename__ = "recommendation_history"
 
@@ -257,16 +246,6 @@ class AdminVisibilitySetting(TimestampMixin, Base):
     summary_visible: Mapped[bool] = mapped_column(Boolean, default=True)
     interests_visible: Mapped[bool] = mapped_column(Boolean, default=True)
     goals_visible: Mapped[bool] = mapped_column(Boolean, default=True)
-
-
-class AnalyticsSnapshot(TimestampMixin, Base):
-    __tablename__ = "analytics_snapshots"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    period: Mapped[str] = mapped_column(String(32), index=True)
-    cohort_key: Mapped[str] = mapped_column(String(128), index=True)
-    sample_size: Mapped[int] = mapped_column(Integer)
-    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
 
 
 class DevelopmentAuditLog(TimestampMixin, Base):

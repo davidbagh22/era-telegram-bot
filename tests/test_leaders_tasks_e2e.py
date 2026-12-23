@@ -184,9 +184,16 @@ class LeadersTasksEndToEndTests(unittest.IsolatedAsyncioTestCase):
             remind_moment = due - timedelta(hours=23, minutes=50)
             r_stats = await run_leaders_task_reminders(bot, self.settings, self.sessions, now=remind_moment)
             self.assertEqual(r_stats["deadline"], 1)
+            # The task's author (admin) is also told about the deadline (2026-12).
+            author_calls = [c for c in bot.send_message.await_args_list if c.args and c.args[0] == self.admin.telegram_id]
+            author_calls += [c for c in bot.send_message.await_args_list if c.kwargs.get("chat_id") == self.admin.telegram_id]
+            self.assertEqual(len(author_calls), 1)
             # Re-running same slot does not duplicate.
             r_stats2 = await run_leaders_task_reminders(bot, self.settings, self.sessions, now=remind_moment + timedelta(minutes=5))
             self.assertEqual(r_stats2["deadline"], 0)
+            author_calls = [c for c in bot.send_message.await_args_list if c.args and c.args[0] == self.admin.telegram_id]
+            author_calls += [c for c in bot.send_message.await_args_list if c.kwargs.get("chat_id") == self.admin.telegram_id]
+            self.assertEqual(len(author_calls), 1)
             bot.send_message.side_effect = None
             bot.send_message.return_value = SimpleNamespace(message_id=902)
 
@@ -312,6 +319,33 @@ class LeadersTasksEndToEndTests(unittest.IsolatedAsyncioTestCase):
             monday = datetime(2026, 11, 30, 9, 5, tzinfo=ZoneInfo("Asia/Yerevan"))
             self.assertTrue(await send_leaders_monday_summary(bot, self.settings, self.sessions, now=monday))
             self.assertFalse(await send_leaders_monday_summary(bot, self.settings, self.sessions, now=monday))
+
+    async def test_daily_digest_only_for_new_urgent_items_and_repeats_unresolved_on_monday(self) -> None:
+        bot = SimpleNamespace(send_message=AsyncMock(return_value=SimpleNamespace(message_id=1)))
+        tuesday = datetime(2026, 12, 1, 9, 5, tzinfo=ZoneInfo("Asia/Yerevan"))
+
+        async def digest(days: int) -> int:
+            return await send_daily_admin_action_digest(
+                bot, self.settings, self.sessions, now=tuesday + timedelta(days=days), force=True)
+
+        def task(title: str, status: str, **extra) -> Task:
+            return Task(title=title, description="x", creator_id=self.admin.id, status=status, **extra)
+
+        with patch("app.services.notification_service._session_factory", return_value=self.sessions):
+            async with self.sessions() as session:
+                session.add(task("Свежий результат", TaskStatus.REVIEW, updated_at=tuesday - timedelta(hours=2)))
+                await session.commit()
+            self.assertEqual(await digest(0), 0)  # nothing urgent yet
+            self.assertEqual(await digest(1), 1)  # the result has waited for more than a day
+            self.assertEqual(await digest(2), 0)  # same list, no repeat
+            async with self.sessions() as session:
+                session.add(task("Новая просрочка", TaskStatus.IN_PROGRESS, deadline=tuesday + timedelta(days=2)))
+                await session.commit()
+            self.assertEqual(await digest(3), 1)
+            text = bot.send_message.call_args.args[1]
+            self.assertLess(text.index("Новая просрочка"), text.index("Свежий результат"))
+            self.assertEqual(await digest(4), 0)
+            self.assertEqual(await digest(6), 1)  # Monday reminds about everything unresolved
 
     async def test_delivery_error_exposed_and_retry_respects_review_required(self) -> None:
         from app.database.models import TaskDelivery

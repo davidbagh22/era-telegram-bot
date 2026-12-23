@@ -95,14 +95,27 @@ class Settings(BaseSettings):
     # verified chairman account (ERA_CHAIR_USER_ID). Never inferred from ADMIN_IDS.
     event_registration_owner_telegram_id: int | None = Field(default=None, gt=0)
     event_registration_owner_excel_enabled: bool = True
-    # After an event ends the same owner (and the event's responsible person) is
-    # asked who gets a certificate. Participants receive nothing until confirmed.
+    # After an event ends, everyone with confirmed attendance gets a certificate
+    # automatically; the owner and the responsible person get one notice and can
+    # choose people whose attendance was not marked.
     post_event_certificate_review_enabled: bool = True
+    # OFF returns to the fully manual choice for every event.
+    post_event_certificate_auto_enabled: bool = True
 
     # One feature-flag mechanism for participant-facing optional modules.
     # Valid values: OFF / TESTERS / ALL. Testers are explicit and never
     # inferred from administrator privileges.
     games_rewards_enabled: bool = False  # Enable only after ledger QA
+    feature_goals_2027: str = "OFF"
+    department_task_delivery_enabled: bool = False
+    recruitment_2027_delivery_enabled: bool = False
+    # Application PDFs go only to the chair's private chat and do not need member mailings switched on.
+    recruitment_2027_chair_delivery_enabled: bool = True
+    goals_2027_reminders_enabled: bool = False
+    goals_2027_digest_hour: int = Field(default=10, ge=0, le=23)
+    goals_2027_followup_hour: int = Field(default=17, ge=0, le=23)
+    # Position key -> exact chair-approved UserOffice.id, never a Telegram id.
+    goals_2027_appointments: dict[str, int] = Field(default_factory=dict)
     feature_management_reports: str = "OFF"
     # #565 ops-only admin DM when green main CI is LIVE-stale beyond SLO. Default OFF.
     feature_render_live_stale_alerts: str = "OFF"
@@ -123,9 +136,14 @@ class Settings(BaseSettings):
     # silently materialise or change existing participants' point tasks.
     event_wizard_sync_event_ids: IdList = Field(default_factory=list)
     feature_games: str = "OFF"  # OFF until production smoke test and content review 
-    feature_auctions: str = "ALL"
-    feature_rewards: str = "ALL"
-    feature_era_pro: str = "ALL"
+    # 2026-12: hidden by the owner's decision (simpler app). Data stays; set
+    # the env var to ALL to bring a module back.
+    feature_auctions: str = "OFF"
+    feature_rewards: str = "OFF"
+    feature_era_pro: str = "OFF"
+    feature_literature: str = "OFF"
+    feature_opportunities: str = "OFF"
+    feature_badges: str = "OFF"
     feature_surveys: str = "ALL"
     feature_vector: str = "ALL"
     feature_referrals: str = "ALL"
@@ -153,6 +171,9 @@ class Settings(BaseSettings):
         "feature_auctions",
         "feature_rewards",
         "feature_era_pro",
+        "feature_literature",
+        "feature_opportunities",
+        "feature_badges",
         "feature_surveys",
         "feature_vector",
         "feature_referrals",
@@ -168,6 +189,7 @@ class Settings(BaseSettings):
         return mode
 
     @field_validator(
+        "feature_goals_2027",
         "feature_management_reports",
         "feature_render_live_stale_alerts",
         "feature_quick_registration",

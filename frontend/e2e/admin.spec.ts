@@ -9,7 +9,7 @@ function profileTab(page: import("@playwright/test").Page) {
     .getByRole("button", { name: "Я", exact: true });
 }
 
-function adminTab(page: import("@playwright/test").Page, name: "Аналитика" | "События" | "Рассылки" | "Люди") {
+function adminTab(page: import("@playwright/test").Page, name: "Аналитика" | "События" | "Рассылки" | "Люди" | "Команда") {
   return page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name, exact: true });
 }
 
@@ -74,8 +74,8 @@ test("admin opens on Аналитика with «Нужно внимание» fir
   await enterAdminWorkspace(page);
 
   const nav = page.getByRole("navigation", { name: "Разделы управления ЭРА" });
-  await expect(nav.getByRole("button")).toHaveCount(4);
-  for (const name of ["Аналитика", "События", "Рассылки", "Люди"] as const) {
+  await expect(nav.getByRole("button")).toHaveCount(5);
+  for (const name of ["Аналитика", "События", "Рассылки", "Люди", "Команда"] as const) {
     await expect(adminTab(page, name)).toBeVisible();
   }
   await expect(adminTab(page, "Аналитика")).toHaveAttribute("aria-current", "page");
@@ -115,7 +115,9 @@ test("admin opens on Аналитика with «Нужно внимание» fir
   await adminTab(page, "Люди").click();
   await expect(page.getByRole("heading", { level: 1, name: "Люди" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Участники/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Команда и права/ })).toBeVisible();
+  await adminTab(page, "Команда").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Команда" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Должности/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Контроль" })).toHaveCount(0);
 });
 
@@ -201,7 +203,7 @@ test("each section's primary action jumps directly to broadcast, task creation, 
   await expect(page.getByRole("heading", { name: "Написать рассылку" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Проверить и отправить" })).toBeVisible();
 
-  await adminTab(page, "Люди").click();
+  await adminTab(page, "Команда").click();
   await page.getByRole("button", { name: "＋ Дать задачу" }).click();
   await page.getByRole("button", { name: /Задание участнику/ }).click();
   await expect(page.getByRole("heading", { name: "Задания участникам" })).toBeVisible();
@@ -515,7 +517,7 @@ test("leaders workcenter creates a task and confirms a separate leader status", 
 
 test("admin can remove an open task in Люди → Задания участникам with confirmation and undo", async ({ page }) => {
   await enterAdminWorkspace(page);
-  await adminTab(page, "Люди").click();
+  await adminTab(page, "Команда").click();
   await page.getByRole("button", { name: "＋ Дать задачу" }).click();
   await page.getByRole("button", { name: /Задание участнику/ }).click();
 
@@ -542,4 +544,44 @@ test("admin can remove an open task in Люди → Задания участн�
 
   await page.getByRole("button", { name: "Вернуть", exact: true }).click();
   await expect(card).toBeVisible();
+});
+
+test("Люди groups similar tools and folds closed empty posts away", async ({ page }) => {
+  const office = (id: number, title: string, mode: string, occupied: number, applications: number) => ({
+    id, title, description: null, recruitment_mode: mode, occupied, capacity: null, application_count: applications,
+    assignments: [], responsibilities: null, workload: null, application_deadline: null, is_public: null,
+  });
+  await page.route("**/api/v1/admin/recruitment/offices", (route) => route.fulfill({ json: [
+    office(-1, "Председатель", "closed", 1, 0),
+    office(-2, "Руководитель проектов", "manual", 0, 3),
+    office(-3, "Пресс-секретарь", "closed", 0, 0),
+    office(-4, "Член Совета", "closed", 0, 0),
+  ] }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await enterAdminWorkspace(page);
+  await adminTab(page, "Люди").click();
+  for (const name of [/^Участники/, /^Заявки/, /^Проекты/]) {
+    await expect(page.getByRole("button", { name }).first()).toBeVisible();
+  }
+  // Team tools live in their own «Команда» window (2026-12).
+  await expect(page.getByRole("button", { name: /^Должности/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Задачи/ })).toHaveCount(0);
+  await adminTab(page, "Команда").click();
+  for (const name of [/^Задачи/, /^Лидеры и Пульс/, /^Цели месяца/, /^Должности/, /^Департаменты/, /^Права/]) {
+    await expect(page.getByRole("button", { name })).toBeVisible();
+  }
+  if (process.env.E2E_SCREENSHOT_DIR) {
+    await page.screenshot({ path: `${process.env.E2E_SCREENSHOT_DIR}/people.png`, fullPage: true });
+  }
+
+  await page.getByRole("button", { name: /^Должности/ }).click();
+  await expect(page.getByText("Председатель", { exact: true })).toBeVisible();
+  await expect(page.getByText("Руководитель проектов", { exact: true })).toBeVisible();
+  await expect(page.getByText("Закрытые · 2")).toBeVisible();
+  await expect(page.getByText("Пресс-секретарь", { exact: true })).toBeHidden();
+  if (process.env.E2E_SCREENSHOT_DIR) {
+    await page.screenshot({ path: `${process.env.E2E_SCREENSHOT_DIR}/offices.png`, fullPage: true });
+  }
+  await page.getByText("Закрытые · 2").click();
+  await expect(page.getByText("Пресс-секретарь", { exact: true })).toBeVisible();
 });

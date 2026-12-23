@@ -648,22 +648,16 @@ def parse_confirmation_payload(payload: str) -> tuple[int, str] | None:
     return event_id, match[2]
 
 
-def confirmation_qr_png(link: str) -> bytes:
-    from io import BytesIO
-    import segno
-    output = BytesIO()
-    segno.make_qr(link, error='m').save(output, kind='png', scale=8, border=4)
-    return output.getvalue()
-
-
-async def confirmation_qr(session: AsyncSession, event_id: int, *, settings, telegram_id: int) -> tuple[str, bytes]:
+async def confirmation_code(session: AsyncSession, event_id: int, *, settings, telegram_id: int) -> tuple[str, str]:
+    """Code and one-tap bot link for the host. QR was removed by the owner (2026-12)."""
     if not attendance_v2_enabled(settings, telegram_id):
-        raise ValueError('attendance_qr_disabled')
+        raise ValueError('attendance_disabled')
     state = await lifecycle_state(session, event_id)
     if not state.confirmation_open or state.session is None or not state.session.attendance_code:
         raise ValueError('attendance_not_open')
-    link = f"https://t.me/{settings.bot_username or 'ERA_1bot'}?start={confirmation_payload(event_id, state.session.attendance_code)}"
-    return link, confirmation_qr_png(link)
+    code = state.session.attendance_code
+    link = f"https://t.me/{settings.bot_username or 'ERA_1bot'}?start={confirmation_payload(event_id, code)}"
+    return code, link
 
 
 async def deliver_attendance_notifications(bot: Bot, settings, session_factory) -> int:
@@ -708,9 +702,9 @@ async def deliver_attendance_notifications(bot: Bot, settings, session_factory) 
             eligible = {participant.telegram_id for _, participant in await _registered_users(session, event.id)}
             title = escape(payload['title'])
             body = (f'🔥 Мероприятие начинается\n\n{title}\n📍 {escape(payload["location"])}\n\n'
-                    'Вы зарегистрированы. После завершения ведущий даст код или QR для подтверждения посещения.'
+                    'Вы зарегистрированы. После завершения ведущий даст код для подтверждения посещения.'
                     if payload['phase'] == 'start' else
-                    f'✅ Мероприятие завершено\n\n{title}\n\nЕсли вы были на месте, получите код или QR у ведущего и подтвердите посещение. Баллы начисляются один раз.')
+                    f'✅ Мероприятие завершено\n\n{title}\n\nСпасибо, что были с нами! Если вы были на месте, получите код у ведущего и подтвердите посещение. Баллы начисляются один раз.')
             retry = needs_attention = False
             for recipient in sorted(set(payload['recipients']) & eligible):
                 keyboard = _event_button(settings.effective_miniapp_url, event.id)

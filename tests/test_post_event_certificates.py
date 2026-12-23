@@ -1,5 +1,5 @@
 import asyncio
-from datetime import date, datetime, time, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -98,7 +98,7 @@ def test_scan_creates_one_request_per_freshly_ended_event_and_notifies_owner_onc
                 assert keys == {
                     f"post-event-certs:review:{d.ended.id}", f"post-event-certs:notice-done:{d.ended.id}",
                     f"post-event-certs:review:{d.late.id}", f"post-event-certs:notice-done:{d.late.id}",
-                    f"post-event-certs:review:{d.old.id}", service.BACKFILL_KEY,
+                    f"post-event-certs:review:{d.old.id}", service.BACKFILL_KEY, service.AUTO_SINCE_KEY,
                 }
                 review = await service.load_review(session, d.ended.id)
                 assert review.value["state"] == "open"
@@ -112,6 +112,7 @@ def test_scan_creates_one_request_per_freshly_ended_event_and_notifies_owner_onc
                          if c.kwargs["delivery_key"].startswith(f"post-event-certs:notice:{d.ended.id}:"))
             assert "Форум лидеров" in first.args[3] and "Зарегистрировались: 3" in first.args[3]
             assert "Отметили присутствие: 1" in first.args[3]
+            assert "команде Медиа" in first.args[3]
             assert first.kwargs["reply_markup"].inline_keyboard[0][0].callback_data == f"pec:v:{d.ended.id}:0"
         finally:
             await engine.dispose()
@@ -701,6 +702,126 @@ def test_attendance_survives_certificate_enqueue_failure():
                     EventRegistration.event_id == event.id, EventRegistration.user_id == participant.id))
                 assert registration.status == RegistrationStatus.ATTENDED
                 assert await session.scalar(select(func.count()).select_from(CertificateIssue)) == 0
+        finally:
+            await engine.dispose()
+    run(scenario())
+
+
+async def _scan_twice(d, factory, send, *, second=NOW):
+    """The first scan only starts automatic issuing; the second one sees ended events."""
+    with patch("app.services.notification_service.safe_send_once", send):
+        await service.scan_ended_events(SimpleNamespace(), d.settings, factory, now=NOW - timedelta(days=1))
+        await service.scan_ended_events(SimpleNamespace(), d.settings, factory, now=second)
+
+
+async def _issued(session, event):
+    return sorted(await session.scalars(select(CertificateIssue.user_id).where(CertificateIssue.event_id == event.id)))
+
+
+def test_confirmed_attendance_gets_certificate_automatically_and_late_marks_too():
+    async def scenario():
+        engine, factory = await make_db()
+        try:
+            async with factory() as session:
+                d = await seed(session)
+            send = AsyncMock(return_value=sent())
+            await _scan_twice(d, factory, send)
+            async with factory() as session:
+                assert await _issued(session, d.ended) == [d.ann.id]  # registered only, waitlist, cancelled: nothing
+                assert await _issued(session, d.old) == []  # ended before the feature started
+                pending = list(await session.scalars(select(AppSetting.key).where(
+                    AppSetting.key.like("event-certificate:pending:%"))))
+                assert len(pending) == 1
+            notices = [c.args[3] for c in send.await_args_list if "Форум лидеров" in c.args[3]]
+            assert len(notices) == 2 and all(
+                "Сертификат выдан: 1" in t and "Посещение не подтверждено: 1" in t and "📸" in t for t in notices)
+            # Attendance marked four days later: issued by the next scan, without a second notice.
+            async with factory() as session:
+                reg = await session.scalar(select(EventRegistration).where(
+                    EventRegistration.event_id == d.ended.id, EventRegistration.user_id == d.boris.id))
+                reg.status = RegistrationStatus.ATTENDED
+                await session.commit()
+            before = send.await_count
+            with patch("app.services.notification_service.safe_send_once", send):
+                for _ in range(2):
+                    await service.scan_ended_events(SimpleNamespace(), d.settings, factory, now=NOW + timedelta(days=4))
+            assert send.await_count == before
+            async with factory() as session:
+                assert await _issued(session, d.ended) == sorted([d.ann.id, d.boris.id])
+        finally:
+            await engine.dispose()
+    run(scenario())
+
+
+@pytest.mark.parametrize("off", ["event_switch", "setting"])
+def test_automatic_issue_can_be_switched_off_and_falls_back_to_manual_choice(off):
+    async def scenario():
+        engine, factory = await make_db()
+        try:
+            async with factory() as session:
+                d = await seed(session)
+                if off == "event_switch":
+                    session.add(EventExperience(event_id=d.ended.id, issue_certificate=False))
+                    await session.commit()
+            if off == "setting":
+                d.settings.post_event_certificate_auto_enabled = False
+            send = AsyncMock(return_value=sent())
+            await _scan_twice(d, factory, send)
+            async with factory() as session:
+                assert await _issued(session, d.ended) == []
+                review = await service.load_review(session, d.ended.id)
+                assert review.value["state"] == "open" and review.value["selected"] == [d.ann.id]
+        finally:
+            await engine.dispose()
+    run(scenario())
+
+
+def test_automatic_issue_never_replaces_a_revoked_certificate():
+    async def scenario():
+        engine, factory = await make_db()
+        try:
+            async with factory() as session:
+                d = await seed(session)
+                issue, _created = await certificate_service.issue_post_event_certificate(
+                    session, d.owner, user_id=d.ann.id, event_id=d.ended.id)
+                issue.status = "revoked"
+                await session.commit()
+            await _scan_twice(d, factory, AsyncMock(return_value=sent()))
+            async with factory() as session:
+                rows = list(await session.scalars(select(CertificateIssue).where(CertificateIssue.event_id == d.ended.id)))
+                assert [r.status for r in rows] == ["revoked"]
+        finally:
+            await engine.dispose()
+    run(scenario())
+
+
+def test_queue_renders_one_pdf_at_a_time_with_pauses_and_small_batches():
+    async def scenario():
+        engine, factory = await make_db()
+        try:
+            async with factory() as session:
+                d = await seed(session)
+                for index in range(certificate_service.DELIVERIES_PER_RUN + 2):
+                    person = User(telegram_id=9500 + index, first_name=f"Гость {index}",
+                                  application_status=ApplicationStatus.APPROVED)
+                    session.add(person)
+                    await session.flush()
+                    session.add(EventRegistration(event_id=d.ended.id, user_id=person.id,
+                                                  status=RegistrationStatus.ATTENDED))
+                    await session.flush()
+                    await certificate_service.issue_post_event_certificate(
+                        session, d.owner, user_id=person.id, event_id=d.ended.id, automatic=True)
+                await session.commit()
+            steps = []
+            with (patch("app.services.certificate_pdf_service.build_certificate_pdf",
+                        side_effect=lambda *a, **k: steps.append("pdf") or b"%PDF"),
+                  patch("app.services.certificate_service.asyncio.sleep",
+                        AsyncMock(side_effect=lambda _s: steps.append("pause"))),
+                  patch("app.services.notification_service.safe_send_once", AsyncMock(return_value=sent()))):
+                await certificate_service.deliver_requested_certificates(SimpleNamespace(), d.settings, factory)
+                assert steps == ["pdf"] + ["pause", "pdf"] * (certificate_service.DELIVERIES_PER_RUN - 1)
+                await certificate_service.deliver_requested_certificates(SimpleNamespace(), d.settings, factory)
+            assert steps.count("pdf") == certificate_service.DELIVERIES_PER_RUN + 2
         finally:
             await engine.dispose()
     run(scenario())

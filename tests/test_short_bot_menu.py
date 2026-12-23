@@ -59,12 +59,25 @@ def test_persistent_reply_keyboard_has_exactly_two_buttons(url, kwargs):
 
 
 def test_help_hub_keeps_every_old_reply_entry_as_inline_buttons():
+    from app.keyboards.bot_shell import admin_hub_keyboard, contact_keyboard, team_keyboard
+    from app.keyboards.participant import journey_keyboard
+
     participant = {b.callback_data for b in _inline(help_hub_keyboard(URL))}
-    assert {"events:list", "cabinet:open", "offers:menu", "contact:menu", "faq:home", "nav:guide"} <= participant
+    assert participant == {"events:list", "cabinet:open", "team:menu", "contact:menu"}
+    one_hop = participant | {
+        b.callback_data
+        for markup in (journey_keyboard(), contact_keyboard(), team_keyboard())
+        for b in _inline(markup)
+    }
+    assert {"vector:home", "cabinet:rating", "faq:home", "nav:guide",
+            "departments:menu", "department:chats", "team:offices"} <= one_hop
     assert "wc:home" not in participant and "admin:hub:open" not in participant
 
+    leader = {b.callback_data for b in _inline(help_hub_keyboard(URL, leaders=True))}
+    assert "wc:home" in leader
     roles = _inline(help_hub_keyboard(URL, admin=True, leaders=True, media_chair=True))
-    assert {"wc:home", "media:leader", "admin:hub:open"} <= {b.callback_data for b in roles}
+    assert {"media:leader", "admin:hub:open"} <= {b.callback_data for b in roles}
+    assert "wc:home" in {b.callback_data for b in _inline(admin_hub_keyboard(URL, expanded=True))}
 
     open_label = {b.text for b in _inline(help_hub_keyboard(URL, anniversary=True))}
     ticket_label = {b.text for b in _inline(help_hub_keyboard(URL, anniversary=True, anniversary_registered=True))}

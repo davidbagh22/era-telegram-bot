@@ -7,7 +7,7 @@ import { installTelegramStub } from "./helpers_telegram";
 test.use({ ...devices["iPhone 13"] });
 
 const ADMIN_TELEGRAM_ID = 900003;
-const TABS = ["Аналитика", "События", "Рассылки", "Люди"] as const;
+const TABS = ["Аналитика", "События", "Рассылки", "Люди", "Команда"] as const;
 const WIDTHS = [320, 360, 390] as const;
 
 async function enterAdmin(page: Page) {
@@ -81,17 +81,17 @@ for (const width of WIDTHS) {
     await nav.getByRole("button", { name: "Рассылки", exact: true }).click();
     await expectClear(page, `Рассылки → Написать @${width}`);
 
-    await nav.getByRole("button", { name: "Люди", exact: true }).click();
+    await nav.getByRole("button", { name: "Команда", exact: true }).click();
     await page.getByRole("button", { name: "＋ Дать задачу" }).click();
     await page.getByRole("button", { name: /Задание участнику/ }).click();
     await expect(page.getByLabel("Название")).toBeVisible();
-    await expectClear(page, `Люди → Дать задачу @${width}`);
+    await expectClear(page, `Команда → Дать задачу @${width}`);
   });
 }
 
 test("open task form fields all have visible labels and stay inside the card on iPhone WebKit", async ({ page }) => {
   await enterAdmin(page);
-  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Люди", exact: true }).click();
+  await page.getByRole("navigation", { name: "Разделы управления ЭРА" }).getByRole("button", { name: "Команда", exact: true }).click();
   await page.getByRole("button", { name: "＋ Дать задачу" }).click();
   await page.getByRole("button", { name: /Задание участнику/ }).click();
   await expect(page.getByLabel("Название")).toBeVisible();

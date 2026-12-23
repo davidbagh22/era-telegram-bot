@@ -94,17 +94,3 @@ class SavedOpportunity(TimestampMixin, Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     initiative_id: Mapped[int] = mapped_column(ForeignKey("partner_initiatives.id"), index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
-
-
-class PartnerTask(TimestampMixin, Base):
-    __tablename__ = "partner_tasks"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    partner_id: Mapped[int] = mapped_column(ForeignKey("partners.id"), index=True)
-    title: Mapped[str] = mapped_column(String(255), index=True)
-    description: Mapped[str] = mapped_column(Text)
-    source_url: Mapped[str | None] = mapped_column(String(500))
-    points: Mapped[int] = mapped_column(Integer, default=0)
-    deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
-    is_active: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, index=True)

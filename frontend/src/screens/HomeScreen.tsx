@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchDailyQuote, fetchEvents } from "../api/client";
+import { CommunityFigures } from "./CommunityFigures";
 import { Avatar } from "../components/Avatar";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
@@ -281,6 +282,7 @@ export function HomeScreen({
           </button>
         </div>
       </header>
+      {user.features?.goals_2027 && <CommunityFigures key={user.id} onTask={onOpenTask} />}
 
       <section aria-label="Твоя орбита" style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "0.5rem 0.75rem" }}>
@@ -310,8 +312,8 @@ export function HomeScreen({
                   padding: "0.3rem 0.7rem",
                   border: "none",
                   borderRadius: "var(--era-radius-pill)",
-                  background: viewMode === mode ? "var(--era-selected)" : "transparent",
-                  color: viewMode === mode ? "var(--era-cyan)" : "var(--era-text-secondary)",
+                  background: viewMode === mode ? "#ffffff" : "transparent",
+                  color: viewMode === mode ? "var(--era-primary)" : "var(--era-text-secondary)",
                   fontSize: "0.78rem",
                   fontWeight: 700,
                 }}
@@ -384,7 +386,7 @@ export function HomeScreen({
         <section aria-label="У меня сейчас" style={{ display: "flex", flexDirection: "column", gap: ".65rem" }}>
           <MonoLabel>У меня сейчас</MonoLabel>
           {data.next_step ? (
-            <Card gradient onClick={nextStepClick} style={{ padding: "1.15rem" }}>
+            <Card white onClick={nextStepClick} style={{ padding: "1.15rem" }}>
               <strong style={{ display: "block", fontSize: "1.1rem" }}>{data.next_step.title}</strong>
               <p style={{ margin: ".4rem 0 0", color: "var(--era-text-secondary)", fontSize: ".9rem", lineHeight: 1.5 }}>
                 {data.next_step.description}
@@ -452,6 +454,7 @@ export function HomeScreen({
           <TypographyFeedCard
             key={event.id}
             title={event.title}
+            date={event.event_date}
             dateLine={formatFeedDateLine({ date: event.event_date, time: event.event_time, endTime: event.end_time })}
             onClick={onOpenEvent ? () => onOpenEvent(event.id) : onOpenEvents}
           />

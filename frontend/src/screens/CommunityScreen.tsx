@@ -50,6 +50,7 @@ export function CommunityScreen({ initialSection = null, initialItemId = null, i
     );
   }
   if (me.status === "error") return <EmptyState text="Не удалось загрузить открытия." actionLabel="Повторить" onAction={me.reload} />;
+  if (initialSection === "literature" && !me.data.features.literature) return <DiscoverScreen user={me.data} />;
   if (initialSection === "literature") return <LiteratureScreen userId={me.data.id} number={initialItemId} />;
   if (initialSection === "games") return <GamesScreen />;
   if (!initialSection || initialSection === "leisure" || initialSection === "points") {

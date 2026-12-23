@@ -9,8 +9,9 @@ import { expect, test } from "@playwright/test";
 // through the real API, so this proves that half of the flow instead of
 // leaving it silently uncovered next to the two halves that are.
 const PARTICIPANT_TELEGRAM_ID = 900001;
+const CERTIFICATE_HOLDER_TELEGRAM_ID = 900011;
 
-test("participant's earned badge appears in their portfolio", async ({ page }) => {
+test("participant's achievements open; hidden badges stay out of view", async ({ page }) => {
   await page.goto(`/app/?devTelegramId=${PARTICIPANT_TELEGRAM_ID}`);
 
   const profileResponse = page.waitForResponse(
@@ -39,7 +40,9 @@ test("participant's earned badge appears in their portfolio", async ({ page }) =
   // in one long page. Verify both the navigation and the real awarded badge.
   await page.getByRole("button", { name: /Достижения/ }).click();
   await expect(page.getByRole("heading", { name: "Достижения" })).toBeVisible();
-  await expect(page.getByText("E2E Тестовый значок")).toBeVisible();
+  // Badges are hidden by default since 2026-12 (FEATURE_BADGES=OFF); the
+  // awarded badge stays in the data but is not shown among achievements.
+  await expect(page.getByText("E2E Тестовый значок")).toHaveCount(0);
 });
 
 test("profile dashboard cells fit a narrow mobile viewport", async ({ page }) => {
@@ -68,7 +71,9 @@ test("profile dashboard cells fit a narrow mobile viewport", async ({ page }) =>
 
 test("profile detail cards wrap long unbroken titles at 320px", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
-  await page.goto(`/app/?devTelegramId=${PARTICIPANT_TELEGRAM_ID}`);
+  // The readiness seed's certificate holder: certificates stay visible while
+  // badges are hidden by default (2026-12).
+  await page.goto(`/app/?devTelegramId=${CERTIFICATE_HOLDER_TELEGRAM_ID}`);
   await page.getByRole("button", { name: "Я", exact: true }).click();
   await page.getByRole("button", { name: /Достижения/ }).click();
   await expect(page.getByRole("heading", { name: "Достижения", exact: true })).toBeVisible();

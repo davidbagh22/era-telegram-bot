@@ -74,9 +74,12 @@ def test_leisure_is_accessible_from_both_bot_keyboards():
     reply_labels = [button.text for row in main_reply_keyboard().keyboard for button in row]
     assert "🎲 Досуг" not in reply_labels
     assert "📚 Литература" not in reply_labels
+    from app.keyboards.participant import journey_keyboard
     inline_buttons = [button for row in main_inline_keyboard().inline_keyboard for button in row]
-    assert any(button.callback_data == "leisure:home" for button in inline_buttons)
-    assert any(button.text == "🎲 Досуг" for button in inline_buttons)
+    assert any(button.callback_data == "cabinet:open" for button in inline_buttons)
+    me_buttons = [button for row in journey_keyboard().inline_keyboard for button in row]
+    # 2026-12: leisure is hidden from «Я»; the handler stays for old buttons.
+    assert not any(button.callback_data == "leisure:home" for button in me_buttons)
 
 
 def test_leisure_hides_game_link_until_public_launch():

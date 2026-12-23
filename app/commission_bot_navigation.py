@@ -231,7 +231,7 @@ class CommissionBotNavigation(CommissionBotUltimate):
             text += (
                 "\n<b>Модератору</b>\n"
                 "• ➕ Создать — подготовить публикацию или мероприятие.\n"
-                "• 📋 Регистрации — участники, QR check-in, посещаемость и CSV.\n"
+                "• 📋 Регистрации — участники, отметка посещения и CSV.\n"
             )
         if role in {"admin", "owner"}:
             text += (

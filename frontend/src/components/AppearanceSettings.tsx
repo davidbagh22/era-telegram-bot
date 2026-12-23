@@ -246,7 +246,7 @@ export function AppearanceSettings() {
                   onKeyDown={(event) => {
                     if (event.key === "Enter") onHexBlur();
                   }}
-                  placeholder="#c41e3a"
+                  placeholder="#e3173e"
                   style={{ minHeight: 38, height: 38, padding: "0.35rem 0.6rem", fontSize: "var(--era-text-sm)", minWidth: 0 }}
                 />
               </label>

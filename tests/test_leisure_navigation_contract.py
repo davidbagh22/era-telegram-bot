@@ -7,7 +7,7 @@ from app.handlers.book_club import _keyboard as literature_keyboard
 from app.handlers.era_game_room import menu_markup
 from app.handlers.era_leisure import _markup
 from app.keyboards.bot_shell import help_hub_keyboard, main_inline_keyboard, main_reply_keyboard
-from app.keyboards.participant import main_inline_keyboard as compatibility_menu
+from app.keyboards.participant import journey_keyboard, main_inline_keyboard as compatibility_menu
 
 
 def buttons(markup):
@@ -18,7 +18,8 @@ def test_main_menu_has_one_leisure_entry_and_no_flat_literature():
     for url in ("", "https://era.example/app/"):
         for admin in (False, True):
             root = buttons(main_inline_keyboard(admin=admin, miniapp_url=url))
-            assert sum(button.callback_data == "leisure:home" for button in root) == 1
+            assert not any(button.callback_data == "leisure:home" for button in root)
+            assert sum(button.callback_data == "leisure:home" for button in buttons(journey_keyboard())) == 0
             assert not any(button.callback_data == "bookclub:home" for button in root)
             assert not any(button.callback_data == "bookclub:home" for button in buttons(compatibility_menu(admin=admin, miniapp_url=url)))
             reply = main_reply_keyboard(url, admin=admin)

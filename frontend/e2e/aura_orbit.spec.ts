@@ -14,8 +14,8 @@ test("orbit persists across sections; pause and reduced motion stop decorative w
   await expect(page.getByRole("heading", { name: "Твоя орбита" })).toBeVisible();
   const ambient = await page.locator(".era-orbit-ambient").elementHandle();
   const nav = page.getByRole("navigation", { name: "Основная навигация" });
-  await expect(nav.getByRole("button")).toHaveText(["Орбита", "Афиша", "Проекты", "Открытия", "Я"]);
-  for (const label of ["Афиша", "Открытия", "Я", "Орбита"]) {
+  await expect(nav.getByRole("button")).toHaveText(["Орбита", "Афиша", "Проекты", "Я"]);
+  for (const label of ["Афиша", "Проекты", "Я", "Орбита"]) {
     await nav.getByRole("button", { name: label, exact: true }).click();
     await expect.poll(() => ambient!.evaluate(el => el.isConnected)).toBe(true);
   }
@@ -30,22 +30,18 @@ test("orbit persists across sections; pause and reduced motion stop decorative w
   await expect(page.locator(".era-orbit-ambient")).toHaveAttribute("data-paused", "true");
 });
 
-test("discover reaches the real reading archive and fits mobile widths", async ({ page }, info) => {
+test("«Я» reaches the rating and the screens fit mobile widths", async ({ page }, info) => {
   await page.goto("/app/?devTelegramId=900001");
   await expect(page.getByRole("heading", { name: "Твоя орбита" })).toBeVisible();
   await expect(page.locator(".era-skeleton")).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: info.outputPath("aura-orbit-home.png"), fullPage: true });
   const nav = page.getByRole("navigation", { name: "Основная навигация" });
-  await nav.getByRole("button", { name: "Открытия" }).click();
-  await expect(page.getByRole("heading", { name: "Открытия", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Досуг", exact: true }).click();
-  await page.getByRole("button", { name: /Пять минут для себя/ }).click();
-  await expect(page.getByRole("heading", { name: "Литература", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /Последний доступный выпуск/ }).click();
-  await expect(page.getByRole("article")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Другой взгляд", exact: true })).toBeVisible();
-  await page.screenshot({ path: info.outputPath("aura-reader.png"), fullPage: true });
+  // «Открытия» tab was folded into «Я» (2026-12); literature is hidden.
+  await expect(nav.getByRole("button", { name: "Открытия" })).toHaveCount(0);
+  await nav.getByRole("button", { name: "Я", exact: true }).click();
+  await page.getByRole("button", { name: /^Рейтинг/ }).click();
+  await expect(page).toHaveURL(/#\/leaderboard$/);
   for (const width of [320, 390, 430]) {
     await page.setViewportSize({ width, height: 844 });
     for (const route of ["home", "events", "projects", "discover", "profile"]) {

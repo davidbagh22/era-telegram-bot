@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   applyToOpportunity,
   describeActionError,
+  fetchMe,
   fetchOpportunities,
   fetchOpportunity,
   fetchOpportunityFacets,
@@ -19,7 +20,7 @@ import { useAsync } from "../hooks/useAsync";
 import type { Opportunity, OpportunityScope, OpportunitySort, OpportunityState } from "../types/opportunity";
 import { AuctionsPanel } from "./opportunities/AuctionsPanel";
 import { PointsRulesSheet } from "./opportunities/PointsRulesSheet";
-import { CertificatesPanel } from "./opportunities/CertificatesPanel";
+import { CertificatesPanel, ParticipantCertificatePanel } from "./opportunities/CertificatesPanel";
 import { RanksPanel } from "./opportunities/RanksPanel";
 import { RewardsPanel } from "./opportunities/RewardsPanel";
 import { SurveysPanel } from "./opportunities/SurveysPanel";
@@ -514,6 +515,8 @@ interface OpportunitiesScreenProps {
 }
 
 export function OpportunitiesScreen({ initialSection = "offers", initialItemId, onBack }: OpportunitiesScreenProps = {}) {
+  const me = useAsync(fetchMe, []);
+  const showOffers = me.status === "ready" && Boolean(me.data.features.opportunities);
   return (
     <div className="era-page" style={{ padding: "1.25rem 1.25rem var(--era-page-bottom-safe)", display: "flex", flexDirection: "column", gap: "1rem" }}>
       {onBack && <button type="button" onClick={onBack}>← Назад</button>}
@@ -527,9 +530,10 @@ export function OpportunitiesScreen({ initialSection = "offers", initialItemId, 
       {initialSection === "offers" && (
         <>
           <RanksPanel />
-          <CertificatesPanel />
+          {/* Partner offers off → only the automatic 1000-point certificate (2026-12). */}
+          {showOffers ? <CertificatesPanel /> : <ParticipantCertificatePanel />}
           <PointsRulesSheet />
-          <OffersList initialItemId={initialItemId ?? null} />
+          {showOffers && <OffersList initialItemId={initialItemId ?? null} />}
         </>
       )}
       {initialSection === "auctions" && <AuctionsPanel />}

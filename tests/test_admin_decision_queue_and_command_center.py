@@ -457,7 +457,8 @@ class AdminCommandCenterContractTests(unittest.TestCase):
         attention = (FRONTEND / "screens" / "admin" / "AdminAttentionCard.tsx").read_text(encoding="utf-8")
         events = (FRONTEND / "screens" / "admin" / "AdminEventsScreen.tsx").read_text(encoding="utf-8")
         broadcasts = (FRONTEND / "screens" / "admin" / "AdminBroadcastsScreen.tsx").read_text(encoding="utf-8")
-        people = (FRONTEND / "screens" / "admin" / "AdminPeopleHub.tsx").read_text(encoding="utf-8")
+        # Task creation moved to the «Команда» window (2026-12).
+        people = (FRONTEND / "screens" / "admin" / "AdminTeamHub.tsx").read_text(encoding="utf-8")
         admin = (FRONTEND / "screens" / "AdminScreen.tsx").read_text(encoding="utf-8")
         queue = (FRONTEND / "screens" / "admin" / "AdminDecisionQueueScreen.tsx").read_text(encoding="utf-8")
         workcenter = (FRONTEND / "screens" / "admin" / "AdminWorkcenterScreen.tsx").read_text(encoding="utf-8")

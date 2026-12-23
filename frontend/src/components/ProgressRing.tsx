@@ -37,9 +37,9 @@ export function ProgressRing({ percent, size = 92, trackColor, animationKey = "s
     const rootStyle = getComputedStyle(document.documentElement);
     const cssTrack = rootStyle.getPropertyValue("--era-ring-track").trim();
     const stops = [
-      rootStyle.getPropertyValue("--era-accent-deep").trim() || "#14286e",
-      rootStyle.getPropertyValue("--era-primary").trim() || "#c41e3a",
-      rootStyle.getPropertyValue("--era-cyan").trim() || "#ff8a9c",
+      rootStyle.getPropertyValue("--era-accent-deep").trim() || "#221e7a",
+      rootStyle.getPropertyValue("--era-primary").trim() || "#e3173e",
+      rootStyle.getPropertyValue("--era-cyan").trim() || "#ff6b85",
     ];
     const track = trackColor ?? (cssTrack || "rgba(255,255,255,0.10)");
 

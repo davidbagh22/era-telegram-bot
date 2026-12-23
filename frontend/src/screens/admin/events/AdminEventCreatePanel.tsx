@@ -470,7 +470,7 @@ export function AdminEventCreatePanel() {
             <Question title="Добавим афишу?" hint="Фото сразу станет главным визуалом карточки и страницы события. До 5 МБ." />
             {draft.has_poster ? (
               <div style={{ display: "flex", flexDirection: "column", gap: ".65rem" }}>
-                <div style={{ minHeight: 150, borderRadius: "1rem", background: "linear-gradient(135deg,#14286e,#c41e3a,#ff8a9c)", display: "grid", placeItems: "center", fontWeight: 900 }}>{posterUrl ? <img src={posterUrl} alt="Афиша мероприятия" style={{ width: "100%", maxHeight: 250, objectFit: "contain", borderRadius: "1rem" }} /> : "Афиша загружена ✓"}</div>
+                <div style={{ minHeight: 150, borderRadius: "1rem", background: "linear-gradient(135deg,#221e7a,#e3173e,#ff6b85)", display: "grid", placeItems: "center", fontWeight: 900 }}>{posterUrl ? <img src={posterUrl} alt="Афиша мероприятия" style={{ width: "100%", maxHeight: 250, objectFit: "contain", borderRadius: "1rem" }} /> : "Афиша загружена ✓"}</div>
                 <label className="era-btn-primary" style={{ textAlign: "center", cursor: "pointer" }}>Заменить афишу<input hidden disabled={busy} type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { const file = event.target.files?.[0]; if (file) void changePoster(file); }} /></label>
                 <button type="button" disabled={busy} onClick={() => void changePoster(null)}>Удалить</button>
               </div>
@@ -549,7 +549,7 @@ export function AdminEventCreatePanel() {
 
         {step === 8 && (
           <>
-            <Toggle checked={draft.issue_certificate === true} onChange={checked => mutate(current => ({ ...current, issue_certificate: checked }))} title="Сертификат после подтверждения участия" />
+            <Toggle checked={draft.issue_certificate !== false} onChange={checked => mutate(current => ({ ...current, issue_certificate: checked }))} title="Сертификат после подтверждения участия" />
             <Question title="Отправлять напоминания зарегистрированным?" hint="Можно выбрать несколько моментов. Они сохраняются в событии и используются планировщиком уведомлений." />
             {REMINDERS.map((item) => <Toggle key={item.value} checked={draft.reminders.includes(item.value)} onChange={(checked) => mutate((current) => ({ ...current, reminders: checked ? [...current.reminders, item.value] : current.reminders.filter((value) => value !== item.value) }))} title={item.label} />)}
             <Field label="Своё время, минут до события"><div style={{ display: "flex", gap: ".5rem", minWidth: 0 }}><input style={{ flex: "1 1 0", minWidth: 0, width: "100%", boxSizing: "border-box" }} inputMode="numeric" value={customReminder} onChange={(event) => setCustomReminder(event.target.value)} placeholder="Например, 30" /><button type="button" onClick={() => { const value = Number(customReminder); if (value > 0) { mutate((current) => ({ ...current, reminders: [...current.reminders.filter((item) => item !== value), value] })); setCustomReminder(""); } }}>Добавить</button></div></Field>
@@ -577,7 +577,7 @@ export function AdminEventCreatePanel() {
         {step === 10 && (
           <>
             <Question title="Так событие увидят участники" hint="Проверьте главное. Вернуться на любой шаг можно кнопкой «Назад». Рассылка отправится только после публикации." />
-            <div style={{ minHeight: 150, borderRadius: "1rem", background: posterUrl ? `url("${posterUrl}") center/cover` : "linear-gradient(135deg,#14286e,#c41e3a,#ff8a9c)", marginBottom: ".75rem" }} />
+            <div style={{ minHeight: 150, borderRadius: "1rem", background: posterUrl ? `url("${posterUrl}") center/cover` : "linear-gradient(135deg,#221e7a,#e3173e,#ff6b85)", marginBottom: ".75rem" }} />
             <h2 style={{ margin: "0 0 .35rem", fontSize: "1.55rem" }}>{draft.title}</h2>
             <p style={{ margin: "0 0 .8rem", color: "var(--era-text-muted)" }}>{draft.short_description}</p>
             <Card style={{ padding: ".8rem" }}><strong>📅 {draft.event_date} · {draft.event_time}{draft.end_time ? `–${draft.end_time}` : ""}</strong><p style={{ margin: ".25rem 0 0" }}>📍 {draft.location}</p><p style={{ margin: ".25rem 0 0" }}>{draft.participant_limit ? `${draft.participant_limit} мест` : "Без ограничения мест"} · {draft.points_for_visit} баллов</p></Card>

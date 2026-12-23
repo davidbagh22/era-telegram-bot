@@ -51,18 +51,18 @@ class V2ScenarioTests(unittest.TestCase):
         self.assertEqual(
             labels,
             [
-                "⚙️ Мои данные",
+                "🧭 Мой вектор",
                 "✅ Задачи",
-                "🎓 Портфолио",
                 "⭐ Баллы",
-                "🏅 Знаки",
                 "🏆 Рейтинг",
+                "🎓 Портфолио",
+                "⚙️ Мои данные",
                 "← Главное меню",
             ],
         )
         journey_callbacks = _callbacks(journey_keyboard())
         self.assertIn("cabinet:points", journey_callbacks)
-        self.assertIn("cabinet:achievements", journey_callbacks)
+        self.assertNotIn("cabinet:achievements", journey_callbacks)
         self.assertIn("cabinet:rating", journey_callbacks)
         self.assertNotIn("cabinet:points_hub", journey_callbacks)
         points_labels = _labels(points_hub_keyboard())

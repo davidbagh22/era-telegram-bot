@@ -1103,6 +1103,7 @@ export function EventsTab({ initialItemId, initialScope, canEdit }: EventsTabPro
             <TypographyFeedCard
               key={event.id}
               title={event.title}
+              date={event.event_date}
               dateLine={formatFeedDateLine({
                 date: event.event_date,
                 time: event.event_time,

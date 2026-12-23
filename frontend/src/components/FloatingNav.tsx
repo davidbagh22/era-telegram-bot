@@ -1,7 +1,6 @@
 import {
   EventIcon,
   OrbitIcon,
-  OpportunitiesIcon,
   ProfileIcon,
   ProjectsIcon,
 } from "./icons";
@@ -13,7 +12,6 @@ const TABS: { key: TabKey; label: string; Icon: typeof OrbitIcon }[] = [
   { key: "home", label: "Орбита", Icon: OrbitIcon },
   { key: "events", label: "Афиша", Icon: EventIcon },
   { key: "projects", label: "Проекты", Icon: ProjectsIcon },
-  { key: "community", label: "Открытия", Icon: OpportunitiesIcon },
   { key: "profile", label: "Я", Icon: ProfileIcon },
 ];
 
@@ -22,7 +20,7 @@ interface FloatingNavProps {
   onChange: (tab: TabKey) => void;
 }
 
-/** Five primary participant destinations (AURA×ORBIT D08). */
+/** Primary participant destinations («Открытия» folded into «Я», 2026-12). */
 export function FloatingNav({ active, onChange }: FloatingNavProps) {
   return (
     <nav
@@ -38,7 +36,7 @@ export function FloatingNav({ active, onChange }: FloatingNavProps) {
         width: "calc(100% - 1.25rem)",
         maxWidth: "32rem",
         display: "grid",
-        gridTemplateColumns: "repeat(5, minmax(0, 1fr))",
+        gridTemplateColumns: `repeat(${TABS.length}, minmax(0, 1fr))`,
         minWidth: 0,
         margin: 0,
         padding: "0.3rem",
@@ -72,10 +70,10 @@ export function FloatingNav({ active, onChange }: FloatingNavProps) {
               gap: "0.15rem",
               minHeight: 52,
               minWidth: 0,
-              background: isActive ? "var(--era-selected)" : "transparent",
+              background: isActive ? "#ffffff" : "transparent",
               border: "none",
               boxShadow: "none",
-              color: isActive ? "var(--era-cyan)" : "var(--era-nav-muted, var(--era-text-muted))",
+              color: isActive ? "var(--era-primary)" : "var(--era-nav-muted, var(--era-text-muted))",
               fontSize: "0.7rem",
               fontWeight: isActive ? 800 : 650,
               padding: "0.38rem 0.05rem",

@@ -28,8 +28,8 @@ class BotOnlyTests(unittest.TestCase):
 
         self.assertTrue(all(button.web_app is None for button in buttons))
         labels = {button.text for button in buttons}
-        self.assertIn("👤 Личный кабинет", labels)
-        self.assertIn("⚙️ Панель", labels)
+        self.assertIn("👤 Я", labels)
+        self.assertIn("⚙️ Управление", labels)
 
     def test_pending_registration_has_a_clear_next_step(self) -> None:
         keyboard = pending_registration_keyboard("https://t.me/era")

@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
-from sqlalchemy import func, select, text as sql_text
+from sqlalchemy import func, or_, select, text as sql_text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
@@ -29,13 +29,14 @@ from app.database.models import (
     AppSetting,
     Event,
     LeadershipAttentionItem,
+    Project,
     Task,
     TaskDelivery,
     TaskSubmission,
     User,
+    UserQuestion,
 )
 from app.services.admin_analytics_service import management_report_recipients
-from app.services.analytics_snapshot_service import task_attention_condition
 from app.services.audit_service import audit
 from app.services.leaders_topics_service import delivery_topic
 from app.services.leaders_workcenter_service import sync_one_card
@@ -49,11 +50,12 @@ from app.services.leaders_workspace import (
     set_meta,
 )
 from app.services.notification_service import safe_send_once
-from app.utils.constants import ApplicationStatus, EventStatus, TaskStatus
+from app.utils.constants import ApplicationStatus, EventStatus, ProjectStatus, TaskStatus
 from app.utils.deep_links import miniapp_path_url
 
 logger = logging.getLogger(__name__)
 YEREVAN = ZoneInfo("Asia/Yerevan")
+ADMIN_TODAY_STATE_KEY = "admin-today-digest:last"
 HQ_PIN_PREFIX = "leaders_hq_pin:"
 WORKING_TOPIC_TASK_PREFIX = "leaders_working_topic:task:"
 WORKING_TOPIC_EVENT_PREFIX = "leaders_working_topic:event:"
@@ -291,6 +293,25 @@ async def run_leaders_task_reminders(
             )
             if sent:
                 stats["deadline"] += 1
+            # Owner decision 2026-12: the task's author (admin) gets the same
+            # deadline heads-up, DM only, once per deadline stage.
+            author = await session.get(User, task.creator_id) if task.creator_id != task.assignee_id else None
+            if author is not None and not author.is_blocked and not author.is_archived:
+                await safe_send_once(
+                    bot,
+                    settings,
+                    author.telegram_id,
+                    (
+                        f"⏳ <b>Срок задачи {label}</b>\n\n"
+                        f"Задача #{task.id}: {escape(task.title)}\n"
+                        f"Ответственный: {resp_mention}\n"
+                        f"Срок: {deadline_label(due)} (Ереван)"
+                    ),
+                    delivery_key=f"leaders-deadline-author:{task.id}:{due_cycle}:{stage_kind}",
+                    notification_type="leaders_task_reminder",
+                    parse_mode="HTML",
+                    max_attempts=1,
+                )
 
         await session.commit()
     return stats
@@ -737,24 +758,30 @@ async def send_leaders_monday_summary(
 
 
 async def collect_admin_today_actions(session: AsyncSession, *, now: datetime | None = None) -> list[dict]:
-    """Collect concrete admin actions ordered by urgency for «ЭРА · на сегодня»."""
+    """Collect only urgent admin actions for «ЭРА · на сегодня».
+
+    Urgent: overdue tasks, requests that need a decision, and anything a person
+    has been waiting on for too long. Fresh items are not urgent yet. ``keys``
+    names the underlying rows, so a digest can tell new work from old.
+    """
     current = _utc(now or datetime.now(timezone.utc))
     assert current is not None
+    day_ago = current - timedelta(hours=24)
     actions: list[dict] = []
 
-    # 1. Open tasks in REVIEW (pending submissions)
+    # 1. Submitted results waiting for a check for more than a day
     review_tasks = (
         await session.scalars(
             select(Task)
-            .where(Task.status == TaskStatus.REVIEW)
+            .where(Task.status == TaskStatus.REVIEW, Task.updated_at <= day_ago)
             .order_by(Task.updated_at.asc())
-            .limit(10)
         )
     ).all()
     for t in review_tasks:
         actions.append({
             "kind": "task_review",
             "id": t.id,
+            "keys": [f"task_review:{t.id}"],
             "label": f"Проверить результат: {t.title[:70]}",
             "admin_section": "tasks",
         })
@@ -765,7 +792,6 @@ async def collect_admin_today_actions(session: AsyncSession, *, now: datetime | 
             select(LeadershipAttentionItem)
             .where(LeadershipAttentionItem.status.in_(["open", "in_progress"]))
             .order_by(LeadershipAttentionItem.created_at.asc())
-            .limit(10)
         )
     ).all()
     for item in open_items:
@@ -773,47 +799,53 @@ async def collect_admin_today_actions(session: AsyncSession, *, now: datetime | 
         actions.append({
             "kind": item.type,
             "id": item.id,
+            "keys": [f"attention:{item.id}"],
             "label": label,
             "admin_section": "decisions",
         })
 
-    # 3. Overdue tasks not yet listed
+    # 3. Overdue tasks
     overdue = (
         await session.scalars(
             select(Task)
-            .where(task_attention_condition(current), Task.status != TaskStatus.REVIEW)
+            .where(
+                Task.status.in_([TaskStatus.NEW, TaskStatus.PUBLISHED, TaskStatus.IN_PROGRESS, TaskStatus.OVERDUE]),
+                or_(Task.status == TaskStatus.OVERDUE, Task.deadline < current),
+            )
             .order_by(Task.deadline.asc().nullslast())
-            .limit(10)
         )
     ).all()
-    seen_task_ids = {a["id"] for a in actions if a["kind"] == "task_review"}
     for t in overdue:
-        if t.id in seen_task_ids:
-            continue
         actions.append({
             "kind": "task_overdue",
             "id": t.id,
+            "keys": [f"task_overdue:{t.id}"],
             "label": f"Просрочена задача: {t.title[:70]}",
             "admin_section": "decisions",
         })
 
-    # 4. Pending participant applications
-    pending_apps = int(
-        await session.scalar(
-            select(func.count(User.id)).where(
-                User.application_status.in_([ApplicationStatus.PENDING, ApplicationStatus.NEEDS_INFO]),
-                User.is_archived.is_not(True),
-            )
-        )
-        or 0
+    # 4. People and projects waiting too long
+    waiting = (
+        ("applications", "Рассмотреть заявки", "applications", select(User.id).where(
+            User.application_status == ApplicationStatus.PENDING,
+            User.is_archived.is_not(True), User.created_at <= day_ago)),
+        ("questions", "Ответить на обращения", "decisions", select(UserQuestion.id).where(or_(
+            UserQuestion.status.in_(["new", "open"]) & (UserQuestion.created_at <= day_ago),
+            (UserQuestion.status == "thread_waiting") & (UserQuestion.waiting_since <= day_ago)))),
+        ("projects", "Рассмотреть проекты", "decisions", select(Project.id).where(
+            Project.status.in_([ProjectStatus.PENDING_REVIEW, ProjectStatus.INITIAL_REVIEW, ProjectStatus.VENUE_REVIEW]),
+            Project.submitted_at <= current - timedelta(hours=72))),
     )
-    if pending_apps > 0:
-        actions.append({
-            "kind": "applications",
-            "id": 0,
-            "label": f"Рассмотреть новые заявки ({pending_apps})",
-            "admin_section": "applications",
-        })
+    for kind, label, section, query in waiting:
+        ids = sorted((await session.scalars(query)).all())
+        if ids:
+            actions.append({
+                "kind": kind,
+                "id": 0,
+                "keys": [f"{kind}:{ident}" for ident in ids],
+                "label": f"{label} ({len(ids)})",
+                "admin_section": section,
+            })
 
     return actions
 
@@ -856,7 +888,11 @@ async def send_daily_admin_action_digest(
     now: datetime | None = None,
     force: bool = False,
 ) -> int:
-    """Send «ЭРА · на сегодня» to configured admin recipients; skip if 0 actions."""
+    """Send «ЭРА · на сегодня» only when something urgent has appeared.
+
+    The same unresolved list is not repeated every morning: it comes back on
+    Monday, next to the weekly report, or as soon as a new urgent item appears.
+    """
     if not force and getattr(settings, "feature_management_reports", "OFF") == "OFF":
         return 0
     current = (now or datetime.now(timezone.utc)).astimezone(YEREVAN)
@@ -867,6 +903,17 @@ async def send_daily_admin_action_digest(
         return 0
     async with session_factory() as session:
         actions = await collect_admin_today_actions(session, now=current)
+        urgent = {key for item in actions for key in item["keys"]}
+        state = await session.scalar(select(AppSetting).where(AppSetting.key == ADMIN_TODAY_STATE_KEY))
+        fresh = urgent - set((state.value or {}).get("keys") or []) if state else urgent
+        if not fresh and (not urgent or current.weekday() != 0):
+            # Forget what was resolved, so the same item is new if it comes back.
+            if state is not None:
+                state.value = {**state.value, "keys": sorted(urgent)}
+                await session.commit()
+            return 0
+        # New items first, so the two visible lines explain why the message came.
+        actions.sort(key=lambda item: fresh.isdisjoint(item["keys"]))
         rendered = render_admin_today_message(actions, settings)
         if rendered is None:
             return 0
@@ -888,4 +935,13 @@ async def send_daily_admin_action_digest(
         )
         if res.sent and not res.duplicate:
             sent_count += 1
+    if sent_count:
+        async with session_factory() as session:
+            state = await session.scalar(select(AppSetting).where(AppSetting.key == ADMIN_TODAY_STATE_KEY))
+            value = {"day": day_key, "keys": sorted(urgent)}
+            if state is None:
+                session.add(AppSetting(key=ADMIN_TODAY_STATE_KEY, value=value))
+            else:
+                state.value = value
+            await session.commit()
     return sent_count

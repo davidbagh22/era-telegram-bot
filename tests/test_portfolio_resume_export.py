@@ -129,7 +129,8 @@ def test_portfolio_navigation_exposes_resume_without_deep_hiding() -> None:
 
 
 def test_top_level_opportunities_open_the_same_hub() -> None:
-    assert "offers:menu" in _callbacks(main_inline_keyboard())
+    assert "cabinet:open" in _callbacks(main_inline_keyboard())
+    assert "offers:menu" not in _callbacks(journey_keyboard())  # hidden 2026-12
     assert "offers:menu" in _callbacks(about_keyboard())
 
 
