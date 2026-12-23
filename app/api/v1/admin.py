@@ -104,6 +104,7 @@ from app.services.authorization_service import (
 )
 from app.services.audit_service import audit
 from app.services.chat_access_service import sync_user_chat_access
+from app.services.role_change_notice import announce_role_change
 from app.services.chat_faq_service import ChatFaqError, publish_faq_message
 from app.services.chat_registry_service import check_chats_health, list_chat_registry
 from app.services.excel_service import build_analytics_workbook, build_leadership_workbook
@@ -119,8 +120,6 @@ from app.services.project_workspace_service import can_review_any_projects, can_
 from app.utils import texts
 from app.utils.constants import (
     PERMISSIONS,
-    PRIVILEGED_ROLES,
-    ROLE_LABELS,
     ApplicationStatus,
     EventParticipantRole,
 )
@@ -2218,18 +2217,7 @@ async def change_user_role(
     if not decision.allowed:
         raise HTTPException(status_code=409, detail=decision.reason or "cannot_change_role")
     if bot is not None:
-        await sync_user_chat_access(bot, settings, session, target)
-        await safe_send(
-            bot,
-            target.telegram_id,
-            f"Ваша роль в ЭРА обновлена: {ROLE_LABELS.get(new_role, new_role.value)}\n\n"
-            "Новые возможности уже доступны в меню",
-            main_inline_keyboard(
-                privileged=new_role in PRIVILEGED_ROLES,
-                admin=new_role == RoleEnum.ADMIN,
-                miniapp_url=settings.effective_miniapp_url,
-            ),
-        )
+        await announce_role_change(bot, settings, session, target, new_role)
     return await _build_user_detail_out(session, target, manager, settings)
 
 
