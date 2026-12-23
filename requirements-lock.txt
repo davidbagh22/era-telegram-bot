@@ -142,7 +142,7 @@ redis==5.3.1
     # via -r requirements.txt
 reportlab==4.5.1
     # via -r requirements.txt
-sentry-sdk==2.78.0
+sentry-sdk==3.1.0
     # via -r requirements.txt
 sniffio==1.3.1
     # via openai
