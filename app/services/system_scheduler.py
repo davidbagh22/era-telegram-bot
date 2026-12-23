@@ -43,6 +43,7 @@ from app.services.weekly_pulse_archive_service import archive_due_cycles
 from app.services.media_attachment_service import post_missing_media_task_cards
 from app.services.media_pipeline_service import reconcile_media_pipeline_job
 from app.services.media_service import process_media_chat_automation, publish_due_channel_content
+from app.services.memory_trim_service import release_free_memory
 from app.services.participation_lifecycle_service import run_reactivation_cycle
 from app.services.participation_mode_notification_service import (
     process_participation_mode_notifications,
@@ -117,6 +118,7 @@ def add_system_jobs(
         if scheduler.get_job(job_id) is not None:
             scheduler.remove_job(job_id)
 
+    scheduler.add_job(release_free_memory, "interval", minutes=10, id="memory-trim", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.add_job(run_system_diagnostics, "interval", minutes=15, args=(bot, settings, session_factory), kwargs={"run_type": "heartbeat"}, id="system-heartbeat", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
     scheduler.add_job(run_system_diagnostics, "interval", hours=4, args=(bot, settings, session_factory), kwargs={"run_type": "full"}, id="system-full-diagnostic", replace_existing=True, max_instances=1, coalesce=True)
     # #565: advisory LIVE-vs-main lag. Admin DMs stay gated by feature_render_live_stale_alerts.
