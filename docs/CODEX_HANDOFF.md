@@ -1,5 +1,6 @@
 # ERA bot and Mini App handoff
 
+- Owner oversight (owner request, no migration): `OWNER_SUPERVISED_ADMIN_TELEGRAM_IDS` lists full admins whose every AuditLog action is reported to the owner's private chat (1-min job `owner-supervised-admin-notices`, cursor in `app_settings`, first run never replays history). Empty = off. **CODE COMPLETE**; needs the Render env value.
 - DB cleanup · **CODE COMPLETE** · #842 merged: `0079` drops three unused tables only while empty and removes recurring-responsibility code. `0080` drops its empty table `leadership_recurring_templates`; merge only after #842 is LIVE.
 - H1 2027 · **IN PROGRESS** · branch `codex/era-2027-structure-preview`. Participant totals, private goals, assessments, Council decisions and departmental group tasks. Chair-only /era_chats picker for projects and community, explicit confirmation, paused by default. All new delivery switches default off. No production activation or Telegram acceptance. See [scope, data rules and checks](GOALS_2027.md) and [recruitment and group setup](RECRUITMENT_2027.md).
 

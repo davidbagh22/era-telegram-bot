@@ -64,6 +64,7 @@ from app.services.games_launch_service import publish_games_launch
 from app.services.game_room_expiry_service import expire_game_rooms
 from app.services.event_attendance_service import deliver_attendance_notifications
 from app.services.scheduler_service import deliver_support_answers, send_review_sla_reminders
+from app.services.owner_supervision_service import deliver_supervised_admin_notices
 
 
 def add_system_jobs(
@@ -140,6 +141,8 @@ def add_system_jobs(
     else:
         scheduler.add_job(send_daily_system_summary, "cron", hour=9, minute=30, args=(bot, settings, session_factory), id="system-daily-summary", replace_existing=True, max_instances=1, coalesce=True)
     scheduler.add_job(deliver_project_review_notices, "interval", minutes=1, args=(bot, settings, session_factory), id="project-review-notices", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
+    if getattr(settings, "owner_supervised_admin_telegram_ids", None):
+        scheduler.add_job(deliver_supervised_admin_notices, "interval", minutes=1, args=(bot, settings, session_factory), id="owner-supervised-admin-notices", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
     scheduler.add_job(deliver_application_notices, "interval", minutes=1, args=(bot, settings, session_factory), id="application-notices", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
     scheduler.add_job(reconcile_vacancies_job, "interval", minutes=30, args=(session_factory,), id="office-vacancy-reconciliation", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
     scheduler.add_job(send_configured_event_reminders, "interval", minutes=1, args=(bot, settings, session_factory), id="configured-event-reminders", replace_existing=True, max_instances=1, coalesce=True)
