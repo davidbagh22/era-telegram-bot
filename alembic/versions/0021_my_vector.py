@@ -35,13 +35,14 @@ _TABLES = [
     "goal_reviews",
     "personal_insights",
     "personal_notes",
-    "recommendations",
     "recommendation_history",
     "assessment_consents",
     "admin_visibility_settings",
-    "analytics_snapshots",
     "development_audit_logs",
 ]
+
+# Left the models in 0079; only its downgrade can bring them back.
+_RETIRED_TABLES = ["recommendations", "analytics_snapshots"]
 
 
 def upgrade() -> None:
@@ -52,5 +53,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     bind = op.get_bind()
+    for table_name in _RETIRED_TABLES:
+        op.execute(f"DROP TABLE IF EXISTS {table_name}")
     for table_name in reversed(_TABLES):
         Base.metadata.tables[table_name].drop(bind, checkfirst=True)
