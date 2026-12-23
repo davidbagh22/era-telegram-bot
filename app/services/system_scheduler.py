@@ -79,6 +79,11 @@ def add_system_jobs(
         from app.services.goals_2027_reminders import send_due
         scheduler.add_job(send_due, "interval", minutes=5, args=(bot, settings, session_factory),
                           id="goals-2027-digest", replace_existing=True, max_instances=1, coalesce=True)
+    if getattr(settings, "era_chair_user_id", None) and getattr(settings, "feature_goals_2027", "OFF") != "OFF":
+        from app.services.leader_access_2027 import reconcile_job
+        scheduler.add_job(reconcile_job, "interval", minutes=5, args=(settings, session_factory),
+                          id="leadership-access-2027", replace_existing=True, max_instances=1, coalesce=True,
+                          next_run_time=now)
     if getattr(settings, "department_task_delivery_enabled", False) and not settings.dev_auth_enabled:
         from app.services.department_chats import deliver_pending
         scheduler.add_job(deliver_pending, "interval", minutes=1, args=(bot, settings, session_factory),

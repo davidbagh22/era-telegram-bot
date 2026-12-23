@@ -9,7 +9,7 @@ from app.config import Settings
 from app.database.goals_2027_models import ConfirmedOutcome, LeadershipAssessment, LeadershipSeat
 from app.database.media_models import MediaContentItem
 from app.database.models import (
-    AuditLog, LeadershipReport, Office, PortfolioItem, Project, ProjectMember,
+    AuditLog, Department, Direction, LeadershipReport, Office, PortfolioItem, Project, ProjectMember,
     Task, TaskSubmission, User, UserOffice,
 )
 from app.database.partners import Partner, PartnerInitiative
@@ -264,6 +264,35 @@ async def my_tasks(session: AsyncSession, uid: int, now: datetime) -> dict:
         if status != TaskStatus.REVIEW:
             row["reminders"] = task_reminders(local)
     return groups
+
+
+async def area_tasks(session: AsyncSession, now: datetime) -> list[dict]:
+    """Open department and direction tasks for every seat holder. Tasks without an area stay personal."""
+    rows = await session.execute(
+        select(Task.id, Task.title, Task.status, Task.deadline, Department.name, Direction.name,
+               User.first_name, User.last_name)
+        .outerjoin(Department, Department.id == Task.department_id)
+        .outerjoin(Direction, Direction.id == Task.direction_id)
+        .outerjoin(User, User.id == Task.assignee_id)
+        .where(or_(Task.department_id.is_not(None), Task.direction_id.is_not(None)),
+               Task.status.in_([TaskStatus.NEW, TaskStatus.IN_PROGRESS, TaskStatus.REVIEW, TaskStatus.OVERDUE,
+                                TaskStatus.PUBLISHED]),
+               # An open call past its deadline takes no more people: it is history, not work.
+               or_(Task.status != TaskStatus.PUBLISHED, Task.deadline.is_(None), Task.deadline > utc(now)))
+        .order_by(Task.deadline.asc().nulls_last(), Task.id).limit(200))
+    result = []
+    for task_id, title, status, deadline, department, direction, first, last in rows:
+        local = utc(deadline).astimezone(YEREVAN) if deadline else None
+        late = status == TaskStatus.OVERDUE or bool(local and local < now and status != TaskStatus.REVIEW)
+        result.append({"id": task_id, "title": title, "area": direction or department,
+                       "due": local.isoformat() if local else None,
+                       "who": f"{first} {last or ''}".strip() if first else None,
+                       "status": "Просрочена" if late else AREA_STATUS[status]})
+    return result
+
+
+AREA_STATUS = {TaskStatus.NEW: "Новая", TaskStatus.IN_PROGRESS: "В работе", TaskStatus.REVIEW: "На проверке",
+               TaskStatus.PUBLISHED: "Открыта для участников"}
 
 
 async def dashboard(session: AsyncSession, uid: int, roles: list[str], now: datetime) -> dict:

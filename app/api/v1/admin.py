@@ -46,6 +46,7 @@ from app.services import (
     event_moderation_service,
     event_registration_service,
     leadership_report_service,
+    leader_access_2027,
     office_management_service,
     opportunity_service,
     position_management_service,
@@ -118,6 +119,7 @@ from app.services.notification_service import broadcast_detailed, safe_send
 from app.services.points_service import total_points
 from app.services.project_workspace_service import can_review_any_projects, can_review_projects
 from app.utils import texts
+from app.services.goals_2027_plan import YEREVAN
 from app.utils.constants import (
     PERMISSIONS,
     ApplicationStatus,
@@ -2604,17 +2606,26 @@ async def update_office_endpoint(
     return await _to_office_out(session, office)
 
 
+async def _sync_leader_access(session: AsyncSession, settings: Settings) -> None:
+    """An ended appointment closes the 2027 leader rights in the same request."""
+    if getattr(settings, "era_chair_user_id", None):
+        await session.flush()
+        await leader_access_2027.reconcile(session, settings, datetime.now(YEREVAN).date())
+
+
 @router.post("/offices/{office_id}/delete", response_model=OfficeOut)
 async def delete_office_endpoint(
     office_id: int,
     manager: User = Depends(require_people_manager),
     session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
     _rate_limit: None = Depends(enforce_admin_action_rate_limit),
 ) -> OfficeOut:
     office = await session.get(Office, office_id)
     if office is None:
         raise HTTPException(status_code=404, detail="office_not_found")
     await office_management_service.delete_office(session, office, actor_id=manager.id)
+    await _sync_leader_access(session, settings)
     return await _to_office_out(session, office)
 
 
@@ -2672,6 +2683,7 @@ async def remove_office_assignment_endpoint(
     assignment_id: int,
     _manager: User = Depends(require_people_manager),
     session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
     _rate_limit: None = Depends(enforce_admin_action_rate_limit),
 ) -> OfficeOut:
     assignment = await session.get(UserOffice, assignment_id)
@@ -2681,6 +2693,7 @@ async def remove_office_assignment_endpoint(
     if office is None:
         raise HTTPException(status_code=404, detail="office_not_found")
     office_management_service.remove_assignment(assignment)
+    await _sync_leader_access(session, settings)
     return await _to_office_out(session, office)
 
 
@@ -2858,6 +2871,7 @@ async def end_appointment_endpoint(
     payload: EndAppointmentIn,
     manager: User = Depends(require_people_manager),
     session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
     _rate_limit: None = Depends(enforce_admin_action_rate_limit),
 ) -> OfficeOut:
     assignment = await session.get(UserOffice, assignment_id)
@@ -2869,6 +2883,7 @@ async def end_appointment_endpoint(
     await position_management_service.end_appointment(
         session, assignment, ended_by_id=manager.id, reason=payload.reason or None
     )
+    await _sync_leader_access(session, settings)
     return await _to_office_out(session, office)
 
 

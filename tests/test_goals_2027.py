@@ -215,6 +215,22 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
         relinked = await self.api.put(path, json={"previous_id": None, "appointment_id": 51})
         self.assertEqual(relinked.status_code, 200, relinked.text)  # the welcome card is not inserted twice
 
+    async def test_area_tasks_are_shared_and_personal_tasks_are_not(self):
+        self.db.add(Department(id=1, name="Внешние связи"))
+        soon, past = self.now + timedelta(days=2), self.now - timedelta(days=2)
+        for title, area, status, due in [("Встреча", 1, "in_progress", soon), ("Опоздала", 1, "new", past),
+                                         ("Личная", None, "new", soon), ("Готова", 1, "completed", soon),
+                                         ("Старый набор", 1, "published", past)]:
+            self.db.add(Task(creator_id=1, assignee_id=2, title=title, description="Секрет", department_id=area,
+                             status=status, deadline=due.astimezone(timezone.utc)))
+        await self.db.commit()
+        rows = (await self.read())["area_tasks"]  # the press lead reads another department
+        self.assertEqual([(r["title"], r["status"], r["area"]) for r in rows],
+                         [("Опоздала", "Просрочена", "Внешние связи"), ("Встреча", "В работе", "Внешние связи")])
+        self.assertNotIn("Секрет", str(rows))
+        self.actor = self.users[5]
+        self.assertEqual((await self.api.get("dashboard")).status_code, 403)
+
     async def test_calendar_digests_are_private_scoped_and_off_by_default(self):
         monday = datetime(2027, 1, 4, 10, 0, tzinfo=YEREVAN)
         await reminders.send_due(self.bot, self.cfg, None, now=monday)

@@ -105,7 +105,7 @@ export function AppointmentEditor({ board, refresh }: { board: Board; refresh: (
   const label = (id: number) => board.appointments?.find(a => a.id === id)?.label ?? "Назначение завершено";
   return <details>
     <summary>Доступ к целям руководства</summary>
-    <p>Выберите действующее назначение, которое утвердили в разделе «Должности». Смена привязки меняет доступ к целям и оценкам.</p>
+    <p>Выберите действующее назначение, которое утвердили в разделе «Должности». Человек сразу получит роль лидера, свои задачи и права департамента. При снятии доступа они закроются.</p>
     <form onSubmit={async e => {
       e.preventDefault();
       setBusy(true);

@@ -24,6 +24,7 @@ export interface Board {
   goals: { key: string; label: string; value: number | null; minimum: number; target: number; unit: string }[];
   cohort: { size: number; first: number; second: number; led: number } | null;
   tasks: Record<"month" | "week" | "review" | "late" | "completed", PersonalTask[]>;
+  area_tasks?: { id: number; title: string; area: string | null; due: string | null; who: string | null; status: string }[];
   positions: { key: string; title: string; goals: string[] }[];
   calendar: { date: string; title: string }[];
   projects: string[];

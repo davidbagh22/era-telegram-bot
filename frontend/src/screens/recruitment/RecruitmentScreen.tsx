@@ -287,6 +287,7 @@ function CandidateCard({ board, item, onDone }: { board: Dashboard; item: Candid
         <button type="button" disabled={act.busy} onClick={() => act.run(async () => { await recruitment.redeliver(item.id); onDone(); })}>Отправить документ ещё раз</button>}
     </p>}
     <p>{statusTitle[item.status]} · рекомендаций: {item.recommendations} · выполнено задач: {item.completed} · просрочено: {item.late}{item.reserve_consent ? " · согласен на резерв" : ""}</p>
+    {board.chair && <Appoint item={item} title={role?.title ?? ""} onDone={onDone} />}
     <Answers questions={board.questions} answers={item.answers} />
     {item.practice && <p><strong>Практика:</strong> {item.practice}</p>}
     {criteria.map(([label, top], index) => <label key={label}>{label} (0–{top})
@@ -311,6 +312,27 @@ function CandidateCard({ board, item, onDone }: { board: Dashboard; item: Candid
     </div>
     {act.notice}
   </Card>;
+}
+
+/** One confirmed tap: appointment, leader section, tasks and the personal message. */
+function Appoint({ item, title, onDone }: { item: Candidate; title: string; onDone: () => void }) {
+  const [ask, setAsk] = useState(false);
+  const [done, setDone] = useState("");
+  const act = useAction();
+  if (done) return <p role="status">{done}</p>;
+  if (item.status !== "approved") return null;
+  if (!ask) return <button type="button" onClick={() => setAsk(true)}>Назначить на должность</button>;
+  return <div>
+    <p>{item.name} — {title}. Сегодня начнётся срок на один год. Человек получит роль лидера, раздел для руководителей, задачи полугодия и личное сообщение.</p>
+    <button type="button" disabled={act.busy} onClick={() => act.run(async () => {
+      const result = await recruitment.appoint(item.id);
+      setDone("Назначение оформлено, доступ открыт." + (result.department_missing
+        ? " Департамента пока нет в структуре ЭРА: право давать задачи его участникам появится, когда вы подключите чат командой /era_chats." : ""));
+      onDone();
+    })}>Подтвердить назначение</button>
+    <button type="button" disabled={act.busy} onClick={() => setAsk(false)}>Отмена</button>
+    {act.notice}
+  </div>;
 }
 
 function Launch({ board, onDone }: { board: Dashboard; onDone: () => void }) {

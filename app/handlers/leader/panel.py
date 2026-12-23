@@ -494,6 +494,7 @@ async def task_finish(
     session: AsyncSession,
     user: User,
     bot: Bot,
+    settings: Settings,
 ) -> None:
     try:
         points = int(message.text or "")
@@ -517,6 +518,7 @@ async def task_finish(
         deadline=data["task_deadline"],
         points=points,
         bot=bot,
+        settings=settings,
     )
     await state.clear()
     await message.answer("Задача создана и отправлена исполнителю.")
