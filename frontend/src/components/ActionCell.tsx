@@ -54,13 +54,14 @@ export function ActionCell({
           style={{
             width: 42,
             height: 42,
-            borderRadius: "50%",
+            borderRadius: 14,
             flexShrink: 0,
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            background: "var(--era-tint-violet)",
-            color: "var(--era-violet)",
+            background: "#ffffff",
+            color: "var(--era-primary)",
+            boxShadow: "0 8px 18px -10px rgba(0, 0, 0, 0.55)",
           }}
         >
           {leading}

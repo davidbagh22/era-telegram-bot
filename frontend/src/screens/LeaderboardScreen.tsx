@@ -41,13 +41,7 @@ function RankBadge({ rank }: { rank: number }) {
 
 function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
   return (
-    <Card
-      style={
-        entry.is_you
-          ? { background: "var(--era-tint-violet)", border: "1px solid var(--era-violet)" }
-          : undefined
-      }
-    >
+    <Card white={entry.is_you}>
       <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
         <RankBadge rank={entry.rank} />
         <div style={{ flex: 1, minWidth: 0 }}>
