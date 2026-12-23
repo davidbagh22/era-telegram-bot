@@ -1,0 +1,16 @@
+.era-space-form,.era-space-part { display:grid; min-width:0; gap:.6rem }
+.era-space-actions { display:flex; flex-wrap:wrap; gap:.45rem }
+.era-space-actions button { flex:1 1 auto }
+.h1era .era-space-task { margin:0; padding:.2rem .8rem; border:1px solid var(--era-border); border-radius:14px; background:var(--era-surface-2) }
+.h1era .era-space-task>summary { list-style:none }
+.h1era .era-space-task>summary::-webkit-details-marker { display:none }
+.era-space-line { display:flex; justify-content:space-between; align-items:flex-start; gap:.6rem; color:var(--era-text) }
+.h1era .era-space-line b { min-width:0; padding:0; color:inherit }
+.era-space-line i { flex:none; padding:.12rem .5rem; border-radius:1rem; background:var(--era-surface-3); color:var(--era-text-secondary); font-size:.72rem; font-style:normal }
+.era-space-line i[data-late] { color:var(--era-error) }
+.h1era .era-space-task>summary small { margin-top:.25rem; font-weight:400 }
+.era-space-text { white-space:pre-wrap }
+.era-space .era-space-check { display:flex; align-items:center; gap:.7rem; min-height:44px }
+.era-space-check input { width:1.25rem; height:1.25rem; flex:none }
+.era-space input[type=date],.era-space input[type=time],.era-space input[type=datetime-local] { min-width:0 }
+.h1era .era-space-task .era-space-task { margin-block:.6rem }

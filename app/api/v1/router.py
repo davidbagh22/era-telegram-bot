@@ -50,6 +50,7 @@ from app.api.v1 import (
     leaderboard,
     leadership,
     goals_2027,
+    leader_space,
     recruitment_2027,
     me,
     media,
@@ -138,6 +139,7 @@ api_router.include_router(profile.router)
 api_router.include_router(leader.router)
 api_router.include_router(leadership.router)
 api_router.include_router(goals_2027.router)
+api_router.include_router(leader_space.router)
 api_router.include_router(recruitment_2027.router)
 api_router.include_router(positions.router, dependencies=[Depends(require_feature(Feature.ROLE_RECRUITMENT))])
 

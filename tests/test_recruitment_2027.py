@@ -489,6 +489,6 @@ class OutboxSwitchTests(unittest.TestCase):
         cfg = Settings(bot_token="0000000000:TEST_ONLY")
         self.assertEqual(r.allowed_kinds(cfg), ())
         cfg.goals_2027_reminders_enabled = True
-        self.assertEqual(set(r.allowed_kinds(cfg)), {"welcome", "risk", "council_task"})
+        self.assertEqual(set(r.allowed_kinds(cfg)), {"welcome", "risk", "council_task", "space"})
         cfg.goals_2027_reminders_enabled, cfg.recruitment_2027_delivery_enabled = False, True
         self.assertNotIn("risk", r.allowed_kinds(cfg))
