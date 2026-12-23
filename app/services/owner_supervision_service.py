@@ -8,7 +8,6 @@ changes. Off while the list is empty.
 """
 from __future__ import annotations
 
-import hashlib
 import logging
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -18,8 +17,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
-from app.database.models import AppSetting, AuditLog, User
-from app.services.admin_activity_feed_service import ACTION_LABELS, _humanize_fallback
+from app.database.models import AppSetting, AuditLog, Event, Task, User
+from app.services.admin_activity_feed_service import ACTION_LABELS
 from app.services.notification_service import safe_send_once
 
 logger = logging.getLogger(__name__)
@@ -47,19 +46,99 @@ async def _owner_chat(session: AsyncSession, settings: Settings, supervised: set
     return int(owner.telegram_id)
 
 
-def format_notice(log: AuditLog, actor: User, timezone: str) -> str:
-    name = " ".join(part for part in (actor.first_name, actor.last_name) if part) or str(actor.telegram_id)
-    summary = ACTION_LABELS.get(log.action, _humanize_fallback(log.action))
-    created = log.created_at
-    when = created.astimezone(ZoneInfo(timezone)).strftime("%d.%m %H:%M") if created else ""
-    obj = f"{log.entity_type} #{log.entity_id}" if log.entity_id is not None else log.entity_type
-    return (
-        "👁 Действие администратора\n\n"
-        f"{name} {summary}\n"
-        f"Объект: {obj}\n"
-        f"Время: {when}\n\n"
-        "Если что-то нужно отменить, это можно сделать в админ-панели."
-    )
+# Analytics and other read-only traces share the audit ledger; they are not actions.
+_SKIP_PREFIXES = ("product.",)
+_SKIP_ENTITIES = {"product_event"}
+_SKIP_WORDS = ("view", "opened", "seen", "read")
+
+ENTITY_LABELS = {
+    "user": "участник",
+    "event": "мероприятие",
+    "event_registration": "регистрация на мероприятие",
+    "task": "задача",
+    "task_submission": "сдача задачи",
+    "project": "проект",
+    "project_member": "участник проекта",
+    "broadcast": "рассылка",
+    "chat": "чат",
+    "chat_join_request": "заявка в чат",
+    "certificate": "сертификат",
+    "department": "департамент",
+    "department_application": "заявка в департамент",
+    "direction": "направление",
+    "office": "должность",
+    "user_office": "должность",
+    "office_assignment": "назначение",
+    "position_application": "заявка на должность",
+    "era_recruitment_application": "заявка в отборе",
+    "faq": "вопрос-ответ",
+    "app_setting": "настройки",
+    "portfolio_item": "портфолио",
+}
+
+_VERBS = {
+    "created": "создал(а)", "admin_created": "создал(а)", "updated": "изменил(а)", "edited": "изменил(а)",
+    "deleted": "удалил(а)", "removed": "удалил(а)", "archived": "архивировал(а)", "approved": "одобрил(а)",
+    "rejected": "отклонил(а)", "published": "опубликовал(а)", "cancelled": "отменил(а)", "canceled": "отменил(а)",
+    "sent": "отправил(а)", "assigned": "назначил(а)", "completed": "завершил(а)", "confirmed": "подтвердил(а)",
+    "issued": "выдал(а)", "blocked": "заблокировал(а)", "unblocked": "разблокировал(а)", "added": "добавил(а)",
+}
+
+
+def is_reportable(log: AuditLog) -> bool:
+    action = (log.action or "").lower()
+    if log.entity_type in _SKIP_ENTITIES or action.startswith(_SKIP_PREFIXES):
+        return False
+    return not any(word in action.rsplit(".", 1)[-1] for word in _SKIP_WORDS)
+
+
+def describe_action(log: AuditLog, subject: str | None) -> str:
+    """Plain Russian: what was done and to what, never internal codes."""
+    if log.action in ACTION_LABELS:
+        what = ACTION_LABELS[log.action]
+        entity = ENTITY_LABELS.get(log.entity_type, "")
+    else:
+        verb = _VERBS.get((log.action or "").rsplit(".", 1)[-1].lower())
+        entity = ENTITY_LABELS.get(log.entity_type, "")
+        if verb and entity:
+            what, entity = f"{verb} {entity}", ""
+        else:
+            what, entity = "внёс(ла) изменение в админке", entity
+    if subject:
+        return f"{what}: {subject}"
+    return f"{what} ({entity})" if entity and entity not in what else what
+
+
+async def _subjects(session: AsyncSession, logs: list[AuditLog]) -> dict[int, str]:
+    """Human name of each action's object: person, event or task title."""
+    models = {"user": User, "event": Event, "task": Task}
+    found: dict[int, str] = {}
+    for log in logs:
+        model = models.get(log.entity_type)
+        if model is None or log.entity_id is None:
+            continue
+        obj = await session.get(model, log.entity_id)
+        if obj is None:
+            continue
+        if model is User:
+            name = " ".join(p for p in (obj.first_name, obj.last_name) if p)
+        else:
+            name = f"«{obj.title}»" if obj.title else ""
+        if name:
+            found[log.id] = name
+    return found
+
+
+def format_digest(items: list[tuple[AuditLog, User, str | None]], timezone: str) -> str:
+    tz = ZoneInfo(timezone)
+    names = {(" ".join(p for p in (a.first_name, a.last_name) if p) or "Администратор") for _, a, _ in items}
+    head = ", ".join(sorted(names))
+    lines = []
+    for log, actor, subject in items:
+        when = log.created_at.astimezone(tz).strftime("%H:%M") if log.created_at else ""
+        who = "" if len(names) == 1 else f"{actor.first_name or ''} "
+        lines.append(f"• {when} {who}{describe_action(log, subject)}")
+    return f"👁 {head} в админке\n\n" + "\n".join(lines)
 
 
 async def deliver_supervised_admin_notices(bot: Bot, settings: Settings, session_factory) -> int:
@@ -92,27 +171,25 @@ async def deliver_supervised_admin_notices(bot: Bot, settings: Settings, session
         candidates: list[tuple[AuditLog, User]] = []
         for log, actor in rows:
             batch_end = log.id
-            if actor.telegram_id is not None and int(actor.telegram_id) in supervised:
+            if actor.telegram_id is not None and int(actor.telegram_id) in supervised and is_reportable(log):
                 candidates.append((log, actor))
-        notices = [(log.id, format_notice(log, actor, settings.timezone)) for log, actor in candidates]
+        subjects = await _subjects(session, [log for log, _ in candidates])
+        items = [(log, actor, subjects.get(log.id)) for log, actor in candidates]
 
     sent = 0
     advanced_to = batch_end
-    for log_id, text in notices:
+    if items:
+        text = format_digest(items, settings.timezone)
         result = await safe_send_once(
             bot, settings, owner_chat, text,
-            # The text includes a mutable display name; keying on its hash keeps a
-            # retry after a rename from being rejected as a payload conflict.
-            delivery_key=f"owner-supervision:audit:{log_id}:{owner_chat}:"
-                         + hashlib.sha256(text.encode("utf-8")).hexdigest()[:16],
+            delivery_key=f"owner-supervision:digest:{items[0][0].id}-{items[-1][0].id}:{owner_chat}",
             notification_type=NOTICE_TYPE,
         )
         if result.status == "failed" and not result.duplicate:
-            # Retryable failure: start from this row next run. Uncertain
-            # deliveries are never retried (the ledger keeps them).
-            advanced_to = log_id - 1
-            break
-        sent += int(result.sent)
+            # Retryable failure: the same batch goes again next run.
+            # Uncertain deliveries are never retried (the ledger keeps them).
+            advanced_to = last_id
+        sent = int(result.sent)
 
     if advanced_to != last_id:
         async with session_factory() as session:
