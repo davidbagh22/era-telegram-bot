@@ -66,6 +66,8 @@ const ACTIONS: Record<SpaceAction, { label: string; text?: string; optional?: bo
   ask_move: { label: "Попросить перенести срок", text: "Почему нужен перенос", date: true },
   move: { label: "Изменить срок", date: true },
   assign: { label: "Передать человеку" },
+  team_add: { label: "Добавить в команду" },
+  team_remove: { label: "Убрать из команды" },
   cancel: { label: "Отменить", confirm: "Отменить задачу? Исполнитель получит уведомление." },
 };
 const DIRECT: SpaceAction[] = ["accept", "approve", "move_yes"];
@@ -81,10 +83,12 @@ function TaskCard({ task, unit, refresh, onTask }: { task: SpaceTask; unit?: str
     <summary>
       <span className="era-space-line"><b>{task.title}</b><i data-late={task.late || undefined}>{task.move ? "Просят перенос" : task.status}</i></span>
       <small>{[task.kind === "request" && "Запрос", task.personal && "Личная", unit, task.who ?? "Ждёт назначения",
-        task.due && `до ${when(task.due)}`].filter(Boolean).join(" · ")}</small>
+        task.due && `до ${when(task.due)}`, task.places && `команда ${task.team.length} из ${task.places}`,
+        task.points > 0 && `${task.points} баллов каждому`].filter(Boolean).join(" · ")}</small>
     </summary>
     {task.text !== task.title && <p className="era-space-text">{task.text}</p>}
     {task.author && <small>От: {task.author}</small>}
+    {task.team.length > 0 && <p>Команда: {task.team.map(p => p.name).join(", ")}</p>}
     {task.answer && <p className="era-space-text">Ответ: {task.answer}</p>}
     {task.move && <p>Просят перенести на {when(task.move.to)}. {task.move.why}</p>}
     <div className="era-space-actions">
@@ -92,7 +96,10 @@ function TaskCard({ task, unit, refresh, onTask }: { task: SpaceTask; unit?: str
         onClick={() => DIRECT.includes(a) ? void send(a) : setOpen(open === a ? null : a)}>{ACTIONS[a].label}</button>)}
       {onTask && task.for_me && <button type="button" onClick={() => onTask(task.id)}>Открыть в «Заданиях»</button>}
     </div>
-    {open === "assign" ? <PersonPicker label="Кому передать" busy={step.busy} onPick={id => void send("assign", { person_id: id })} />
+    {open === "assign" || open === "team_add"
+      ? <PersonPicker key={open} label={open === "assign" ? "Кому передать" : "Кого добавить"} busy={step.busy} onPick={id => void send(open, { person_id: id })} />
+      : open === "team_remove" ? <div className="era-space-actions">{task.team.map(p =>
+        <button type="button" key={p.id} disabled={step.busy} onClick={() => void send("team_remove", { person_id: p.id })}>Убрать: {p.name}</button>)}</div>
       : form && <form key={open} onSubmit={e => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);
@@ -122,6 +129,7 @@ function NewTask({ space, refresh }: { space: Space; refresh: () => void }) {
     const data = new FormData(form);
     const saved = await step.run(() => spaceApi.create({
       unit, kind, title: field(data, "title"), text: field(data, "text"), deadline: field(data, "deadline") || null,
+      points: Number(field(data, "points")) || 0, places: Number(field(data, "places")) || null,
       ...(to === "person" ? { person_id: person?.id } : {}), ...(to.startsWith("seat:") ? { seat: to.slice(5) } : {}),
     }), item?.lead || to === "person" ? "Отправлено. Уведомление придёт в личный чат." : "Сохранено. Задача дождётся назначения и придёт новому руководителю.");
     if (saved) { form.reset(); setPerson(null); setTo("lead"); }
@@ -154,6 +162,10 @@ function NewTask({ space, refresh }: { space: Space; refresh: () => void }) {
       <label>{kind === "task" ? "Задача" : "Запрос"}<input name="title" required minLength={3} maxLength={255} /></label>
       <label>Подробности<textarea name="text" maxLength={2000} /></label>
       <label>Срок по Еревану{kind === "request" ? ", если есть" : ""}<input name="deadline" type="datetime-local" required={kind === "task"} /></label>
+      {kind === "task" && !to.startsWith("seat:") && <div className="h1era-grid">
+        <label>Человек в команде<input name="places" type="number" min={1} max={50} placeholder="Без команды" /></label>
+        {space.can.personal && <label>Баллы каждому<input name="points" type="number" min={0} max={200} placeholder="0" /></label>}
+      </div>}
       <button type="submit" disabled={step.busy || (to === "person" && !person)}>Отправить</button>
       {step.notice}
     </form>

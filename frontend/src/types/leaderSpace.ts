@@ -1,5 +1,5 @@
 export type SpaceAction = "accept" | "decline" | "done" | "approve" | "return" | "ask_move" | "move" | "move_yes"
-  | "move_no" | "assign" | "cancel";
+  | "move_no" | "assign" | "cancel" | "team_add" | "team_remove";
 
 export interface SpaceUnit {
   key: string; title: string; mine: boolean; lead: string | null; temporary: boolean;
@@ -11,7 +11,7 @@ export interface SpaceUnit {
 export interface SpaceTask {
   id: number; title: string; text: string; unit: string | null; kind: "task" | "request"; personal: boolean;
   who: string | null; author: string | null; for_me: boolean; from_me: boolean;
-  due: string | null; late: boolean; open: boolean; status: string; answer: string | null; project: number | null;
+  due: string | null; late: boolean; open: boolean; status: string; answer: string | null; points: number; places: number | null; team: { id: number; name: string | null }[]; project: number | null;
   move: { to: string; why: string } | null;
   actions: SpaceAction[];
 }

@@ -46,11 +46,13 @@ class NewTask(Body):
     person_id: int | None = Field(default=None, gt=0)
     seat: str | None = Field(default=None, max_length=32)
     project_id: int | None = Field(default=None, gt=0)
+    points: int = Field(default=0, ge=0, le=200)
+    places: int | None = Field(default=None, ge=1, le=50)
 
 
 class Step(Body):
     action: Literal["accept", "decline", "done", "approve", "return", "ask_move", "move", "move_yes", "move_no",
-                    "assign", "cancel"]
+                    "assign", "cancel", "team_add", "team_remove"]
     text: str = Field(default="", max_length=2000)
     deadline: When | None = None
     person_id: int | None = Field(default=None, gt=0)
@@ -103,7 +105,8 @@ async def read(session: Session, settings: Config, actor: Actor, people: Roster,
 async def create(body: NewTask, session: Session, actor: Actor, people: Roster, now: Now) -> dict:
     task = await guarded(space.create_task(
         session, actor, people, now, unit=body.unit, kind=body.kind, title=body.title, description=body.text,
-        deadline=body.deadline, person_id=body.person_id, seat=body.seat, project_id=body.project_id))
+        deadline=body.deadline, person_id=body.person_id, seat=body.seat, project_id=body.project_id,
+        points=body.points, places=body.places))
     return {"id": task.id}
 
 

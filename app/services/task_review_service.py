@@ -117,6 +117,14 @@ async def decide_submission(
         submission.status = "approved"
         submission.reviewed_by = actor.id
         submission.admin_comment = comment.strip() or None
+        if (task.audience_filter_json or {}).get("unit"):
+            # Leader space: the whole team is paid once, whoever sent the result.
+            from app.services.leader_space import pay
+            awarded = await pay(session, task, actor)
+            task.status = TaskStatus.COMPLETED
+            return TaskReviewResult(
+                submission=submission, admin_notice="Результат принят. Баллы команды начислены один раз.",
+                participant_notice=f"Ваш результат по заданию одобрен.\n\n{task.title}", points_awarded=awarded)
         await _complete_public_participation(session, task, participant)
         if await _already_awarded(session, participant.id, task.id):
             return TaskReviewResult(

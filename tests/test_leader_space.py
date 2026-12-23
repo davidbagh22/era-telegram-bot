@@ -14,12 +14,13 @@ from app.config import Settings
 from app.database import Base
 from app.database.goals_2027_models import LeadershipSeat
 from app.database.models import (
-    AuditLog, Department, Direction, Event, Office, Project, Task, TaskSubmission, User, UserOffice,
+    AuditLog, Department, Direction, Event, Office, PointTransaction, Project, Task, TaskSubmission, User, UserOffice,
 )
 from app.database.recruitment_2027 import RecruitmentDelivery
 from app.services import leader_access_2027 as access
 from app.services import leader_space as space
 from app.services.goals_2027 import roster
+from app.services.task_review_service import decide_submission
 from app.services.goals_2027_plan import POSITIONS, YEREVAN
 
 CHAIR, DEPUTY, PROJECTS, PRESS, MEMBER, OTHER = 1, 2, 3, 4, 5, 6
@@ -184,6 +185,41 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Вам переданы задачи: 3", (await self.notes(MEMBER))[0])
         people = await roster(self.db, self.cfg, self.now.date())
         self.assertEqual(await space.route(self.db, people, CHAIR), 0)
+
+    async def paid(self):
+        return sorted([(p.user_id, p.points) for p in await self.db.scalars(select(PointTransaction))])
+
+    async def test_team_is_limited_and_every_member_is_paid_once_after_approval(self):
+        await self.task(PROJECTS, "press", code=409, points=150)  # only the chair and deputy set points
+        await self.task(CHAIR, "press", code=409, points=150, seat="press")
+        tid = await self.task(DEPUTY, "press", points=150, places=2)
+        await self.post(PROJECTS, f"/tasks/{tid}", {"action": "team_add", "person_id": MEMBER}, 403)
+        for uid in (MEMBER, OTHER):
+            await self.post(PRESS, f"/tasks/{tid}", {"action": "team_add", "person_id": uid})
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "team_add", "person_id": 7}, 403)  # no place left
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "team_remove", "person_id": OTHER})
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "team_add", "person_id": MEMBER}, 409)
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "team_add", "person_id": 7})
+        self.assertEqual([p["id"] for p in (await self.row(DEPUTY, tid))["team"]], [MEMBER, 7])
+        self.assertIn("Баллы после проверки: 150", (await self.notes(MEMBER))[-1])
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "done", "text": "Готово"})
+        self.assertEqual(await self.paid(), [])
+        await self.post(DEPUTY, f"/tasks/{tid}", {"action": "approve"})
+        await self.post(DEPUTY, f"/tasks/{tid}", {"action": "approve"}, 403)
+        self.assertEqual(await self.paid(), [(MEMBER, 150), (7, 150)])
+
+    async def test_result_accepted_in_the_bot_pays_the_team_too(self):
+        tid = await self.task(DEPUTY, "press", points=80, places=2)
+        for uid in (MEMBER, OTHER):
+            await self.post(PRESS, f"/tasks/{tid}", {"action": "team_add", "person_id": uid})
+        sent = TaskSubmission(id=1, task_id=tid, user_id=MEMBER, text="Фото", status="pending")
+        self.db.add(sent)
+        chair = await self.db.get(User, CHAIR)
+        chair.role = "admin"
+        await self.db.commit()
+        await decide_submission(self.db, sent, await self.db.get(Task, tid), await self.db.get(User, MEMBER),
+                                action="approve", comment="", actor=chair, settings=self.cfg)
+        self.assertEqual(await self.paid(), [(MEMBER, 80), (OTHER, 80)])
 
     def project(self, **extra):
         return {"title": "Масленица", "description": "Праздник для 50 человек", "day": "2027-03-14", "at": "15:00",
