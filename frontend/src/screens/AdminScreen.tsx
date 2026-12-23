@@ -7,6 +7,7 @@ import type { DashboardData } from "../types/admin";
 import type { AdminMetricKey } from "../types/adminMetrics";
 import { AdminAllToolsScreen, ALL_ADMIN_TOOLS, type AdminSectionName, type AdminToolKey } from "./admin/AdminAllToolsScreen";
 import { GoalsBoard } from "./leader/GoalsBoard";
+import { LeaderSpace } from "./leader/LeaderSpace";
 import { AdminAnalyticsHome } from "./admin/AdminAnalyticsHome";
 import type { AnalyticsHubAction } from "./admin/AdminAnalyticsHubScreen";
 import { AdminApplicationsScreen } from "./admin/AdminApplicationsScreen";
@@ -321,7 +322,7 @@ export function AdminScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: b
       <div className="era-admin-content" data-admin-content data-admin-section={group}>
         {activeTool ? renderTool(group, activeTool) : (
           <>
-            {goalsEnabled && group === "analytics" && analyticsView.kind === "home" && <GoalsBoard onTask={onTask} />}
+            {goalsEnabled && group === "analytics" && analyticsView.kind === "home" && <><LeaderSpace onTask={onTask} /><GoalsBoard onTask={onTask} /></>}
             {group === "analytics" && (
               analyticsView.kind === "decisions" ? (
                 <AdminDecisionQueueScreen

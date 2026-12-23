@@ -76,7 +76,6 @@ async def community(session: Session, actor: Actor, now: Now, settings: Config) 
 async def dashboard(session: Session, actor: Actor, people: Roster, now: Now, settings: Config) -> dict:
     data = await goals.dashboard(session, actor.id, people[actor.id], now)
     data["reviewees"] = []
-    data["area_tasks"] = await goals.area_tasks(session, now)
     data["routes"] = await chats.available_routes(session, actor, settings)
     data["can_record"] = bool({"secretary", "chair"}.intersection(people[actor.id]))
     sessions = len(set(await session.scalars(select(CouncilMinutes.meeting_date).where(

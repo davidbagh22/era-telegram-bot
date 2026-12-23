@@ -1,0 +1,222 @@
+"""Leadership space over isolated ASGI + SQLite: feed, requests, dates, projects and direction leads."""
+import unittest
+from datetime import datetime, timedelta
+
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+from app.api.deps import get_current_user, get_session, get_settings
+from app.api.v1.goals_2027 import clock
+from app.api.v1.leader_space import router
+from app.config import Settings
+from app.database import Base
+from app.database.goals_2027_models import LeadershipSeat
+from app.database.models import (
+    AuditLog, Department, Direction, Event, Office, Project, Task, TaskSubmission, User, UserOffice,
+)
+from app.database.recruitment_2027 import RecruitmentDelivery
+from app.services import leader_access_2027 as access
+from app.services import leader_space as space
+from app.services.goals_2027 import roster
+from app.services.goals_2027_plan import POSITIONS, YEREVAN
+
+CHAIR, DEPUTY, PROJECTS, PRESS, MEMBER, OTHER = 1, 2, 3, 4, 5, 6
+
+
+class SpaceTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        async with self.engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+        self.db = async_sessionmaker(self.engine, expire_on_commit=False)()
+        self.now = datetime(2027, 1, 12, 12, tzinfo=YEREVAN)
+        self.cfg = Settings(bot_token="0000000000:TEST_ONLY", feature_goals_2027="ALL", era_chair_user_id=CHAIR)
+        self.db.add_all([User(id=i, telegram_id=900 + i, first_name=f"Человек {i}", application_status="approved",
+                              role="participant") for i in range(1, 8)])
+        self.db.add(Department(id=1, name="Внутренние связи"))
+        self.db.add(Department(id=2, name="Проектная деятельность"))
+        self.db.add_all([Direction(id=1, department_id=1, name="Культура"), Direction(id=2, department_id=1, name="Медиа")])
+        for uid, seat in ((DEPUTY, "deputy"), (PROJECTS, "projects"), (PRESS, "press")):
+            self.db.add(Office(id=uid, title=POSITIONS[seat][0]))
+            self.db.add(UserOffice(id=uid * 10, office_id=uid, user_id=uid, starts_at=self.now.date(), appointed_by=CHAIR))
+            self.db.add(LeadershipSeat(position=seat, appointment_id=uid * 10, chair_id=CHAIR))
+        await self.db.commit()
+        self.uid = CHAIR
+        app = FastAPI()
+        app.include_router(router)
+        app.dependency_overrides[clock] = lambda: self.now
+        app.dependency_overrides[get_settings] = lambda: self.cfg
+
+        async def actor():
+            return await self.db.get(User, self.uid)
+
+        async def isolated():
+            try:
+                yield self.db
+                await self.db.commit()
+            except Exception:
+                await self.db.rollback()
+                raise
+        app.dependency_overrides[get_current_user] = actor
+        app.dependency_overrides[get_session] = isolated
+        self.api = AsyncClient(transport=ASGITransport(app=app), base_url="http://test/leader-space")
+
+    async def asyncTearDown(self):
+        await self.api.aclose()
+        await self.db.close()
+        await self.engine.dispose()
+
+    def when(self, days):
+        return (self.now + timedelta(days=days)).isoformat()
+
+    async def post(self, uid, path, body=None, code=200):
+        self.uid = uid
+        response = await self.api.post(path, json=body or {})
+        self.assertEqual(response.status_code, code, response.text)
+        return response.json()
+
+    async def feed(self, uid):
+        self.uid = uid
+        response = await self.api.get("http://test/leader-space")
+        self.assertEqual(response.status_code, 200, response.text)
+        return response.json()
+
+    async def task(self, uid, unit, code=200, **extra):
+        body = {"unit": unit, "title": "Афиша вечера", "deadline": self.when(5), **extra}
+        return (await self.post(uid, "/tasks", body, code)).get("id")
+
+    async def notes(self, uid):
+        return [m.text for m in await self.db.scalars(select(RecruitmentDelivery).where(
+            RecruitmentDelivery.kind == "space", RecruitmentDelivery.user_id == uid).order_by(RecruitmentDelivery.id))]
+
+    async def row(self, uid, tid):
+        return next((t for t in (await self.feed(uid))["tasks"] if t["id"] == tid), None)
+
+    async def test_members_have_no_access_and_every_leader_sees_own_area(self):
+        self.uid = MEMBER
+        self.assertEqual((await self.api.get("http://test/leader-space")).status_code, 403)
+        units = {u["key"]: u for u in (await self.feed(PRESS))["units"]}
+        self.assertTrue(units["press"]["mine"] and units["media"]["mine"])
+        self.assertFalse(units["culture"]["mine"])
+        self.assertEqual((units["culture"]["lead"], units["culture"]["temporary"]), ("Человек 3", True))
+        self.assertIsNone(units["external"]["lead"])
+
+    async def test_leader_gives_a_task_to_another_area_and_author_accepts_the_result(self):
+        tid = await self.task(PRESS, "culture")
+        self.assertIn("Новая задача", (await self.notes(PROJECTS))[0])
+        self.assertIsNotNone(await self.row(DEPUTY, tid))  # shared feed
+        await self.post(PROJECTS, f"/tasks/{tid}", {"action": "approve"}, 403)
+        await self.post(PROJECTS, f"/tasks/{tid}", {"action": "done"}, 409)  # a result is required
+        await self.post(PROJECTS, f"/tasks/{tid}", {"action": "done", "text": "Готово, ссылка в чате"})
+        self.assertIn("Проверьте результат", (await self.notes(PRESS))[-1])
+        for _ in range(2):  # a second return is announced again
+            await self.post(PRESS, f"/tasks/{tid}", {"action": "return", "text": "Нужен другой размер"})
+            await self.post(PROJECTS, f"/tasks/{tid}", {"action": "done", "text": "Исправлено"})
+        self.assertEqual(sum("доработать" in n for n in await self.notes(PROJECTS)), 2)
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "approve"})
+        (await self.db.get(Task, tid)).updated_at = self.now  # the feed keeps finished work for two weeks
+        await self.db.commit()
+        self.assertEqual((await self.row(DEPUTY, tid))["status"], "Готово")
+
+    async def test_request_can_be_declined_with_a_reason(self):
+        tid = await self.task(PROJECTS, "press", kind="request", deadline=None)
+        self.assertEqual((await self.row(PRESS, tid))["actions"][:2], ["accept", "decline"])
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "decline"}, 409)
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "decline", "text": "Заняты до марта"})
+        self.assertIn("Заняты до марта", (await self.notes(PROJECTS))[-1])
+        await self.task(PROJECTS, "press", code=409, deadline=None)  # a task always has a date
+
+    async def test_date_change_is_asked_and_decided_by_the_author(self):
+        tid = await self.task(DEPUTY, "press")
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "move", "deadline": self.when(9)}, 403)
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "ask_move", "deadline": self.when(9), "text": "Ждём фото"})
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "move_yes"}, 403)
+        await self.post(PROJECTS, f"/tasks/{tid}", {"action": "move_yes"}, 403)
+        self.assertIn("Ждём фото", (await self.notes(DEPUTY))[-1])
+        await self.post(DEPUTY, f"/tasks/{tid}", {"action": "move_yes"})
+        self.assertTrue((await self.row(PRESS, tid))["due"].startswith("2027-01-21"))
+        self.assertIn("Новый срок", (await self.notes(PRESS))[-1])
+
+    async def test_people_are_assigned_only_inside_own_area(self):
+        await self.task(PROJECTS, "press", code=403, person_id=MEMBER)
+        tid = await self.task(PRESS, "media", person_id=MEMBER)
+        task = await self.db.get(Task, tid)
+        self.assertEqual((task.assignee_id, task.direction_id, task.task_type), (MEMBER, 2, "private"))
+        self.assertIsNotNone(task.remind_at)  # not in the leadership digest
+        self.db.add(TaskSubmission(id=1, task_id=tid, user_id=MEMBER, text="Фото", status="pending"))
+        task.status = "review"
+        await self.db.commit()
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "approve"})
+        self.assertEqual((await self.db.get(TaskSubmission, 1)).status, "approved")
+
+    async def test_personal_task_waits_for_the_seat_and_stays_personal(self):
+        await self.task(PROJECTS, "external", code=403, seat="external")
+        tid = await self.task(CHAIR, "external", seat="external")
+        self.assertIsNone((await self.db.get(Task, tid)).assignee_id)
+        await self.post(CHAIR, "/seats/external", {"user_id": MEMBER})
+        self.assertTrue((await self.row(MEMBER, tid))["for_me"])
+        self.assertIsNone(await self.row(PROJECTS, tid))
+        self.assertIsNone(await self.row(DEPUTY, tid))
+        await self.post(MEMBER, f"/tasks/{tid}", {"action": "done", "text": "Готово"})
+        self.assertIn("approve", (await self.row(DEPUTY, tid))["actions"])
+
+    async def test_direction_lead_takes_over_open_work_and_returns_it(self):
+        tid = await self.task(DEPUTY, "culture")
+        self.assertEqual((await self.db.get(Task, tid)).assignee_id, PROJECTS)
+        await self.post(PROJECTS, "/seats/dir_culture", {"user_id": MEMBER}, 403)
+        await self.post(CHAIR, "/seats/dir_culture", {"user_id": MEMBER})
+        self.assertEqual((await self.db.get(Task, tid)).assignee_id, MEMBER)
+        self.assertEqual((await self.db.get(User, MEMBER)).role, "leader")
+        self.assertEqual(await access.seat_scopes(self.db, await self.db.get(User, MEMBER), self.cfg, self.now.date()),
+                         {("direction", 1)})
+        await self.post(CHAIR, "/seats/dir_culture", {"user_id": OTHER}, 409)
+        await self.post(CHAIR, "/seats/dir_culture/end")
+        self.assertEqual((await self.db.get(Task, tid)).assignee_id, PROJECTS)
+        self.assertEqual((await self.db.get(User, MEMBER)).role, "participant")
+
+    async def test_many_waiting_tasks_come_in_one_message(self):
+        for _ in range(3):
+            await self.task(CHAIR, "external")
+        await self.post(CHAIR, "/seats/external", {"user_id": MEMBER})
+        self.assertEqual(len(await self.notes(MEMBER)), 1)
+        self.assertIn("Вам переданы задачи: 3", (await self.notes(MEMBER))[0])
+        people = await roster(self.db, self.cfg, self.now.date())
+        self.assertEqual(await space.route(self.db, people, CHAIR), 0)
+
+    def project(self, **extra):
+        return {"title": "Масленица", "description": "Праздник для 50 человек", "day": "2027-03-14", "at": "15:00",
+                "place": "Дом Москвы", "parts": [{"unit": "media", "what": "Съёмка", "deadline": self.when(20)},
+                                                 {"unit": "external", "what": "Партнёры", "deadline": self.when(9)}], **extra}
+
+    async def test_project_sends_parts_only_after_launch_and_creates_an_event_draft(self):
+        await self.post(PRESS, "/projects", self.project(), 403)
+        pid = (await self.post(PROJECTS, "/projects", self.project()))["id"]
+        self.assertFalse(list(await self.db.scalars(select(Task.id))))
+        self.assertEqual(await self.notes(PRESS), [])
+        await self.post(PROJECTS, f"/projects/{pid}/launch", code=403)
+        await self.post(DEPUTY, f"/projects/{pid}/launch")
+        tasks = {t.audience_filter_json["unit"]: t for t in await self.db.scalars(select(Task))}
+        self.assertEqual((tasks["media"].assignee_id, tasks["external"].assignee_id), (PRESS, None))
+        self.assertEqual({t.project_id for t in tasks.values()}, {pid})
+        event = await self.db.scalar(select(Event))
+        self.assertEqual((event.status, event.project_id, event.location), ("draft", pid, "Дом Москвы"))
+        await self.post(DEPUTY, f"/projects/{pid}/launch", code=409)
+        self.assertEqual((await self.db.get(Project, pid)).status, "in_progress")
+
+    async def test_only_the_chair_launches_a_project_with_costs(self):
+        pid = (await self.post(PROJECTS, "/projects", self.project(costs="50 000 драм")))["id"]
+        self.assertEqual(await self.notes(DEPUTY), [])
+        self.assertIn("50 000 драм", (await self.notes(CHAIR))[0])
+        await self.post(DEPUTY, f"/projects/{pid}/launch", code=403)
+        await self.post(CHAIR, f"/projects/{pid}/launch")
+
+    async def test_area_tasks_are_shared_and_unmarked_personal_tasks_are_not(self):
+        for title, area, status in (("Старая задача", 2, "in_progress"), ("Личная", None, "new")):
+            self.db.add(Task(creator_id=CHAIR, assignee_id=DEPUTY, title=title, description="х", department_id=area,
+                             status=status))
+        await self.db.commit()
+        rows = (await self.feed(PRESS))["tasks"]
+        self.assertEqual([(t["title"], t["unit"], t["actions"]) for t in rows], [("Старая задача", "projects", [])])
+        self.assertFalse(list(await self.db.scalars(select(AuditLog.id))))

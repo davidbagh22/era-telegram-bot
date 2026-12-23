@@ -1,0 +1,30 @@
+export type SpaceAction = "accept" | "decline" | "done" | "approve" | "return" | "ask_move" | "move" | "move_yes"
+  | "move_no" | "assign" | "cancel";
+
+export interface SpaceUnit {
+  key: string; title: string; mine: boolean; lead: string | null; temporary: boolean;
+  /** Position the chair can fill here directly: only directions have one. */
+  seat: string | null;
+  seats: string[];
+}
+
+export interface SpaceTask {
+  id: number; title: string; text: string; unit: string | null; kind: "task" | "request"; personal: boolean;
+  who: string | null; author: string | null; for_me: boolean; from_me: boolean;
+  due: string | null; late: boolean; open: boolean; status: string; answer: string | null; project: number | null;
+  move: { to: string; why: string } | null;
+  actions: SpaceAction[];
+}
+
+export interface SpacePart { unit: string; what: string; deadline: string }
+
+export interface SpaceProject {
+  id: number; title: string; text: string; author: string | null; day: string | null; time: string | null;
+  place: string | null; costs: string | null; parts: SpacePart[]; launched: boolean;
+  can_launch: boolean; can_edit: boolean; can_close: boolean;
+}
+
+export interface Space {
+  units: SpaceUnit[]; tasks: SpaceTask[]; projects: SpaceProject[];
+  can: { project: boolean; personal: boolean; appoint: boolean };
+}

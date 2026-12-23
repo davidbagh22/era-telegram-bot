@@ -19,7 +19,8 @@ from app.services.goals_2027_plan import END, POSITIONS, YEREVAN
 from app.utils.constants import TaskStatus
 
 TERM_POSITIONS = {"projects", "external", "community", "press", "people", "secretary",
-                  "projects_dep", "external_dep", "community_dep"}
+                  "projects_dep", "external_dep", "community_dep",
+                  "dir_culture", "dir_leadership", "dir_interactive", "dir_social", "dir_international"}
 OPEN = (TaskStatus.NEW, TaskStatus.IN_PROGRESS, TaskStatus.REVIEW, TaskStatus.OVERDUE)
 
 
@@ -155,7 +156,8 @@ async def welcome(session: AsyncSession, position: str, user: User, appointment_
             select(RecruitmentDelivery.id).where(RecruitmentDelivery.delivery_key == key)):
         return
     goals = ("Задачи на полугодие:\n" + "\n".join("• " + g for g in POSITIONS[position][1])
-             if POSITIONS[position][1] else "Участок работы и задачи согласуйте с руководителем департамента.")
+             if POSITIONS[position][1] else "Задачи направления появятся в вашей «Панели»." if position.startswith("dir_")
+             else "Участок работы и задачи согласуйте с руководителем департамента.")
     session.add(RecruitmentDelivery(
         campaign_id=None, delivery_key=key, chat_id=user.telegram_id,
         user_id=user.id, kind="welcome", status="queued",

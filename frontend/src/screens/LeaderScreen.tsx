@@ -12,6 +12,7 @@ import { LeaderMediaRequestPanel } from "./leader/LeaderMediaRequestPanel";
 import { OpenTasksTab } from "./leader/OpenTasksTab";
 import { OverviewTab } from "./leader/OverviewTab";
 import { GoalsBoard } from "./leader/GoalsBoard";
+import { LeaderSpace } from "./leader/LeaderSpace";
 import { WeeklyPulseTab } from "./leader/WeeklyPulseTab";
 
 type LeaderSection = "overview" | "weekly-pulse" | "open-tasks" | "activities" | "media-request";
@@ -230,6 +231,7 @@ export function LeaderScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: 
         </div>
       </div>
 
+      {goalsEnabled && <LeaderSpace onTask={onTask} />}
       {goalsEnabled && <GoalsBoard onTask={onTask} onReport={() => openSection("weekly-pulse")} />}
 
       <Card style={{ display: "grid", gap: "0.65rem" }} aria-label="Нужно сделать">

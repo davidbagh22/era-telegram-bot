@@ -14,11 +14,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.database.goals_2027_models import LeadershipSeat
-from app.database.models import AppSetting, Department, Direction, User, UserDepartment, UserOffice
+from app.database.models import (
+    AppSetting, Department, Direction, Office, User, UserDepartment, UserDirection, UserOffice,
+)
 from app.services import appointments_2027 as appointments
+from app.services import office_management_service as offices
 from app.services.audit_service import audit
-from app.services.goals_2027 import roster, seat_links
-from app.services.goals_2027_plan import YEREVAN
+from app.services.goals_2027 import eligible, roster, seat_links
+from app.services.goals_2027_plan import POSITIONS, YEREVAN
+from app.services.leadership_permission_service import is_assignment_active
 from app.utils.constants import Role
 
 logger = logging.getLogger(__name__)
@@ -26,7 +30,18 @@ logger = logging.getLogger(__name__)
 STATE = "leader_access_2027:"
 SEAT_DEPARTMENTS = {"projects": "Проектная деятельность", "external": "Внешние связи",
                     "community": "Развитие сообщества"}
-SEAT_DIRECTIONS = {"press": "Медиа"}
+SEAT_DIRECTIONS = {
+    "press": ("Медиа",),
+    "dir_culture": ("Культура", "Культура и искусство"),
+    "dir_leadership": ("Лидерство", "Лидерство и развитие"),
+    "dir_interactive": ("Интерактив",),
+    "dir_social": ("Социальные инициативы",),
+    "dir_international": ("Международное направление",),
+}
+
+
+class SeatError(ValueError):
+    """The message is shown to the chair as is."""
 
 
 async def seat_department_ids(session: AsyncSession, positions: list[str]) -> set[int]:
@@ -40,6 +55,11 @@ async def seat_department_ids(session: AsyncSession, positions: list[str]) -> se
             if team_name(name) in wanted}
 
 
+async def seat_direction_ids(session: AsyncSession, positions: list[str]) -> set[int]:
+    names = [name for p in positions for name in SEAT_DIRECTIONS.get(p, ())]
+    return set(await session.scalars(select(Direction.id).where(Direction.name.in_(names)))) if names else set()
+
+
 async def seat_scopes(session: AsyncSession, user: User, settings, today: date | None = None) -> set[tuple[str, int]]:
     """Where a seat holder may give tasks."""
     if not getattr(settings, "era_chair_user_id", None):
@@ -47,11 +67,7 @@ async def seat_scopes(session: AsyncSession, user: User, settings, today: date |
     today = today or datetime.now(YEREVAN).date()
     positions = (await roster(session, settings, today)).get(user.id, [])
     result = {("department", did) for did in await seat_department_ids(session, positions)}
-    names = [SEAT_DIRECTIONS[p] for p in positions if p in SEAT_DIRECTIONS]
-    if names:
-        result |= {("direction", did) for did in await session.scalars(
-            select(Direction.id).where(Direction.name.in_(names)))}
-    return result
+    return result | {("direction", did) for did in await seat_direction_ids(session, positions)}
 
 
 async def release_ended(session: AsyncSession, settings: Settings, today: date) -> int:
@@ -74,6 +90,55 @@ async def release_ended(session: AsyncSession, settings: Settings, today: date) 
     return released
 
 
+async def appoint_person(session: AsyncSession, settings: Settings, position: str, user_id: int, chair: User,
+                         today: date) -> dict:
+    """One step for a vacant seat: appointment, seat, tasks, welcome, role and rights."""
+    if position not in appointments.TERM_POSITIONS:
+        raise SeatError("Для этой должности назначение оформляется отдельно.")
+    await session.execute(select(User.id).where(User.id == chair.id).with_for_update())
+    if user_id == chair.id or not await session.scalar(select(User.id).where(User.id == user_id, *eligible())):
+        raise SeatError("Назначить можно только действующего участника ЭРА.")
+    await release_ended(session, settings, today)
+    await session.flush()
+    links = await seat_links(session, settings)
+    taken = "Должность занята. Сначала завершите полномочия прежнего руководителя."
+    if position in links:
+        raise SeatError(taken)
+    label = POSITIONS[position][0]
+    office = await session.scalar(select(Office).where(Office.title == label))
+    if office is None:
+        office = await offices.create_office(session, title=label, description=None,
+                                             responsibilities=list(POSITIONS[position][1]))
+    office.is_active = True
+    try:
+        assignment = await offices.assign_office(
+            session, office_id=office.id, user_id=user_id, appointed_by_id=chair.id,
+            starts_at=today, ends_at=appointments.term_end(position, today))
+    except offices.OfficeCapacityReached as exc:
+        raise SeatError(taken) from exc
+    if assignment is None:  # already appointed by hand in «Должности»
+        assignment = await session.scalar(select(UserOffice).where(
+            UserOffice.office_id == office.id, UserOffice.user_id == user_id, UserOffice.is_active.is_(True)))
+        if (assignment is None or assignment.appointed_by != chair.id or assignment.id in links.values()
+                or not is_assignment_active(assignment, today=today)):
+            raise SeatError("У человека уже есть другое назначение на эту должность. Проверьте «Должности».")
+    result = await appointments.seat(session, position, None, assignment.id, chair.id, today)
+    await reconcile(session, settings, today)
+    needs_department = position.removesuffix("_dep") in SEAT_DEPARTMENTS
+    return {**result, "user_office_id": assignment.id,
+            "department_missing": needs_department and not await seat_department_ids(session, [position])}
+
+
+async def end_seat(session: AsyncSession, settings: Settings, position: str, chair: User, today: date) -> None:
+    from app.services.position_management_service import end_appointment
+    row = await session.get(UserOffice, (await seat_links(session, settings)).get(position) or 0)
+    if row is None or position not in appointments.TERM_POSITIONS:
+        raise SeatError("На этой должности сейчас никого нет.")
+    await end_appointment(session, row, ended_by_id=chair.id, reason="Завершено председателем")
+    await session.flush()
+    await reconcile(session, settings, today)
+
+
 async def reconcile(session: AsyncSession, settings: Settings, today: date) -> dict[str, int]:
     """Idempotent. Never touches administrators, other roles or rights given by hand."""
     result = {"opened": 0, "closed": 0, "released": 0}
@@ -94,21 +159,24 @@ async def reconcile(session: AsyncSession, settings: Settings, today: date) -> d
         if user is None:
             await session.delete(state)
             continue
-        given = dict(state.value) if state else {"role": None, "departments": []}
+        given = dict(state.value) if state else {"role": None}
         old_role = user.role
         if uid in people and state is None and user.role in (Role.PARTICIPANT, Role.ACTIVIST):
             given["role"], user.role = str(user.role), Role.LEADER.value
         elif uid not in people and given["role"] and user.role == Role.LEADER:
             user.role = given["role"]
-        wanted = await seat_department_ids(session, people.get(uid, []))
-        member = {row.department_id: row for row in await session.scalars(
-            select(UserDepartment).where(UserDepartment.user_id == uid))}
-        for did in wanted - set(member):
-            session.add(UserDepartment(user_id=uid, department_id=did, status="active"))
-        for did in set(given["departments"]) - wanted:
-            if did in member:
+        for field, model, column, status, finder in (
+                ("departments", UserDepartment, "department_id", "active", seat_department_ids),
+                ("directions", UserDirection, "direction_id", "approved", seat_direction_ids)):
+            before = set(given.get(field, []))
+            wanted = await finder(session, people.get(uid, []))
+            member = {getattr(row, column): row for row in await session.scalars(
+                select(model).where(model.user_id == uid))}
+            for did in wanted - set(member):
+                session.add(model(user_id=uid, status=status, **{column: did}))
+            for did in (before - wanted) & set(member):
                 await session.delete(member[did])
-        given["departments"] = sorted((set(given["departments"]) & wanted) | (wanted - set(member)))
+            given[field] = sorted((before & wanted) | (wanted - set(member)))
         if uid not in people:
             await session.delete(state)
             result["closed"] += 1
@@ -122,6 +190,8 @@ async def reconcile(session: AsyncSession, settings: Settings, today: date) -> d
                         old_value={"role": str(old_role)},
                         new_value={"role": str(user.role), "reason": "leadership_seat_2027"})
     await session.flush()
+    from app.services.leader_space import route
+    await route(session, await roster(session, settings, today), chair)
     return result
 
 

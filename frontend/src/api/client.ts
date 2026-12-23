@@ -403,6 +403,18 @@ export const goalsApi = {
     authorizedSend<{ changed: boolean }>(payload ? "PUT" : "DELETE", H1 + "/outcomes/" + kind + "/" + id, payload),
 };
 
+const SPACE = "/api/v1/leader-space";
+export const spaceApi = {
+  board: () => authorizedGet<import("../types/leaderSpace").Space>(SPACE),
+  create: (body: object) => authorizedPost<{ id: number }>(SPACE + "/tasks", body),
+  act: (id: number, body: object) => authorizedPost(SPACE + "/tasks/" + id, body),
+  save: (body: object, id?: number) => authorizedSend<{ id: number }>(id ? "PUT" : "POST", SPACE + "/projects" + (id ? "/" + id : ""), body),
+  launch: (id: number) => authorizedPost<{ event_id: number | null }>(SPACE + "/projects/" + id + "/launch", {}),
+  close: (id: number, text: string) => authorizedPost(SPACE + "/projects/" + id + "/close", { text }),
+  appoint: (seat: string, user_id: number) => authorizedPost(SPACE + "/seats/" + seat, { user_id }),
+  end: (seat: string) => authorizedPost(SPACE + "/seats/" + seat + "/end", {}),
+};
+
 export function fetchHome(): Promise<HomeSnapshot> {
   return authorizedGet<HomeSnapshot>("/api/v1/home");
 }
