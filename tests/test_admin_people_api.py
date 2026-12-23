@@ -180,8 +180,8 @@ class RoleChangeApiTests(unittest.TestCase):
             patch(
                 "app.api.v1.admin.user_management_service.change_role", new=AsyncMock(return_value=decision)
             ),
-            patch("app.api.v1.admin.safe_send", new=AsyncMock()) as safe_send_mock,
-            patch("app.api.v1.admin.sync_user_chat_access", new=AsyncMock()) as sync_mock,
+            patch("app.services.role_change_notice.safe_send", new=AsyncMock()) as safe_send_mock,
+            patch("app.services.role_change_notice.sync_user_chat_access", new=AsyncMock()) as sync_mock,
             patches[0], patches[1], patches[2], patches[3], patches[4], patches[5],
         ):
             response = client.post("/api/v1/admin/users/10/role", json={"role": "leader"})

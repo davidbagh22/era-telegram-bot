@@ -11,7 +11,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.session_revocation import revoke_user_sessions
 from app.config import Settings
 from app.database.models import PermissionGrant, User
-from app.keyboards.participant import main_inline_keyboard
 from app.services.audit_service import audit
 from app.services.authorization_service import (
     can_change_access_status,
@@ -21,16 +20,15 @@ from app.services.authorization_service import (
     can_manage_permissions,
     can_view_people,
 )
-from app.services.notification_service import safe_send
 from app.services.admin_user_card import send_admin_user_card
 from app.services.chat_access_service import sync_user_chat_access
+from app.services.role_change_notice import announce_role_change
 from app.services.staff_access_service import LITERATURE_CATEGORY_SCOPE_ID, SUPPORT_CATEGORY_SCOPE
 from app.services.support_service import CATEGORIES
 from app.utils import texts
 from app.utils.constants import (
     PERMISSION_LABELS,
     PERMISSIONS,
-    PRIVILEGED_ROLES,
     ROLE_LABELS,
     STATUS_LABELS,
     ParticipationStatus,
@@ -229,18 +227,8 @@ async def set_role(
         old_value={"role": old_role},
         new_value={"role": new_role.value},
     )
-    await sync_user_chat_access(bot, settings, session, target)
     await call.message.answer(f"Роль обновлена: {_role_label(new_role)}")
-    await safe_send(
-        bot,
-        target.telegram_id,
-        f"Ваша роль в ЭРА обновлена: {_role_label(new_role)}\n\nНовые возможности уже доступны в меню",
-        main_inline_keyboard(
-            privileged=new_role in PRIVILEGED_ROLES,
-            admin=new_role == Role.ADMIN,
-            miniapp_url=settings.effective_miniapp_url,
-        ),
-    )
+    await announce_role_change(bot, settings, session, target, new_role)
 
 
 @router.callback_query(F.data.regexp(r"^admin:user:permissions:\d+$"))
