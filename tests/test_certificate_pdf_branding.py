@@ -1,10 +1,12 @@
 """Participation certificate PDF: transparent assets + cream layout."""
 
+import gc
 from datetime import date, datetime, timezone
 from io import BytesIO
 
 from PIL import Image
 from pypdf import PdfReader
+from reportlab.lib.utils import ImageReader
 
 from app.services import certificate_pdf_service as service
 from app.services.certificate_pdf_service import (
@@ -225,3 +227,24 @@ def test_paper_texture_helper_is_deterministic():
     first = service._paper_texture_jpeg()
     second = service._paper_texture_jpeg()
     assert first == second and first.startswith(b"\xff\xd8")
+
+
+def test_certificate_images_are_embedded_as_binary_streams():
+    """ASCII85 is encoded in pure Python: it froze the bot for seconds per certificate."""
+    pdf = build_certificate_pdf(_v2_snapshot(), number="ERA-CERT-BINARY-1")
+    assert b"ASCII85Decode" not in pdf
+
+
+def test_certificate_batch_leaves_no_image_readers_behind():
+    """Leaked readers added ~3 MB per certificate, so a batch could exhaust 512 MB."""
+    build_certificate_pdf(_v2_snapshot(), number="ERA-CERT-WARM")
+    gc.collect()
+    gc.disable()
+    try:
+        before = sum(isinstance(item, ImageReader) for item in gc.get_objects())
+        for index in range(3):
+            build_certificate_pdf(_v2_snapshot(), number=f"ERA-CERT-{index}")
+        after = sum(isinstance(item, ImageReader) for item in gc.get_objects())
+    finally:
+        gc.enable()
+    assert after == before

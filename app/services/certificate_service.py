@@ -267,7 +267,9 @@ async def deliver_requested_certificates(bot, settings, session_factory):
             user = await session.get(User, issue.user_id) if issue else None
             status = "skipped"
             if issue and issue.status == "issued" and user and not user.is_archived and not user.is_blocked:
-                pdf = build_certificate_pdf(issue.snapshot, number=issue.document_number, issued_at=issue.issued_at)
+                # Rendering is CPU-bound: a batch must not stall the bot and /ready.
+                pdf = await asyncio.to_thread(build_certificate_pdf, issue.snapshot,
+                                              number=issue.document_number, issued_at=issue.issued_at)
                 result = await safe_send_once(bot, settings, user.telegram_id, "Ваш сертификат участника ЭРА",
                     delivery_key=f"event-certificate:{issue.id}", notification_type="event_certificate",
                     document=BufferedInputFile(pdf, filename=f"{issue.document_number}.pdf"), max_attempts=1)

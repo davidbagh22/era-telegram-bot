@@ -174,11 +174,16 @@ def seal_placement(
 
 def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=False):
     """Landscape cream certificate with transparent brand mark and crisp seal."""
+    from reportlab import rl_config
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.lib.units import mm
     from reportlab.lib.utils import ImageReader
     from reportlab.pdfgen import canvas as pdfcanvas
+
+    # ASCII85 only re-encodes image bytes as text, and it was most of the render
+    # time. Without it the pixels are identical and the file is ~20% smaller.
+    rl_config.useA85 = 0
 
     body_font, heading_font, org_font = _register_certificate_fonts()
     output = BytesIO()
@@ -188,7 +193,11 @@ def build_certificate_pdf(snapshot, *, number=None, issued_at=None, revoked=Fals
     c.setAuthor("ЭРА")
 
     # Cream textured paper.
-    c.drawImage(ImageReader(BytesIO(_paper_texture_jpeg())), 0, 0, width=width, height=height, mask="auto")
+    paper = ImageReader(BytesIO(_paper_texture_jpeg()))
+    c.drawImage(paper, 0, 0, width=width, height=height, mask="auto")
+    # ReportLab stores a bound method on JPEG readers. That cycle kept ~3 MB per
+    # certificate alive until a full garbage collection.
+    del paper.jpeg_fh
 
     # Thin dark double border.
     c.setStrokeColor(colors.HexColor(BORDER))
