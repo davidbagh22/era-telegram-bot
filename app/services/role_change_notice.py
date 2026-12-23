@@ -22,18 +22,14 @@ ADMIN_GUIDE = """📖 Как это делать
 
 
 def role_change_messages(target: User, new_role: Role, settings: Settings) -> list[str]:
-    if new_role != Role.ADMIN:
+    supervised = {int(v) for v in (getattr(settings, "owner_supervised_admin_telegram_ids", None) or [])}
+    # The long welcome is only for supervised admins (its oversight line is true only for them).
+    if new_role != Role.ADMIN or target.telegram_id is None or int(target.telegram_id) not in supervised:
         return [
             f"Ваша роль в ЭРА обновлена: {ROLE_LABELS.get(new_role, new_role.value)}\n\n"
             "Новые возможности уже доступны в меню"
         ]
     name = (target.first_name or "").strip()
-    supervised = {int(v) for v in (getattr(settings, "owner_supervised_admin_telegram_ids", None) or [])}
-    oversight = (
-        "Председатель получает уведомления о ваших действиях в админке, так вам проще работать вместе.\n\n"
-        if target.telegram_id is not None and int(target.telegram_id) in supervised
-        else ""
-    )
     welcome = (
         f"✨ {name + ', з' if name else 'З'}дравствуйте!\n\n"
         "Теперь вы администратор ЭРА. Вот что вам доступно:\n\n"
@@ -43,7 +39,8 @@ def role_change_messages(target: User, new_role: Role, settings: Settings) -> li
         "📣 Рассылки: написать участникам или в чаты.\n"
         "🎯 Команда: задачи, должности и департаменты.\n"
         "📊 Аналитика: главные цифры и то, что требует внимания.\n\n"
-        f"{oversight}Спасибо, что вы с нами! 🤍"
+        "Председатель получает уведомления о ваших действиях в админке, так вам проще работать вместе.\n\n"
+        "Спасибо, что вы с нами! 🤍"
     )
     return [welcome, ADMIN_GUIDE]
 

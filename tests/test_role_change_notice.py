@@ -8,13 +8,18 @@ def _settings(supervised=()):
     return SimpleNamespace(owner_supervised_admin_telegram_ids=list(supervised))
 
 
-def test_new_admin_gets_welcome_and_guide_with_name():
+def test_supervised_admin_gets_welcome_and_guide_with_own_name():
     target = SimpleNamespace(first_name="Анна", telegram_id=42)
-    welcome, guide = role_change_messages(target, Role.ADMIN, _settings())
+    welcome, guide = role_change_messages(target, Role.ADMIN, _settings([42]))
     assert welcome.startswith("✨ Анна, здравствуйте!")
     assert "Теперь вы администратор ЭРА" in welcome
-    assert "уведомления о ваших действиях" not in welcome
     assert guide == ADMIN_GUIDE
+
+
+def test_unsupervised_admin_keeps_short_notice():
+    target = SimpleNamespace(first_name="Анна", telegram_id=42)
+    (text,) = role_change_messages(target, Role.ADMIN, _settings([7]))
+    assert text.startswith("Ваша роль в ЭРА обновлена")
 
 
 def test_supervised_admin_is_told_about_owner_notices():
