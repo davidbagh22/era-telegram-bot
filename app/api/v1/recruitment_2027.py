@@ -247,6 +247,19 @@ async def appointed(application_id: Id, body: Appointment, session: Session, act
     return {"ok": True}
 
 
+@router.post("/applications/{application_id}/appoint")
+async def appoint(application_id: Id, session: Session, settings: Config, actor: Actor, roles: Chair,
+                  now: Now) -> dict:
+    try:
+        result = await r.appoint(session, settings, application_id, actor, now)
+    except r.RecruitmentError as exc:
+        raise fail(exc) from exc
+    await audit(session, actor_id=actor.id, action="recruitment2027.appointed",
+                entity_type="era_recruitment_application", entity_id=application_id,
+                new_value={"user_office_id": result["user_office_id"]})
+    return {"ok": True, **result}
+
+
 @router.get("/applications/{application_id}/pdf")
 async def application_pdf(application_id: Id, session: Session, roles: Chair) -> Response:
     """The same PDF the chair received, rebuilt from the stored submission. Never a public link."""

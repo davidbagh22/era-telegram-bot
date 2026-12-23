@@ -11,8 +11,10 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.database.goals_2027_models import LeadershipSeat
 from app.database.models import Task, User, UserOffice
 from app.database.recruitment_2027 import RecruitmentDelivery
+from app.services.audit_service import audit
 from app.services.goals_2027_plan import END, POSITIONS, YEREVAN
 from app.utils.constants import TaskStatus
 
@@ -113,6 +115,39 @@ async def handover(session: AsyncSession, position: str, previous_user: int, suc
     return moved
 
 
+async def seat(session: AsyncSession, position: str, previous_id: int | None, appointment_id: int | None,
+               chair_id: int, today: date) -> dict[str, int]:
+    """Point a 2027 seat at a real appointment: hand over tasks, create the minimum, greet the new holder.
+
+    The caller has already checked the chair, the previous link and the appointment itself.
+    """
+    record = await session.get(LeadershipSeat, position, with_for_update=True)
+    if record is None:
+        record = LeadershipSeat(position=position)
+        session.add(record)
+    record.appointment_id = appointment_id
+    record.chair_id = chair_id
+    previous = previous_id and await session.get(UserOffice, previous_id)
+    current = appointment_id and await session.get(UserOffice, appointment_id)
+    successor = current.user_id if current else None
+    moved = created = 0
+    if previous and previous.user_id != successor:
+        moved = await handover(session, position, previous.user_id, successor, chair_id)
+    if current and (not previous or previous.user_id != successor):
+        # While the seat was empty its open tasks waited with the chair; take them back, not duplicate them.
+        moved += await handover(session, position, chair_id, successor, chair_id)
+        created = await create_position_tasks(session, position, current.user_id, chair_id, today)
+        holder = await session.get(User, current.user_id)
+        if holder:
+            await welcome(session, position, holder, current.id)
+    await audit(session, actor_id=chair_id, action="goals_2027.position_link",
+                entity_type="office_assignment", entity_id=appointment_id,
+                old_value={"assignment": previous_id},
+                new_value={"position": position, "assignment": appointment_id,
+                           "handed_over": moved, "tasks_created": created})
+    return {"handed_over": moved, "tasks_created": created}
+
+
 async def welcome(session: AsyncSession, position: str, user: User, appointment_id: int) -> None:
     """One private card for the new leader, sent by the once-only outbox. Relinking does not repeat it."""
     key = f"r27:welcome:{position}:{appointment_id}"
@@ -125,5 +160,5 @@ async def welcome(session: AsyncSession, position: str, user: User, appointment_
         campaign_id=None, delivery_key=key, chat_id=user.telegram_id,
         user_id=user.id, kind="welcome", status="queued",
         text=(f"{user.first_name}, вы назначены: {POSITIONS[position][0]}.\n\n{goals}\n\n"
-              "Начать работу — раздел «Руководство» в Mini App. Отчёт по понедельникам в 10:00 по Еревану."),
+              "Начать работу — Mini App, раздел «Я», кнопка «Панель». Отчёт по понедельникам в 10:00 по Еревану."),
     ))

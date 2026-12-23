@@ -12,12 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_bot, get_current_user, get_session, get_settings, require_approved_user
 from app.api.feature_gate import require_feature
 from app.config import Settings
-from app.database.goals_2027_models import ConfirmedOutcome, CouncilMinutes, LeadershipAssessment, LeadershipSeat
-from app.database.models import LeadershipReport, Task, User, UserOffice
+from app.database.goals_2027_models import ConfirmedOutcome, CouncilMinutes, LeadershipAssessment
+from app.database.models import LeadershipReport, Task, User
 from app.services import appointments_2027 as appointments
 from app.services import council_minutes, leader_service, leadership_report_service
 from app.services import department_chats as chats
 from app.services import goals_2027 as goals
+from app.services import leader_access_2027 as leader_access
 from app.services import leader_stats
 from app.services.audit_service import audit
 from app.services.authorization_service import is_full_admin
@@ -75,6 +76,7 @@ async def community(session: Session, actor: Actor, now: Now, settings: Config) 
 async def dashboard(session: Session, actor: Actor, people: Roster, now: Now, settings: Config) -> dict:
     data = await goals.dashboard(session, actor.id, people[actor.id], now)
     data["reviewees"] = []
+    data["area_tasks"] = await goals.area_tasks(session, now)
     data["routes"] = await chats.available_routes(session, actor, settings)
     data["can_record"] = bool({"secretary", "chair"}.intersection(people[actor.id]))
     sessions = len(set(await session.scalars(select(CouncilMinutes.meeting_date).where(
@@ -197,7 +199,7 @@ async def team_task(uid: PositiveId, body: TeamTask, session: Session, actor: Ac
     local = due.astimezone(YEREVAN)
     queue_message(session, f"r27:headtask:{task.id}", deputy, "council_task",
                   f"Новая задача от руководителя департамента: {task.title}\n"
-                  f"Срок: {local:%d.%m.%Y %H:%M} по Еревану. Подробности в Mini App, раздел «Руководство».")
+                  f"Срок: {local:%d.%m.%Y %H:%M} по Еревану. Подробности в Mini App: «Я» → «Панель».")
     await audit(session, actor_id=actor.id, action="goals_2027.team_task", entity_type="task", entity_id=task.id)
     return {"id": task.id}
 
@@ -359,30 +361,9 @@ async def link_position(position: str, body: AssignmentLink, session: Session, a
             raise HTTPException(409, "appointment_in_use")
     if body.previous_id == body.appointment_id:
         return {"changed": False}
-    record = await session.get(LeadershipSeat, position, with_for_update=True)
-    if record is None:
-        record = LeadershipSeat(position=position)
-        session.add(record)
-    record.appointment_id = body.appointment_id
-    record.chair_id = actor.id
-    previous = body.previous_id and await session.get(UserOffice, body.previous_id)
-    current = body.appointment_id and await session.get(UserOffice, body.appointment_id)
-    successor = current.user_id if current else None
-    moved = created = 0
-    if previous and previous.user_id != successor:
-        moved = await appointments.handover(session, position, previous.user_id, successor, actor.id)
-    if current and (not previous or previous.user_id != successor):
-        created = await appointments.create_position_tasks(session, position, current.user_id, actor.id,
-                                                          now.date())
-        holder = await session.get(User, current.user_id)
-        if holder:
-            await appointments.welcome(session, position, holder, current.id)
-    await audit(session, actor_id=actor.id, action="goals_2027.position_link",
-                entity_type="office_assignment", entity_id=body.appointment_id,
-                old_value={"assignment": body.previous_id},
-                new_value={"position": position, "assignment": body.appointment_id,
-                           "handed_over": moved, "tasks_created": created})
-    return {"changed": True, "handed_over": moved, "tasks_created": created}
+    result = await appointments.seat(session, position, body.previous_id, body.appointment_id, actor.id, now.date())
+    await leader_access.reconcile(session, settings, now.date())
+    return {"changed": True, **result}
 
 
 @router.post("/minutes")

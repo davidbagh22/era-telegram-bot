@@ -963,6 +963,52 @@ async def link_appointment(session: AsyncSession, application_id: int, user_offi
     app.status = "appointed"
 
 
+async def appoint(session: AsyncSession, settings: Settings, application_id: int, chair: User, now: datetime) -> dict:
+    """«Назначить»: appointment, seat, tasks, role and department rights for an approved candidate at once."""
+    from app.services import appointments_2027 as appointments
+    from app.services import leader_access_2027 as access
+    from app.services import office_management_service as offices
+    from app.services.goals_2027 import seat_links
+    today = now.astimezone(YEREVAN).date()
+    await session.execute(select(User.id).where(User.id == chair.id).with_for_update())
+    app = await session.get(RecruitmentApplication, application_id, with_for_update=True, populate_existing=True)
+    if app is None or app.status != "approved":
+        raise RecruitmentError("Назначить можно только одобренного кандидата.")
+    if app.position not in appointments.TERM_POSITIONS:
+        raise RecruitmentError("Для этой должности назначение оформляется отдельно.")
+    if not await session.scalar(select(User.id).where(User.id == app.user_id, *eligible())):
+        raise RecruitmentError("Профиль кандидата не активен.")
+    await access.release_ended(session, settings, today)
+    await session.flush()
+    links = await seat_links(session, settings)
+    if app.position in links:
+        raise RecruitmentError("Должность занята. Сначала завершите полномочия прежнего руководителя.")
+    label = POSITIONS[app.position][0]
+    office = await session.scalar(select(Office).where(Office.title == label))
+    if office is None:
+        office = await offices.create_office(session, title=label, description=None,
+                                             responsibilities=list(POSITIONS[app.position][1]))
+    office.is_active = True
+    try:
+        assignment = await offices.assign_office(
+            session, office_id=office.id, user_id=app.user_id, appointed_by_id=chair.id,
+            starts_at=today, ends_at=appointments.term_end(app.position, today))
+    except offices.OfficeCapacityReached as exc:
+        raise RecruitmentError("Должность занята. Сначала завершите полномочия прежнего руководителя.") from exc
+    if assignment is None:  # already appointed by hand in «Должности»
+        assignment = await session.scalar(select(UserOffice).where(
+            UserOffice.office_id == office.id, UserOffice.user_id == app.user_id, UserOffice.is_active.is_(True)))
+        if (assignment is None or assignment.appointed_by != chair.id or assignment.id in links.values()
+                or not is_assignment_active(assignment, today=today)):
+            raise RecruitmentError("У кандидата уже есть другое назначение на эту должность. Проверьте «Должности».")
+    result = await appointments.seat(session, app.position, None, assignment.id, chair.id, today)
+    app.status = "appointed"
+    await access.reconcile(session, settings, today)
+    needs_department = app.position.removesuffix("_dep") in access.SEAT_DEPARTMENTS
+    return {**result, "user_office_id": assignment.id,
+            "department_missing": needs_department and not await access.seat_department_ids(session, [app.position])}
+
+
 async def export_xlsx(session: AsyncSession, reviewer: User, campaign_id: int | None) -> bytes:
     from openpyxl import Workbook
     book = Workbook()

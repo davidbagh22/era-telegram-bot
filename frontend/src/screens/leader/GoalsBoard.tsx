@@ -98,6 +98,14 @@ export function GoalsBoard({ onReport, onTask, standalone }: Props) {
           </div>
         </div>)}
       </details>
+      {data.area_tasks && <details><summary>Задачи департаментов и направлений <b>{data.area_tasks.length}</b></summary>
+        <small>Их видят все руководители. Личные задачи видит только сам человек.</small>
+        {data.area_tasks.length === 0 && <p>Открытых задач нет.</p>}
+        {data.area_tasks.map(t => <div className="h1era-goal" key={t.id}>
+          <span>{t.title}</span>
+          <small>{[t.area, t.who, t.status, t.due && `до ${localDate(t.due)}, ${localTime(t.due)}`].filter(Boolean).join(" · ")}</small>
+        </div>)}
+      </details>}
       {data.annual && <details><summary>Годовой календарь 2027</summary>
         {data.annual.map(a => <div key={a.key} className="h1era-pair">
           <span>{a.title}</span>

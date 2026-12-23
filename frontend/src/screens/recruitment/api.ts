@@ -39,6 +39,8 @@ export const recruitment = {
     post("/question", { campaign_id, position, text }),
   assess: (id: number, data: Assessment | { recused: true }) =>
     post("/applications/" + id + "/review", data),
+  appoint: (id: number) => authorizedSend<{ ok: true; tasks_created: number; department_missing: boolean }>(
+    "POST", base + "/applications/" + id + "/appoint", {}),
   preview: (data: Schedule) => authorizedSend<Preview>("POST", base + "/preview", data),
   launch: (data: Schedule, key: string) =>
     post("/launch", { ...data, key, approved: true, confirm: true }),

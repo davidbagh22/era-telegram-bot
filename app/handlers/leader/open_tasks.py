@@ -312,6 +312,7 @@ async def open_task_finish(
         deadline=data["open_task_deadline"],
         points=data["open_task_points"],
         max_participants=max_participants,
+        settings=settings,
     )
     await state.clear()
     await message.answer(

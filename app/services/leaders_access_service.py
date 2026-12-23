@@ -71,6 +71,9 @@ async def scopes(session, user, settings, permission='tasks.manage'):
             elif office.title in DIRECTION_OFFICES:
                 ident = await session.scalar(select(Direction.id).where(Direction.name == DIRECTION_OFFICES[office.title]))
                 if ident: result.add(('direction', ident))
+    if permission == 'tasks.manage':
+        from app.services.leader_access_2027 import seat_scopes
+        result |= await seat_scopes(session, user, settings)
     if user.role == Role.HEAD:
         has_managed_office = await session.scalar(select(UserOffice.id).join(Office, Office.id == UserOffice.office_id)
             .where(UserOffice.user_id == user.id, Office.title.in_(MANAGEMENT_OFFICES)).limit(1))
