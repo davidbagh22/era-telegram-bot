@@ -179,8 +179,11 @@ async def enqueue_certificate_delivery(session, issue_id) -> bool:
     return True
 
 
-async def issue_post_event_certificate(session, actor, *, user_id: int, event_id: int):
-    """Issue after the owner's post-event confirmation; returns ``(issue, created)``.
+async def issue_post_event_certificate(session, actor, *, user_id: int, event_id: int, automatic: bool = False):
+    """Issue after an event; returns ``(issue, created)``.
+
+    By default the owner's explicit choice is the basis. ``automatic`` issues
+    without one and therefore accepts only confirmed attendance.
 
     Any earlier document for the same event and person wins, including a revoked
     one: a revocation is a human decision that a batch must not silently undo.
@@ -194,10 +197,12 @@ async def issue_post_event_certificate(session, actor, *, user_id: int, event_id
     if latest is not None:
         return latest, False
     snapshot = await certificate_snapshot(session, user_id, event_id, DEFAULT_PARTICIPATION_SIGNATORY,
-                                          allowed_statuses=POST_EVENT_STATUSES)
+                                          allowed_statuses=((RegistrationStatus.ATTENDED,) if automatic
+                                                            else POST_EVENT_STATUSES))
     now = datetime.now(timezone.utc)
     item = PortfolioItem(user_id=user_id, title=f"Сертификат участника: {snapshot['event_title']}",
-                         item_type="certificate", description="Выдан организатором после мероприятия",
+                         item_type="certificate", description=("Выдан автоматически после подтверждённого посещения" if automatic
+                                      else "Выдан организатором после мероприятия"),
                          related_event_id=event_id, issued_by=actor.id, verified_by=actor.id,
                          status="verified", issued_at=now.date())
     session.add(item)
@@ -209,7 +214,8 @@ async def issue_post_event_certificate(session, actor, *, user_id: int, event_id
     await session.flush()
     item.description = f"{issue.document_number}. Сертификат участника ЭРА."
     await audit(session, actor_id=actor.id, action="certificate.post_event_issued", entity_type="certificate",
-                entity_id=issue.id, new_value={"number": issue.document_number, "template": TEMPLATE_VERSION})
+                entity_id=issue.id, new_value={"number": issue.document_number, "template": TEMPLATE_VERSION,
+                                               "automatic": automatic})
     await enqueue_certificate_delivery(session, issue.id)
     return issue, True
 

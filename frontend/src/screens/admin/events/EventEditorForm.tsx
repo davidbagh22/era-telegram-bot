@@ -247,7 +247,7 @@ export function EventEditorForm({
                 <label>
                   <input
                     type="checkbox"
-                    checked={draft.issue_certificate === true}
+                    checked={draft.issue_certificate !== false}
                     onChange={(event) => onChange((current) => ({ ...current, issue_certificate: event.target.checked }))}
                   />
                   {" "}Сертификат участника с подписью и печатью

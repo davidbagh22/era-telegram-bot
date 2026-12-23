@@ -771,7 +771,7 @@ async def management_report_recipients(session: AsyncSession, settings) -> set[i
 
 
 async def send_management_reports(bot, settings, session_factory, *, now=None) -> None:
-    """One automatic daily issue; weekly/monthly summaries stay on demand."""
+    """One automatic issue a week, on Monday; daily/monthly summaries stay on demand."""
     import hashlib
     import json
     from zoneinfo import ZoneInfo
@@ -783,10 +783,10 @@ async def send_management_reports(bot, settings, session_factory, *, now=None) -
         return
     now = now or datetime.now(timezone.utc)
     local = now.astimezone(ZoneInfo('Europe/Moscow'))
-    if (local.hour, local.minute) < (settings.management_report_hour, settings.management_report_minute):
+    if local.weekday() != 0 or (local.hour, local.minute) < (settings.management_report_hour, settings.management_report_minute):
         return
     stamp = local.date().isoformat()
-    key = f'management-report:daily:{stamp}'
+    key = f'management-report:weekly:{stamp}'
     async with session_factory() as session:
         recipients = await management_report_recipients(session, settings)
     if not recipients:
@@ -799,18 +799,14 @@ async def send_management_reports(bot, settings, session_factory, *, now=None) -
         if row:
             payload = json.loads(row.value) if isinstance(row.value, str) else row.value
         else:
-            metrics = await build_management_report(session, now=now, timezone_name=settings.timezone)
-            previous_stamp = (local.date() - timedelta(days=1)).isoformat()
-            previous_row = await session.scalar(select(AppSetting).where(AppSetting.key == f'management-report:daily:{previous_stamp}'))
-            previous_payload = (json.loads(previous_row.value) if isinstance(previous_row.value, str) else previous_row.value) if previous_row else None
-            previous = previous_payload.get('metrics') if previous_payload else None
-            payload = {'metrics': metrics, 'text': management_report_text(metrics, previous=previous)}
+            metrics = await build_management_report(session, now=now, days=7, timezone_name=settings.timezone)
+            payload = {'metrics': metrics, 'text': management_report_text(metrics, title='Итоги недели')}
             session.add(AppSetting(key=key, value=json.dumps(payload, ensure_ascii=False)))
             await session.commit()
     for recipient in sorted(recipients):
-        await safe_send_once(bot, settings, recipient, payload['text'], delivery_key=f'daily:{stamp}:{recipient}',
+        await safe_send_once(bot, settings, recipient, payload['text'], delivery_key=f'weekly:{stamp}:{recipient}',
                              notification_type='management_report', parse_mode='HTML',
-                             reply_markup=management_report_markup(settings.effective_miniapp_url))
+                             reply_markup=management_report_markup(settings.effective_miniapp_url, days=7))
 
 
 @dataclass(frozen=True)

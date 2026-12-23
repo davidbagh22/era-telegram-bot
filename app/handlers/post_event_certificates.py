@@ -67,6 +67,9 @@ async def render_review(session, event: Event, page: int = 0):
                  "«был(а)» — присутствие подтверждено, «не был(а)» — отмечено отсутствие. "
                  "«Выбрать всех» не включает отсутствующих. "
                  "Участникам ничего не отправится до подтверждения.")
+    if value.get("auto"):
+        lines.append("\n🎓 Кому отметили присутствие, сертификат уходит сам. "
+                     "Здесь можно выдать его тем, кого не отметили.")
     pages = max(1, (len(people) + PAGE_SIZE - 1) // PAGE_SIZE)
     page = min(max(page, 0), pages - 1)
     rows = [[_button(_label(p, p.user_id in selected), f"pec:t:{event.id}:{p.user_id}:{page}")]
