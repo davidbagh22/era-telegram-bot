@@ -15,7 +15,7 @@ from tests import test_leader_space as base
 ROWS = [
     (1, "Департамент проектной деятельности", "Личная — руководитель", "Календарь", "Собрать", datetime(2027, 1, 22), 0, 1),
     (2, "Департамент проектной деятельности", "Личная — заместитель", "Стандарт", "Описать", datetime(2027, 1, 29), 0, 1),
-    (3, "Культура и искусство", "Общая", "Маршрут", "Провести", datetime(2027, 1, 31), 150, 4),
+    (3, "Департамент проектной деятельности", "Общая", "Маршрут", "Провести", datetime(2027, 1, 31), 150, 4),
     (4, "Правовая помощь", "Общая", "Аудит", "Проверить", datetime(2027, 1, 31), 150, 3),
 ]
 
@@ -51,13 +51,13 @@ class PlanTests(base.SpaceTests):
 
         people = await roster(self.db, self.cfg, self.now.date())
         await act(self.db, tasks["Маршрут"].id, "cancel", await self.db.get(User, base.CHAIR), people, self.now)
-        extra = (5, "Медиа", "Общая", "Афиша", "Сделать", datetime(2027, 2, 1), 40, 1)
+        extra = (5, "Пресс-служба", "Общая", "Афиша", "Сделать", datetime(2027, 2, 1), 40, 1)
         self.assertEqual(await self.load(ROWS), (0, 0))
         self.assertEqual(await self.load([*ROWS, extra]), (1, 1))
 
     async def test_one_wrong_row_stops_the_whole_plan(self):
         wrong = [(5, "Спорт", *ROWS[2][2:]), (6, *ROWS[0][1:6], 50, 1), (7, *ROWS[2][1:5], datetime(2027, 1, 1), 0, 1),
-                 (8, "Медиа", "Личная — заместитель", *ROWS[1][3:]), ROWS[0]]
+                 (8, "Пресс-служба", "Личная — заместитель", *ROWS[1][3:]), ROWS[0]]
         with self.assertRaises(PlanError) as caught:
             self.plan([*ROWS, *wrong])
         self.assertEqual([line.split(":")[0] for line in str(caught.exception).splitlines()],
@@ -66,7 +66,7 @@ class PlanTests(base.SpaceTests):
             await self.load(ROWS, actor=base.DEPUTY)
 
     async def test_task_already_set_by_hand_stops_the_load(self):
-        await self.task(base.CHAIR, "culture", title="Маршрут")
+        await self.task(base.CHAIR, "projects", title="Маршрут")
         with self.assertRaisesRegex(PlanError, "Маршрут"):
             await self.load(ROWS)
 
