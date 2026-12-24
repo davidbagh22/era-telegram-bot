@@ -411,8 +411,6 @@ export const spaceApi = {
   save: (body: object, id?: number) => authorizedSend<{ id: number }>(id ? "PUT" : "POST", SPACE + "/projects" + (id ? "/" + id : ""), body),
   launch: (id: number) => authorizedPost<{ event_id: number | null }>(SPACE + "/projects/" + id + "/launch", {}),
   close: (id: number, text: string) => authorizedPost(SPACE + "/projects/" + id + "/close", { text }),
-  appoint: (seat: string, user_id: number) => authorizedPost(SPACE + "/seats/" + seat, { user_id }),
-  end: (seat: string) => authorizedPost(SPACE + "/seats/" + seat + "/end", {}),
 };
 
 export function fetchHome(): Promise<HomeSnapshot> {

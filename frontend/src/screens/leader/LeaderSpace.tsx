@@ -3,7 +3,7 @@ import { ApiError, spaceApi } from "../../api/client";
 import { Card } from "../../components/Card";
 import { SegmentedTabs } from "../../components/SegmentedTabs";
 import { localDate, localTime, useGoals2027 } from "../../hooks/useGoals2027";
-import type { Space, SpaceAction, SpaceProject, SpaceTask, SpaceUnit } from "../../types/leaderSpace";
+import type { Space, SpaceAction, SpaceProject, SpaceTask } from "../../types/leaderSpace";
 import { recruitment } from "../recruitment/api";
 import "../goals2027.css";
 import "./leaderSpace.css";
@@ -144,15 +144,15 @@ function NewTask({ space, refresh }: { space: Space; refresh: () => void }) {
           <option value="request">Запрос: можно согласиться или отказать</option>
         </select>
       </label>
-      <label>Направление
+      <label>Кому
         <select required value={unit} onChange={e => { setUnit(e.target.value); reset(); }}>
-          <option value="">Выберите направление</option>
+          <option value="">Выберите департамент или службу</option>
           {space.units.map(u => <option key={u.key} value={u.key}>{u.title}{u.lead ? ` · ${u.lead}` : " · ждёт назначения"}</option>)}
         </select>
       </label>
-      {own && <label>Кому
+      {own && <label>Кто выполняет
         <select value={to} onChange={e => { setTo(e.target.value); setPerson(null); }}>
-          <option value="lead">Направлению, видят все руководители</option>
+          <option value="lead">Подразделение, видят все руководители</option>
           <option value="person">Конкретному человеку, видят все руководители</option>
           {seats.map((s, i) => <option key={s} value={`seat:${s}`}>{i ? "Заместителю" : "Руководителю"} лично, другие не видят</option>)}
         </select>
@@ -184,7 +184,7 @@ function ProjectForm({ space, project, refresh, onDone }: { space: Space; projec
       title: field(data, "title"), description: field(data, "description"), day: field(data, "day") || null,
       at: field(data, "at") || null, place: field(data, "place"), costs: field(data, "costs"),
       parts: parts.map(unit => ({ unit, what: field(data, `what:${unit}`), deadline: field(data, `deadline:${unit}`) })),
-    }, project?.id), "Проект сохранён. Задачи направлениям уйдут после запуска.");
+    }, project?.id), "Проект сохранён. Задачи департаментам уйдут после запуска.");
     if (!ok) return;
     if (onDone) onDone(); else { form.reset(); setParts([]); }
   }}>
@@ -197,7 +197,7 @@ function ProjectForm({ space, project, refresh, onDone }: { space: Space; projec
     <label>Место<input name="place" maxLength={255} defaultValue={project?.place ?? ""} /></label>
     <label>Расходы, если есть<input name="costs" maxLength={500} placeholder="Сумма и на что" defaultValue={project?.costs ?? ""} /></label>
     <small>Проект с расходами запускает только Давид.</small>
-    <h4>Что нужно от направлений</h4>
+    <h4>Что нужно от департаментов</h4>
     {space.units.map(u => <div key={u.key} className="era-space-part">
       <label className="era-space-check"><input type="checkbox" checked={parts.includes(u.key)}
         onChange={e => setParts(e.target.checked ? [...parts, u.key] : parts.filter(p => p !== u.key))} />
@@ -235,7 +235,7 @@ function ProjectCard({ project, space, refresh, cards }: { project: SpaceProject
     </div>}
     {!project.launched && !project.can_launch && <small>{project.costs ? "Запускает Давид: в проекте есть расходы." : "Запускают Давид или Елена."}</small>}
     {!project.launched && mode === "launch" && <div className="era-space-form">
-      <p>Направления получат свои задачи.{project.day ? " В Афише появится черновик события." : " Дата не указана, поэтому события в Афише не будет."}</p>
+      <p>Департаменты получат свои задачи.{project.day ? " В Афише появится черновик события." : " Дата не указана, поэтому события в Афише не будет."}</p>
       <button type="button" disabled={step.busy} onClick={() => void step.run(() => spaceApi.launch(project.id))}>Подтвердить запуск</button>
     </div>}
     {!project.launched && mode === "edit" && <ProjectForm space={space} project={project} refresh={refresh} onDone={() => setMode(null)} />}
@@ -251,30 +251,6 @@ function ProjectCard({ project, space, refresh, cards }: { project: SpaceProject
   </details>;
 }
 
-function UnitLead({ unit, appoint, refresh }: { unit: SpaceUnit; appoint: boolean; refresh: () => void }) {
-  const [person, setPerson] = useState<{ id: number; name: string } | null>(null);
-  const [ask, setAsk] = useState(false);
-  const step = useStep(refresh);
-  const filled = unit.lead && !unit.temporary;
-  return <div className="h1era-goal">
-    <div className="h1era-pair"><b>{unit.title}</b><span>{unit.lead ? unit.lead + (unit.temporary ? " · временно" : "") : "Ждёт назначения"}</span></div>
-    {appoint && unit.seat && <div className="era-space-form">
-      {!ask ? <button type="button" onClick={() => setAsk(true)}>{filled ? "Завершить полномочия" : "Назначить лидера"}</button>
-        : filled ? <>
-          <p>{unit.lead} больше не будет вести направление. Открытые задачи направления перейдут временному руководителю.</p>
-          <button type="button" disabled={step.busy} onClick={async () => { if (await step.run(() => spaceApi.end(unit.seat!))) setAsk(false); }}>Подтвердить завершение</button>
-        </> : person ? <>
-          <p>{person.name} · {unit.title}. Срок один год с сегодняшнего дня. Человек получит роль лидера, задачи направления и личное сообщение.</p>
-          <button type="button" disabled={step.busy} onClick={async () => {
-            if (await step.run(() => spaceApi.appoint(unit.seat!, person.id))) { setAsk(false); setPerson(null); }
-          }}>Подтвердить назначение</button>
-        </> : <PersonPicker label="Кого назначить" busy={step.busy} onPick={(id, name) => setPerson({ id, name })} />}
-      {ask && <button type="button" onClick={() => { setAsk(false); setPerson(null); }}>Назад</button>}
-      {step.notice}
-    </div>}
-  </div>;
-}
-
 type Tab = "mine" | "feed" | "projects";
 const NEEDS_ANSWER: SpaceAction[] = ["accept", "done", "approve", "move_yes"];
 
@@ -284,7 +260,7 @@ export function LeaderSpace({ onTask }: { onTask?: (id: number) => void }) {
   const [tab, setTab] = useState<Tab>("mine");
   const [filter, setFilter] = useState("");
   if (denied) return null;
-  if (!data) return failed ? <button type="button" onClick={refresh}>Повторить загрузку задач направлений</button> : null;
+  if (!data) return failed ? <button type="button" onClick={refresh}>Повторить загрузку задач</button> : null;
   const title = (key: string | null) => data.units.find(u => u.key === key)?.title;
   const cards = (tasks: SpaceTask[]) => tasks.map(t => <TaskCard key={t.id} task={t} unit={title(t.unit)} refresh={refresh} onTask={onTask} />);
   const waiting = data.tasks.filter(t => t.actions.some(a => NEEDS_ANSWER.includes(a)));
@@ -302,24 +278,23 @@ export function LeaderSpace({ onTask }: { onTask?: (id: number) => void }) {
         <NewTask space={data} refresh={refresh} />
         {data.units.filter(u => u.mine).map(u => {
           const area = rest.filter(t => t.open && t.unit === u.key);
-          if (u.temporary && !area.length) return null;
-          return <details key={u.key}><summary>{u.title}{u.temporary && " · временно"} <b>{area.length}</b></summary>
+          return <details key={u.key}><summary>{u.title} <b>{area.length}</b></summary>
             {area.length ? cards(area) : <p>Других открытых задач нет.</p>}
           </details>;
         })}
         {sent.length > 0 && <details><summary>Поручено мной <b>{sent.length}</b></summary>{cards(sent)}</details>}
       </>}
       {tab === "feed" && <>
-        <label>Направление
+        <label>Показать
           <select value={filter} onChange={e => setFilter(e.target.value)}>
-            <option value="">Все направления</option>
+            <option value="">Все департаменты</option>
             {data.units.map(u => <option key={u.key} value={u.key}>{u.title}</option>)}
           </select>
         </label>
         {feed.some(t => t.open) ? cards(feed.filter(t => t.open)) : <p>Открытых задач нет.</p>}
         {feed.some(t => !t.open) && <details><summary>Недавно закрытые и открытые для участников <b>{feed.filter(t => !t.open).length}</b></summary>{cards(feed.filter(t => !t.open))}</details>}
-        <details><summary>Кто ведёт направления</summary>
-          {data.units.map(u => <UnitLead key={u.key} unit={u} appoint={data.can.appoint} refresh={refresh} />)}
+        <details><summary>Кто за что отвечает</summary>
+          {data.units.map(u => <div key={u.key} className="h1era-pair"><span>{u.title}</span><b>{u.lead ?? "Ждёт назначения"}</b></div>)}
         </details>
       </>}
       {tab === "projects" && <>

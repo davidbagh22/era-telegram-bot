@@ -13,11 +13,12 @@ from app.api.v1.router import api_router
 from app.config import Settings
 from app.database.base import Base
 from app.database.management_models import MonthlyGoal, OrganizationContact
-from app.database.models import ChatGreeting, Department, Direction
+from app.database.models import ChatGreeting, Department, Direction, User
 from app.services.admin_contacts_service import ContactError, archive_contact, create_contact, list_contacts
 from app.services.admin_goals_service import GoalError, create_goal, decide_goal, list_goals
 from app.services.admin_greetings_service import GreetingError, list_greetings, toggle_greeting, update_greeting_text
-from app.services.admin_structure_service import StructureError, list_departments, update_department_description
+from app.services.admin_structure_service import StructureError, list_departments, list_structure, update_department_description
+from app.services.seed_service import OLD_EXTERNAL_DESCRIPTION, seed_departments_2027
 
 
 class _ServiceTestBase(unittest.IsolatedAsyncioTestCase):
@@ -146,6 +147,23 @@ class AdminStructureServiceTests(_ServiceTestBase):
 
             listed = await list_departments(session)
             self.assertEqual(len(listed), 1)  # directions are not part of the structure editor's scope
+
+    async def test_structure_shows_2027_departments_first_and_keeps_own_texts(self) -> None:
+        async with self.session_factory() as session:
+            session.add_all([Department(name="Внутренние связи", description="старое"),
+                             Department(name="Внешние связи", description=OLD_EXTERNAL_DESCRIPTION),
+                             Department(name="Развитие сообщества", description="свой текст"),
+                             User(id=5, telegram_id=5, first_name="Анна")])
+            await session.flush()
+            for _ in range(2):  # every start repeats the seed
+                await seed_departments_2027(session)
+            rows = await list_structure(session, {5: ["external"]})
+            self.assertEqual([r.name for r in rows if r.current], [
+                "Проектная деятельность", "Внешние связи", "Развитие сообщества",
+                "Пресс-служба", "Кадровое развитие", "Секретарь Совета"])
+            self.assertEqual([r.name for r in rows if not r.current], ["Внутренние связи"])
+            self.assertEqual((rows[1].lead, rows[2].description), ("Анна", "свой текст"))
+            self.assertTrue(rows[1].description.startswith("Партнёры"))
 
 
 class AdminGreetingsServiceTests(_ServiceTestBase):
