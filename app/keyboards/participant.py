@@ -16,6 +16,7 @@ from app.utils.deep_links import (
     miniapp_projects_url,
     miniapp_tasks_url,
 )
+from app.utils.constants import CURRENT_DEPARTMENTS
 
 
 def main_inline_keyboard(
@@ -265,7 +266,7 @@ def profile_sections_keyboard(
                 InlineKeyboardButton(text="🎓 Портфолио", callback_data="cabinet:portfolio"),
                 InlineKeyboardButton(text="📄 Скачать PDF", callback_data="portfolio:resume"),
             ],
-            [InlineKeyboardButton(text="🧩 Направления", callback_data="cabinet:departments")],
+            [InlineKeyboardButton(text="🧩 Департаменты", callback_data="cabinet:departments")],
             [InlineKeyboardButton(text="← Личный кабинет", callback_data="cabinet:open")],
         ]
     )
@@ -379,9 +380,9 @@ def project_drafts_keyboard(projects: Iterable) -> InlineKeyboardMarkup:
 
 def departments_keyboard(general_chat_url: str | None = None) -> InlineKeyboardMarkup:
     rows = [
-        [InlineKeyboardButton(text="🌿 Внутренние связи", callback_data="department:view:internal")],
-        [InlineKeyboardButton(text="🌍 Внешние связи", callback_data="department:view:external")],
-        [InlineKeyboardButton(text="👥 Кто отвечает за направления", callback_data="team:offices")],
+        *([InlineKeyboardButton(text=name, callback_data=f"department:view:{key}")]
+          for key, name in CURRENT_DEPARTMENTS.items()),
+        [InlineKeyboardButton(text="👥 Кто за что отвечает", callback_data="team:offices")],
     ]
     if general_chat_url:
         rows.append([InlineKeyboardButton(text="💬 Общий чат ЭРА", url=general_chat_url)])

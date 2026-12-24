@@ -224,6 +224,14 @@ REPORT_STATUS_LABELS = {
     "rejected": "Не принят",
 }
 
+# Departments participants choose from since 2027. Callback keys are stable.
+CURRENT_DEPARTMENTS = {
+    "projects": "Проектная деятельность",
+    "external": "Внешние связи",
+    "community": "Развитие сообщества",
+}
+
+# Structure before 2027. Kept only because earlier answers and events point to it.
 DEPARTMENTS = {
     "Внутренние связи": ("Лидерство", "Культура", "Интерактив"),
     "Внешние связи": (

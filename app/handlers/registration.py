@@ -14,9 +14,9 @@ from app.database.models import User
 from app.database.socials import SocialLink, SocialProfile
 from app.keyboards.common import registration_keyboard, subscription_keyboard
 from app.keyboards.registration import (
-    DIRECTION_OPTIONS,
+    INTEREST_OPTIONS,
     consent_keyboard,
-    directions_keyboard,
+    interests_keyboard,
     pending_registration_keyboard,
     registration_resume_keyboard,
     registration_review_keyboard,
@@ -314,7 +314,7 @@ async def registration_resume(call: CallbackQuery, state: FSMContext, settings: 
         await call.message.answer(CONSENT_SUMMARY, reply_markup=consent_keyboard())
     elif current == RegistrationStates.directions.state:
         data = await state.get_data()
-        await call.message.answer(texts.REG_DIRECTION_SIMPLE, parse_mode="HTML", reply_markup=directions_keyboard('both', set(data.get('selected_directions', []))))
+        await call.message.answer(texts.REG_DIRECTION_SIMPLE, parse_mode="HTML", reply_markup=interests_keyboard(set(data.get('selected_directions', []))))
     elif current == RegistrationStates.desired_path.state:
         await call.message.answer(texts.REG_PATH, reply_markup=desired_path_keyboard())
     elif current == RegistrationStates.social_url.state:
@@ -499,7 +499,7 @@ async def registration_skills(message: Message, state: FSMContext) -> None:
     await state.set_state(RegistrationStates.directions)
     await message.answer(
         texts.REG_DIRECTION_SIMPLE, parse_mode="HTML",
-        reply_markup=directions_keyboard("both"),
+        reply_markup=interests_keyboard(),
     )
 
 
@@ -508,24 +508,22 @@ async def registration_directions(call: CallbackQuery, state: FSMContext) -> Non
     await call.answer()
     key = call.data.rsplit(":", 1)[-1]
     data = await state.get_data()
-    selected = set(data.get("selected_directions", []))
+    # A draft started before 2027 can still hold the abolished options.
+    selected = set(data.get("selected_directions", [])) & set(INTEREST_OPTIONS)
 
     if key == "done":
         if not selected:
             await call.message.answer(texts.REG_DIRECTION_REQUIRED, parse_mode="HTML")
             return
-        names = [DIRECTION_OPTIONS[item] for item in selected if item != "participate"]
-        departments: list[str] = []
-        if any(item in selected for item in ("leadership", "culture", "interactive")):
-            departments.append("Внутренние связи")
-        if any(item in selected for item in ("international", "media", "social")):
-            departments.append("Внешние связи")
-        await state.update_data(directions=names, departments=departments)
+        departments = [INTEREST_OPTIONS[item] for item in INTEREST_OPTIONS
+                       if item in selected and item != "participate"]
+        # None keeps the directions a participant named before they were abolished.
+        await state.update_data(departments=departments, directions=None)
         await state.set_state(RegistrationStates.experience)
         await call.message.answer(texts.REG_EXPERIENCE_SIMPLE, parse_mode="HTML")
         return
 
-    if key not in DIRECTION_OPTIONS:
+    if key not in INTEREST_OPTIONS:
         return
     if key == "participate":
         selected = {"participate"} if "participate" not in selected else set()
@@ -537,7 +535,7 @@ async def registration_directions(call: CallbackQuery, state: FSMContext) -> Non
             selected.add(key)
     await state.update_data(selected_directions=list(selected))
     await call.message.edit_reply_markup(
-        reply_markup=directions_keyboard("both", selected)
+        reply_markup=interests_keyboard(selected)
     )
 
 
@@ -580,7 +578,7 @@ async def registration_desired_path(call: CallbackQuery, state: FSMContext) -> N
 
 
 def _registration_review_text(data: dict) -> str:
-    directions = ", ".join(data.get("directions") or []) or "Пока просто участвовать"
+    interests = ", ".join(data.get("directions") or data.get("departments") or []) or "Пока просто участвовать"
     full_name = f"{data.get('first_name', '')} {data.get('last_name', '')}".strip()
     return (
         f"{texts.REG_REVIEW_TITLE}\n\n"
@@ -595,7 +593,7 @@ def _registration_review_text(data: dict) -> str:
         f"Учёба / работа: {html.escape(str(data.get('education_work') or '—'))}\n"
         f"Занятие: {html.escape(str(data.get('occupation') or '—'))}\n"
         f"Навыки: {html.escape(', '.join(data.get('skills') or []) or '—')}\n"
-        f"Интересы: {html.escape(directions)}\n"
+        f"Интересы: {html.escape(interests)}\n"
         f"Время: {html.escape(str(data.get('available_time') or '—'))}\n"
         f"Формат участия: {html.escape(str(data.get('desired_path') or '—'))}\n\n"
         f"Фото: {'добавлено' if data.get('profile_photo_file_id') else 'не добавлено (необязательно)'}\n\n"

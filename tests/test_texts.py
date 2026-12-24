@@ -2,6 +2,7 @@ import re
 import unittest
 
 from app.utils import texts
+from app.utils.constants import CURRENT_DEPARTMENTS
 
 
 # Phrases that read like generic AI/marketing templates in bot copy.
@@ -34,7 +35,8 @@ class TextStyleTests(unittest.TestCase):
     def test_required_copy_is_present(self) -> None:
         self.assertIn("Подпишитесь на канал", texts.SUBSCRIPTION_REQUIRED)
         self.assertIn("Ваш путь", texts.SUBSCRIPTION_CONFIRMED)
-        self.assertIn("Социальные инициативы", texts.EXTERNAL_DEPARTMENT)
+        for name in CURRENT_DEPARTMENTS.values():
+            self.assertIn(name, texts.DEPARTMENTS_OVERVIEW)
 
     def test_bot_copy_avoids_ai_template_fragments(self) -> None:
         offenders: list[str] = []
