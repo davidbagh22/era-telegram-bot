@@ -16,7 +16,7 @@ const WORK: HubItem[] = [
 
 const STRUCTURE: HubItem[] = [
   { key: "offices", title: "Должности", description: "Роли, набор, заявки и назначения", leading: "▤" },
-  { key: "team-structure", title: "Департаменты", description: "Структура и направления", leading: "⌘" },
+  { key: "team-structure", title: "Департаменты", description: "Структура и должности", leading: "⌘" },
   { key: "appoint-leader", title: "Права", description: "Человек → роль → что может делать", leading: "⚑" },
 ];
 

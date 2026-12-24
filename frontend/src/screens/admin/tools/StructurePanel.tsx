@@ -3,84 +3,59 @@ import { describeActionError, fetchDepartmentStructure, updateDepartmentDescript
 import { Card } from "../../../components/Card";
 import { EmptyState } from "../../../components/EmptyState";
 import { useAsync } from "../../../hooks/useAsync";
+import type { DepartmentStructureItem } from "../../../types/admin";
+import "../../goals2027.css";
 
-const inputStyle = {
-  width: "100%",
-  fontFamily: "var(--era-font-body)",
-  padding: "0.5rem",
-  borderRadius: "0.5rem",
-  border: "1px solid var(--era-border)",
-  background: "var(--era-bg)",
-  color: "var(--era-text)",
-} as const;
+function Editor({ item, onSaved }: { item: DepartmentStructureItem; onSaved: () => void }) {
+  const [text, setText] = useState(item.description ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  return <details>
+    <summary>Изменить описание</summary>
+    <form onSubmit={async e => {
+      e.preventDefault();
+      setBusy(true);
+      setError("");
+      try { await updateDepartmentDescription(item.id!, text); onSaved(); }
+      catch (err) { setError(describeActionError(err)); }
+      finally { setBusy(false); }
+    }}>
+      <label>Описание, которое видит участник<textarea value={text} rows={3} onChange={e => setText(e.target.value)} /></label>
+      <button type="submit" disabled={busy || text === (item.description ?? "")}>Сохранить</button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  </details>;
+}
 
 // Mini App equivalent of the bot's "🏛 Редактор структуры" flow
 // (app/handlers/admin/management_ready.py) — see app/services/admin_structure_service.py.
-// Only department descriptions are editable here, matching the bot's own
-// scope: Direction.description exists on the model but was never exposed
-// through this flow.
 export function StructurePanel() {
   const [refreshKey, setRefreshKey] = useState(0);
   const state = useAsync(() => fetchDepartmentStructure(), [refreshKey]);
-  const [drafts, setDrafts] = useState<Record<number, string>>({});
-  const [busyId, setBusyId] = useState<number | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-
-  const refresh = useCallback(() => setRefreshKey((key) => key + 1), []);
-
-  const handleSave = useCallback(
-    async (departmentId: number) => {
-      const draft = drafts[departmentId];
-      if (draft === undefined) return;
-      setBusyId(departmentId);
-      setActionError(null);
-      try {
-        await updateDepartmentDescription(departmentId, draft);
-        refresh();
-      } catch (error) {
-        setActionError(describeActionError(error));
-      } finally {
-        setBusyId(null);
-      }
-    },
-    [drafts, refresh],
-  );
-
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-      {actionError && (
-        <p style={{ color: "var(--era-error)", fontSize: "0.8125rem", margin: 0 }}>{actionError}</p>
-      )}
-      {state.status === "loading" && <p style={{ color: "var(--era-text-muted)" }}>Загрузка…</p>}
-      {state.status === "error" && <EmptyState text="Не удалось загрузить структуру." />}
-      {state.status === "ready" && state.data.length === 0 && <EmptyState text="Департаментов пока нет." />}
-      {state.status === "ready" &&
-        state.data.map((department) => {
-          const draft = drafts[department.id] ?? department.description ?? "";
-          const changed = draft !== (department.description ?? "");
-          return (
-            <Card key={department.id}>
-              <strong>{department.name}</strong>
-              <textarea
-                value={draft}
-                onChange={(e) => setDrafts({ ...drafts, [department.id]: e.target.value })}
-                rows={3}
-                placeholder="Описание, которое видит участник"
-                style={{ ...inputStyle, marginTop: "0.5rem" }}
-              />
-              <div style={{ marginTop: "0.5rem" }}>
-                <button
-                  type="button"
-                  className="era-btn-primary"
-                  disabled={!changed || busyId === department.id}
-                  onClick={() => handleSave(department.id)}
-                >
-                  Сохранить
-                </button>
-              </div>
-            </Card>
-          );
-        })}
-    </div>
-  );
+  const refresh = useCallback(() => setRefreshKey(key => key + 1), []);
+  if (state.status === "loading") return <p style={{ color: "var(--era-text-muted)" }}>Загрузка…</p>;
+  if (state.status === "error") return <EmptyState text="Не удалось загрузить структуру." />;
+  const now = state.data.filter(d => d.current);
+  const old = state.data.filter(d => !d.current);
+  const departments = now.slice(0, 3);
+  return <div className="h1era-stack">
+    {departments.map(d => <Card key={d.name} className="h1era">
+      <h3>{d.name}</h3>
+      {d.description && <p>{d.description}</p>}
+      <div className="h1era-pair"><span>Руководитель</span><b>{d.lead ?? "Ждёт назначения"}</b></div>
+      <div className="h1era-pair"><span>Заместитель</span><b>{d.deputy ?? "Ждёт назначения"}</b></div>
+      {d.id !== null && <Editor key={d.description} item={d} onSaved={refresh} />}
+    </Card>)}
+    <Card className="h1era">
+      <h3>Отдельные должности</h3>
+      {now.slice(3).map(d => <div key={d.name} className="h1era-pair"><span>{d.name}</span><b>{d.lead ?? "Ждёт назначения"}</b></div>)}
+    </Card>
+    {old.length > 0 && <Card className="h1era">
+      <details><summary>Прежние департаменты <b>{old.length}</b></summary>
+        <p>Здесь остались участники и история прошлых лет.</p>
+        {old.map(d => <div key={d.name} className="h1era-goal"><b>{d.name}</b>{d.description && <p>{d.description}</p>}
+          <Editor key={d.description} item={d} onSaved={refresh} /></div>)}
+      </details>
+    </Card>}
+  </div>;
 }

@@ -2,9 +2,7 @@ export type SpaceAction = "accept" | "decline" | "done" | "approve" | "return" |
   | "move_no" | "assign" | "cancel" | "team_add" | "team_remove";
 
 export interface SpaceUnit {
-  key: string; title: string; mine: boolean; lead: string | null; temporary: boolean;
-  /** Position the chair can fill here directly: only directions have one. */
-  seat: string | null;
+  key: string; title: string; mine: boolean; lead: string | null;
   seats: string[];
 }
 
@@ -26,5 +24,5 @@ export interface SpaceProject {
 
 export interface Space {
   units: SpaceUnit[]; tasks: SpaceTask[]; projects: SpaceProject[];
-  can: { project: boolean; personal: boolean; appoint: boolean };
+  can: { project: boolean; personal: boolean; };
 }

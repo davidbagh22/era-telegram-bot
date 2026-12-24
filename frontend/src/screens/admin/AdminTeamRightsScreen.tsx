@@ -26,7 +26,7 @@ export function AdminTeamRightsScreen({ onExit }: { onExit?: () => void } = {}) 
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: "1rem", minWidth: 0 }}>
         <AdminBackButton label="К команде и правам" onClick={() => setView("hub")} />
-        <AdminSectionHeader title="Структура" description="Департаменты, направления и устройство команды." />
+        <AdminSectionHeader title="Структура" description="Департаменты, должности и кто за что отвечает." />
         <StructurePanel />
       </div>
     );
@@ -51,7 +51,7 @@ export function AdminTeamRightsScreen({ onExit }: { onExit?: () => void } = {}) 
         </AdminSectionHeader>
         <AdminGroup title="Связанное">
           <ActionCell title="Должности" description="Роли, набор и ответственность" leading="▤" onClick={() => setView("offices")} />
-          <ActionCell title="Структура" description="Департаменты и направления" leading="⌘" onClick={() => setView("structure")} />
+          <ActionCell title="Структура" description="Департаменты и должности" leading="⌘" onClick={() => setView("structure")} />
           <ActionCell title="Лидеры и Пульс" description="Чат лидеров и Пульс недели" leading="♦" onClick={() => setView("leaders")} />
         </AdminGroup>
       </div>

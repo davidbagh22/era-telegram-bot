@@ -10,13 +10,11 @@ import { DeputyPanel, LeaderSummary } from "./TeamPanels";
 import "../goals2027.css";
 
 const lists = [
-  ["week", "Задачи на неделю"], ["month", "Задачи на текущий месяц"],
-  ["review", "Ожидают согласования"], ["late", "Просроченные задачи"],
-  ["completed", "Мои достижения"],
+  ["week", "На этой неделе"], ["month", "В этом месяце"], ["review", "На проверке"], ["late", "Просрочено"],
 ] as const;
 
 // Department deputies have no separate approved targets: their scope is agreed with the head.
-const DEPUTY_SCOPE = "Готовых целей нет: заместителю задачи даёт руководитель, лидеру направления они приходят в общее пространство.";
+const DEPUTY_SCOPE = "Готовых целей нет: заместителю задачи даёт руководитель.";
 
 function Responsibilities({ positions }: { positions: Board["positions"] }) {
   return <>{positions.map(p => <div key={p.key}>
@@ -29,6 +27,24 @@ function Titles({ items }: { items: string[] }) {
   return items.length ? <ul>{items.map((title, i) => <li key={i}>{title}</li>)}</ul> : <p>Пока нет записей.</p>;
 }
 
+/** Four counters; the list opens only for the one that is tapped. */
+function MyTasks({ tasks, onTask }: { tasks: Board["tasks"]; onTask?: (id: number) => void }) {
+  const [open, setOpen] = useState<typeof lists[number][0] | null>(null);
+  const items = open ? tasks[open] : [];
+  return <>
+    <div className="h1era-tiles">{lists.map(([key, label]) =>
+      <button type="button" key={key} disabled={!tasks[key].length} aria-pressed={open === key}
+        data-late={(key === "late" && tasks.late.length > 0) || undefined} onClick={() => setOpen(open === key ? null : key)}>
+        <strong>{tasks[key].length}</strong><span>{label}</span>
+      </button>)}
+    </div>
+    {items.map(t => <div className="h1era-pair" key={t.id}>
+      {onTask ? <button type="button" onClick={() => onTask(t.id)}>{t.title}</button> : <span>{t.title}</span>}
+      {t.due && <small>{localDate(t.due)}, {localTime(t.due)}</small>}
+    </div>)}
+  </>;
+}
+
 type Props = { onReport?: () => void; onTask?: (id: number) => void; standalone?: boolean };
 
 export function GoalsBoard({ onReport, onTask, standalone }: Props) {
@@ -37,115 +53,104 @@ export function GoalsBoard({ onReport, onTask, standalone }: Props) {
   if (denied) return standalone ? <p role="status">Для просмотра целей нужно действующее назначение.</p> : null;
   if (!data) return failed ? <button type="button" onClick={refresh}>Повторить загрузку целей</button> : standalone ? <p role="status">Загружаем цели…</p> : null;
   const { assessment, cohort } = data;
+  const chair = data.roles.includes("chair");
   return <section aria-label="Цели руководства" className="h1era-stack">
     <Card className="h1era h1era-lead">
-      <div className="h1era-pair"><span className="h1era-kicker">ЭРА · Цели руководства</span>
-        <small>{localDate(data.as_of)}, {localTime(data.as_of)}</small>
-      </div>
-      <h2>Первое полугодие 2027</h2>
-      <small>1 января — 30 июня</small>
-      <p>Сформировать самостоятельную команду руководителей и помочь большему числу участников запустить собственный проект.</p>
-      <div className="h1era-pair h1era-total"><b>Общий прогресс команды</b><strong>{data.progress}%</strong></div>
+      <div className="h1era-pair"><h2>Первое полугодие 2027</h2><strong>{data.progress}%</strong></div>
       <progress value={data.progress} max={100} aria-label="Общий прогресс команды" />
-      {data.indicators.map(({ key, label, value, minimum }) => <div className="h1era-indicator" key={key}>
-        <div className="h1era-pair"><span>{key === "leaders" ? "Впервые возглавили проект" : label}</span>
-          <b>{number(value)} / {number(minimum)}</b>
-        </div>
+      <div className="h1era-grid">{data.indicators.map(({ key, label, value, minimum }) => <div className="h1era-figure" key={key}>
+        <b>{number(value)} <small>из {number(minimum)}</small></b>
+        <span>{key === "leaders" ? "Впервые возглавили проект" : label}</span>
         <progress aria-label={label} max={minimum} value={Math.min(value, minimum)} />
-      </div>)}
-      <small>Среднее выполнение семи минимумов. По каждому направлению учитываем до 100%.</small>
+      </div>)}</div>
+      <details><summary>Все цели и план на год</summary>
+        <small>Минимум обязателен. Цель показывает, к какому результату стремимся.</small>
+        {data.goals.map(g => <div key={g.key} className="h1era-goal">
+          <span>{g.label}</span>
+          <div className="h1era-pair"><b>{g.value === null ? "Нет данных" : number(g.value) + g.unit}</b>
+            <span>минимум {number(g.minimum)}{g.unit}, цель {number(g.target)}{g.unit}</span>
+          </div>
+        </div>)}
+        {data.annual && <>
+          <h4>План на 2027 год</h4>
+          {data.annual.map(a => <div key={a.key} className="h1era-pair">
+            <span>{a.title}</span><b>{a.fact === null ? `план ${a.target}` : `${a.fact} из ${a.target}`}</b>
+          </div>)}
+        </>}
+      </details>
     </Card>
 
     <Card className="h1era">
-      <div className="h1era-pair"><h3>Моя эффективность</h3><strong>{assessment ? number(assessment.score) + "%" : "—"}</strong></div>
-      <p>{assessment?.status ?? "Оценки пока нет"}</p>
-      <details><summary>Как считается оценка</summary>
-        {data.weights.map(w => <div className="h1era-pair" key={w.key}>
-          <span>{w.label}</span><b>{assessment ? assessment.ratings[w.key] + " из 100 · " : ""}вес {w.weight}%</b>
-        </div>)}
-        <small>90–100% — высокая эффективность. От 75% — хороший результат. От 60% — требуется улучшение. Ниже 60% — индивидуальный разбор.</small>
-        <small>Оценку видите только вы, Давид и Елена.</small>
-      </details>
-      <details><summary>Мои цели на полугодие</summary>
-        <Responsibilities positions={data.positions.filter(p => data.roles.includes(p.key))} />
-      </details>
-      {lists.map(([key, label]) => <details key={key}>
-        <summary>{label} <b>{data.tasks[key].length}</b></summary>
-        {data.tasks[key].length === 0 && <p>Задач нет.</p>}
-        {data.tasks[key].map(t => <div className="h1era-pair" key={t.id}>
-          {onTask ? <button type="button" onClick={() => onTask(t.id)}>{t.title}</button> : <span>{t.title}</span>}
-          {t.due && <small>{localDate(t.due)}, {localTime(t.due)}</small>}
-        </div>)}
-      </details>)}
+      <h3>Мои задачи</h3>
+      <MyTasks tasks={data.tasks} onTask={onTask} />
+      {(assessment || !chair) && <div className="h1era-pair"><span>Моя эффективность</span>
+        <b>{assessment ? `${number(assessment.score)}% · ${assessment.status}` : "Оценки пока нет"}</b></div>}
       <details><summary>Мой отчёт</summary>
         <Week board={data} refresh={refresh} />
         {onReport && <button type="button" onClick={onReport}>Перейти к «Пульсу недели»</button>}
-        <Titles items={data.reports.map(r => localDate(r.start) + " · " + (r.title || "Отчёт отправлен"))} />
+        {data.reports.length > 0 && <Titles items={data.reports.map(r => localDate(r.start) + " · " + (r.title || "Отчёт отправлен"))} />}
       </details>
-      <details><summary>Моё портфолио</summary><Titles items={data.portfolio} /><ExportMine /></details>
+      <details><summary>Мои цели и результаты</summary>
+        <Responsibilities positions={data.positions.filter(p => data.roles.includes(p.key))} />
+        {(assessment || !chair) && <>
+          <h4>Как считается оценка</h4>
+          {data.weights.map(w => <div className="h1era-pair" key={w.key}>
+            <span>{w.label}</span><b>{assessment ? assessment.ratings[w.key] + " из 100 · " : ""}вес {w.weight}%</b>
+          </div>)}
+          <small>От 90% высокая эффективность, от 75% хороший результат, от 60% требуется улучшение, ниже 60% индивидуальный разбор. Оценку видите только вы, Давид и Елена.</small>
+        </>}
+        {data.tasks.completed.length > 0 && <><h4>Выполнено</h4><Titles items={data.tasks.completed.map(t => t.title)} /></>}
+        {data.portfolio.length > 0 && <><h4>Портфолио</h4><Titles items={data.portfolio} /></>}
+        <ExportMine />
+      </details>
       <DeputyPanel board={data} refresh={refresh} />
     </Card>
 
     <Card className="h1era">
       <h3>Команда</h3>
-      <details><summary>Общие цели</summary>
-        <p>Минимум обязателен. Цель показывает, к какому результату стремимся.</p>
-        <div className="h1era-pair"><b>Факт</b><b>Минимум / Цель</b></div>
-        {data.goals.map(g => <div key={g.key} className="h1era-goal">
-          <span>{g.label}</span>
-          <div className="h1era-pair"><b>{g.value === null ? "Нет данных" : number(g.value) + g.unit}</b>
-            <span>{number(g.minimum)}{g.unit} / {number(g.target)}{g.unit}</span>
-          </div>
-        </div>)}
-      </details>
-      {data.annual && <details><summary>Годовой календарь 2027</summary>
-        {data.annual.map(a => <div key={a.key} className="h1era-pair">
-          <span>{a.title}</span>
-          <b>{a.fact === null ? `план ${a.target}` : `${a.fact} из ${a.target} · ${Math.round(a.fact * 100 / a.target)}%`}</b>
-        </div>)}
-      </details>}
-      <details><summary>Структура и обязанности</summary>
-        {data.positions.map(p => <details key={p.key}><summary>{p.title}</summary>
-          {p.goals.length ? <Titles items={p.goals} /> : <p>{DEPUTY_SCOPE}</p>}</details>)}
-      </details>
-      {data.appointments && <AppointmentEditor board={data} refresh={refresh} />}
-      {data.routes?.length > 0 && <DepartmentTask routes={data.routes} />}
-      {data.departments && <DepartmentChats items={data.departments} available={!!data.delivery_available}
-        pickerBot={data.picker_bot} refresh={refresh} />}
-      <details><summary>Календарь</summary>
-        <small>Ближайшие даты по Еревану</small>
-        {data.calendar.length === 0 && <p>Полугодие завершено.</p>}
-        {data.calendar.slice(0, showAll ? undefined : 6).map(item =>
-          <div className="h1era-pair" key={item.date + item.title}><span>{item.title}</span><b>{localDate(item.date)}</b></div>)}
-        {data.calendar.length > 6 && <button type="button" onClick={() => setShowAll(!showAll)}>
-          {showAll ? "Свернуть" : "Все даты полугодия"}
-        </button>}
-      </details>
-      <details><summary>Проекты <b>{data.projects.length}</b></summary>
-        <small>Подтверждённые результаты за полугодие</small><Titles items={data.projects} />
-      </details>
-      <details><summary>Протоколы</summary>
-        <Minutes board={data} refresh={refresh} />
-      </details>
-      <details><summary>Аналитика</summary>
-        <h4>Первые 90 дней в ЭРА</h4>
-        {cohort ? <>
-          <p>Новичков с завершённым периодом наблюдения — {cohort.size}</p>
-          <div className="h1era-pair">Выполнили первую задачу <b>{cohort.first}</b></div>
-          <div className="h1era-pair">Выполнили вторую задачу <b>{cohort.second}</b></div>
-          <div className="h1era-pair">Возглавили проект <b>{cohort.led}</b></div>
-        </> : <p>Пока нет данных. Здесь появятся результаты новичков, у которых прошли первые 90 дней в ЭРА.</p>}
-      </details>
-      {data.weekly && <details><summary>Отчёты недели</summary>
+      <LeaderSummary board={data} />
+      {data.can_review && <ReviewEditor board={data} />}
+      {data.weekly && data.weekly.length > 0 && <details><summary>Отчёты недели <b>{data.weekly.filter(w => w.result).length} из {data.weekly.length}</b></summary>
         {data.weekly.map((w, i) => <div key={i}>
           <b>{w.name}</b><p>{w.result || "Отчёт пока не поступил"}</p>
           {w.next.length > 0 && <p>Дальше · {w.next.join(" · ")}</p>}
           {w.help && <p>Нужна помощь · {w.help}</p>}
         </div>)}
       </details>}
-      <LeaderSummary board={data} />
-      {data.can_review && <ReviewEditor board={data} />}
-      {data.roles.includes("chair") && <OutcomeEditor refresh={refresh} />}
+      <details><summary>Протоколы Совета</summary>
+        <Minutes board={data} refresh={refresh} />
+      </details>
+      {data.projects.length > 0 && <details><summary>Завершённые проекты <b>{data.projects.length}</b></summary>
+        <Titles items={data.projects} />
+      </details>}
+      {cohort && <details><summary>Новички за первые 90 дней <b>{cohort.size}</b></summary>
+        <div className="h1era-pair"><span>Выполнили первую задачу</span><b>{cohort.first}</b></div>
+        <div className="h1era-pair"><span>Выполнили вторую задачу</span><b>{cohort.second}</b></div>
+        <div className="h1era-pair"><span>Возглавили проект</span><b>{cohort.led}</b></div>
+      </details>}
+    </Card>
+
+    {data.calendar.length > 0 && <Card className="h1era">
+      <h3>Ближайшие даты</h3>
+      {data.calendar.slice(0, showAll ? undefined : 3).map(item =>
+        <div className="h1era-pair" key={item.date + item.title}><span>{item.title}</span><b>{localDate(item.date)}</b></div>)}
+      {data.calendar.length > 3 && <button type="button" onClick={() => setShowAll(!showAll)}>
+        {showAll ? "Свернуть" : `Все даты полугодия · ${data.calendar.length}`}
+      </button>}
+    </Card>}
+
+    <Card className="h1era">
+      <details><summary>{chair ? "Настройки и обязанности" : "Обязанности и чаты"}</summary>
+        <details><summary>Обязанности по должностям</summary>
+          {data.positions.map(p => <details key={p.key}><summary>{p.title}</summary>
+            {p.goals.length ? <Titles items={p.goals} /> : <p>{DEPUTY_SCOPE}</p>}</details>)}
+        </details>
+        {data.appointments && <AppointmentEditor board={data} refresh={refresh} />}
+        {data.routes?.length > 0 && <DepartmentTask routes={data.routes} />}
+        {data.departments && <DepartmentChats items={data.departments} available={!!data.delivery_available}
+          pickerBot={data.picker_bot} refresh={refresh} />}
+        {chair && <OutcomeEditor refresh={refresh} />}
+      </details>
     </Card>
   </section>;
 }

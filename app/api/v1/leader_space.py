@@ -10,7 +10,6 @@ from app.api.feature_gate import require_feature
 from app.api.rate_limit import enforce_rate_limit
 from app.api.v1.goals_2027 import Actor, Config, Now, PositiveId, Roster, Session
 from app.database.models import User
-from app.services import leader_access_2027 as access
 from app.services import leader_space as space
 from app.services.feature_flags import Feature
 from app.services.goals_2027_plan import YEREVAN
@@ -78,22 +77,13 @@ class Reason(Body):
     text: str = Field(default="", max_length=2000)
 
 
-class Person(Body):
-    user_id: int = Field(gt=0)
-
-
 async def guarded(call):
     try:
         return await call
     except space.SpaceDenied as exc:
         raise HTTPException(403, str(exc)) from exc
-    except (space.SpaceError, access.SeatError) as exc:
+    except space.SpaceError as exc:
         raise HTTPException(409, str(exc)) from exc
-
-
-def chair_only(people: dict, actor: User) -> None:
-    if "chair" not in people[actor.id]:
-        raise HTTPException(403, "Назначает только председатель.")
 
 
 @router.get("")
@@ -143,18 +133,4 @@ async def launch(project_id: PositiveId, session: Session, actor: Actor, people:
 @router.post("/projects/{project_id}/close", dependencies=Limited)
 async def close(project_id: PositiveId, body: Reason, session: Session, actor: Actor, people: Roster) -> dict:
     await guarded(space.close_project(session, project_id, actor, people, body.text))
-    return {"ok": True}
-
-
-@router.post("/seats/{position}", dependencies=Limited)
-async def appoint(position: str, body: Person, session: Session, settings: Config, actor: Actor, people: Roster,
-                  now: Now) -> dict:
-    chair_only(people, actor)
-    return await guarded(access.appoint_person(session, settings, position, body.user_id, actor, now.date()))
-
-
-@router.post("/seats/{position}/end", dependencies=Limited)
-async def end(position: str, session: Session, settings: Config, actor: Actor, people: Roster, now: Now) -> dict:
-    chair_only(people, actor)
-    await guarded(access.end_seat(session, settings, position, actor, now.date()))
     return {"ok": True}

@@ -32,6 +32,14 @@ DEPARTMENT_DESCRIPTIONS = {
     ),
 }
 
+# The 2027 departments. The older «Внутренние связи» keeps its members and history.
+OLD_EXTERNAL_DESCRIPTION = DEPARTMENT_DESCRIPTIONS["Внешние связи"]
+DEPARTMENTS_2027 = {
+    "Проектная деятельность": "Идеи участников, запуск проектов, команды и итоговые отчёты.",
+    "Внешние связи": "Партнёры, вузы, внешние инициативы и международные возможности для участников.",
+    "Развитие сообщества": "Новые участники, наставники, встречи и возвращение к задачам.",
+}
+
 OFFICE_TITLES = (
     ("Председатель", 10),
     ("Заместитель председателя", 20),
@@ -81,6 +89,19 @@ GREETING_DEFAULTS = {
 }
 
 
+async def seed_departments_2027(session: AsyncSession) -> None:
+    """Create what is missing and replace only the untouched old default text."""
+    from app.services.department_chats import team_name
+    existing = {team_name(d.name): d for d in await session.scalars(select(Department))}
+    for name, description in DEPARTMENTS_2027.items():
+        department = existing.get(team_name(name))
+        if department is None:
+            session.add(Department(name=name, description=description))
+        elif not department.description or department.description == OLD_EXTERNAL_DESCRIPTION:
+            department.description = description
+    await session.flush()
+
+
 async def seed_reference_data(session: AsyncSession, settings: Settings) -> None:
     stored_settings = (await session.scalars(select(AppSetting))).all()
     for item in stored_settings:
@@ -117,6 +138,8 @@ async def seed_reference_data(session: AsyncSession, settings: Settings) -> None
             )
             if not exists:
                 session.add(Direction(department_id=department.id, name=direction_name))
+
+    await seed_departments_2027(session)
 
     for badge_name in BADGES:
         exists = await session.scalar(select(Badge.id).where(Badge.name == badge_name))

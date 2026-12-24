@@ -34,9 +34,7 @@ class SpaceDenied(PermissionError):
 class Unit:
     title: str
     seats: tuple[str, ...]          # the first occupied seat leads the unit
-    fallback: str | None = None     # who answers for it until a lead is appointed
     department: str | None = None
-    directions: tuple[str, ...] = ()
 
 
 UNITS: dict[str, Unit] = {
@@ -46,17 +44,13 @@ UNITS: dict[str, Unit] = {
     "press": Unit("Пресс-служба", ("press",)),
     "people": Unit("Кадровое развитие", ("people",)),
     "secretary": Unit("Секретарь Совета", ("secretary",)),
-    "media": Unit("Медиа", ("press",), directions=("Медиа",)),
-    "culture": Unit("Культура и искусство", ("dir_culture",), "projects",
-                    directions=("Культура", "Культура и искусство")),
-    "leadership": Unit("Лидерство и развитие", ("dir_leadership",), "projects",
-                       directions=("Лидерство", "Лидерство и развитие")),
-    "interactive": Unit("Интерактив", ("dir_interactive",), "projects", directions=("Интерактив",)),
-    "social": Unit("Социальные инициативы", ("dir_social",), "projects", directions=("Социальные инициативы",)),
-    "international": Unit("Международное направление", ("dir_international",), "projects",
-                          directions=("Международное направление",)),
     "legal": Unit("Правовая помощь", ("chair",)),
 }
+# Directions were abolished on 24.12.2026: their open work belongs to the departments.
+RETIRED = {"media": "press", "culture": "projects", "leadership": "people", "interactive": "projects",
+           "social": "community", "international": "external"}
+RETIRED_NAMES = {"Медиа": "press", "Культура": "projects", "Лидерство": "people", "Интерактив": "projects",
+                 "Социальные инициативы": "community", "Международное направление": "external"}
 AUTHORS = {"projects", "projects_dep", "chair", "deputy"}
 HEADS = {"chair", "deputy"}
 OPEN = (TaskStatus.NEW, TaskStatus.IN_PROGRESS, TaskStatus.REVIEW, TaskStatus.OVERDUE)
@@ -71,19 +65,14 @@ def holders(people: dict[int, list[str]]) -> dict[str, int]:
     return {seat: uid for uid, seats in people.items() for seat in seats}
 
 
-def lead_of(unit: str, seats: dict[str, int]) -> tuple[int | None, bool]:
-    """Current lead and whether they only stand in until an appointment."""
-    item = UNITS[unit]
-    for seat in item.seats:
-        if seat in seats:
-            return seats[seat], False
-    return (seats[item.fallback], True) if item.fallback in seats else (None, False)
+def lead_of(unit: str, seats: dict[str, int]) -> int | None:
+    return next((seats[seat] for seat in UNITS[unit].seats if seat in seats), None)
 
 
 def my_units(uid: int, people: dict[int, list[str]]) -> set[str]:
     seats = holders(people)
     return {key for key, item in UNITS.items()
-            if lead_of(key, seats)[0] == uid or set(item.seats) & set(people.get(uid, []))}
+            if lead_of(key, seats) == uid or set(item.seats) & set(people.get(uid, []))}
 
 
 def scope(task: Task) -> dict:
@@ -125,6 +114,26 @@ def set_reminder(task: Task, people: dict[int, list[str]]) -> None:
     task.reminder_count = 0
 
 
+async def retire_areas(session: AsyncSession) -> None:
+    """Move tasks and project drafts of abolished directions to the departments. Repeating it changes nothing."""
+    for task in await session.scalars(select(Task).where(UNIT.in_(RETIRED))):
+        unit = RETIRED[scope(task)["unit"]]
+        mark(task, unit=unit)
+        task.department_id, task.direction_id = await department_of(session, unit), None
+    for project in await session.scalars(select(Project).where(
+            Project.form_data["space"].is_not(None), Project.status == ProjectStatus.DRAFT)):
+        data = space_project(project)
+        if not data or not any(p["unit"] in RETIRED for p in data["parts"]):
+            continue
+        parts: dict[str, dict] = {}
+        for part in data["parts"]:
+            unit = RETIRED.get(part["unit"], part["unit"])
+            same = parts.get(unit)
+            parts[unit] = {"unit": unit, "what": f"{same['what']}\n{part['what']}" if same else part["what"],
+                           "deadline": min(same["deadline"], part["deadline"]) if same else part["deadline"]}
+        project.form_data = {**project.form_data, "space": {**data, "parts": list(parts.values())}}
+
+
 async def route(session: AsyncSession, people: dict[int, list[str]], chair: int | None) -> int:
     """Open unit and position tasks follow whoever holds the seat now."""
     seats = holders(people)
@@ -135,7 +144,7 @@ async def route(session: AsyncSession, people: dict[int, list[str]], chair: int 
         if data.get("via") == "seat":
             target = seats.get(data.get("seat"))
         elif data.get("via") == "lead" and data["unit"] in UNITS:
-            target = lead_of(data["unit"], seats)[0]
+            target = lead_of(data["unit"], seats)
         else:
             continue
         if target == task.assignee_id:
@@ -166,15 +175,11 @@ async def announce(session: AsyncSession, task: Task, actor_id: int | None) -> N
                f"От: {author}\nСрок: {due_text(task.deadline)}"[:3500], actor_id)
 
 
-async def area_ids(session: AsyncSession, unit: str) -> tuple[int | None, int | None]:
+async def department_of(session: AsyncSession, unit: str) -> int | None:
     from app.services.department_chats import team_name
-    item = UNITS[unit]
-    if item.department:
-        rows = await session.execute(select(Department.id, Department.name))
-        return next((did for did, title in rows if team_name(title) == team_name(item.department)), None), None
-    if item.directions:
-        return None, await session.scalar(select(Direction.id).where(Direction.name.in_(item.directions)).limit(1))
-    return None, None
+    title = UNITS[unit].department
+    rows = await session.execute(select(Department.id, Department.name)) if title else ()
+    return next((did for did, name in rows if team_name(name) == team_name(title)), None)
 
 
 async def create_task(session: AsyncSession, actor: User, people: dict[int, list[str]], now: datetime, *,
@@ -184,7 +189,7 @@ async def create_task(session: AsyncSession, actor: User, people: dict[int, list
     seats = holders(people)
     head = bool(HEADS & set(people[actor.id]))
     if unit not in UNITS:
-        raise SpaceError("Выберите направление.")
+        raise SpaceError("Выберите, кому отправить.")
     if deadline and utc(deadline) <= utc(now):
         raise SpaceError("Срок должен быть в будущем.")
     if kind == "task" and not deadline:
@@ -193,17 +198,17 @@ async def create_task(session: AsyncSession, actor: User, people: dict[int, list
         if not head:
             raise SpaceDenied("Личные задачи ставят Давид и Елена.")
         if seat not in UNITS[unit].seats or kind != "task" or person_id:
-            raise SpaceError("Эта должность не относится к выбранному направлению.")
+            raise SpaceError("Эта должность не относится к выбранному подразделению.")
         via, target = "seat", seats.get(seat)
     elif person_id:
         # A leader shares out work inside their own area; other areas get it through their lead.
         if not head and unit not in my_units(actor.id, people):
-            raise SpaceDenied("Людям другого направления задачи раздаёт его руководитель.")
+            raise SpaceDenied("Людям другого подразделения задачи раздаёт его руководитель.")
         if not await session.scalar(select(User.id).where(User.id == person_id, *eligible())):
             raise SpaceError("Выберите действующего участника.")
         via, target = "person", person_id
     else:
-        via, target = "lead", lead_of(unit, seats)[0]
+        via, target = "lead", lead_of(unit, seats)
     if points and (not head or seat or kind != "task"):
         raise SpaceError("Баллы указывают Давид и Елена, и только для общей задачи.")
     if places and seat:
@@ -211,11 +216,11 @@ async def create_task(session: AsyncSession, actor: User, people: dict[int, list
     project = await session.get(Project, project_id) if project_id else None
     if project_id and (project is None or not space_project(project) or project.status != ProjectStatus.IN_PROGRESS):
         raise SpaceError("Проект ещё не запущен.")
-    department_id, direction_id = await area_ids(session, unit)
+    department_id = await department_of(session, unit)
     task = Task(creator_id=actor.id, assignee_id=target, title=title, description=description or title,
                 deadline=utc(deadline) if deadline else None, status=TaskStatus.NEW, task_type="private", points=points,
                 max_participants=places,
-                department_id=department_id, direction_id=direction_id, project_id=project_id,
+                department_id=department_id, project_id=project_id,
                 audience_filter_json={"unit": unit, "kind": kind, "via": via, **({"seat": seat} if seat else {})})
     set_reminder(task, people)
     session.add(task)
@@ -429,9 +434,9 @@ async def save_project(session: AsyncSession, actor: User, people: dict[int, lis
     if not AUTHORS & roles:
         raise SpaceDenied("Проекты вносит руководитель проектной деятельности.")
     if not parts:
-        raise SpaceError("Отметьте хотя бы одно направление и напишите, что от него нужно.")
+        raise SpaceError("Отметьте хотя бы один департамент или службу и напишите, что нужно сделать.")
     if len({p["unit"] for p in parts}) != len(parts) or any(p["unit"] not in UNITS for p in parts):
-        raise SpaceError("Каждое направление указывается один раз.")
+        raise SpaceError("Каждое подразделение указывается один раз.")
     if day and day < now.astimezone(YEREVAN).date():
         raise SpaceError("Дата проекта уже прошла.")
     if any(utc(p["deadline"]) <= utc(now) for p in parts):
@@ -445,7 +450,7 @@ async def save_project(session: AsyncSession, actor: User, people: dict[int, lis
         session.add(project)
     project.title, project.short_description = title, description
     project.proposed_date, project.proposed_time = day, at
-    project.department_id = (await area_ids(session, "projects"))[0]
+    project.department_id = await department_of(session, "projects")
     rev = int((space_project(project) or {}).get("rev", 0)) + 1
     project.form_data = {"idea": title, "space": {
         "place": place, "costs": costs, "rev": rev,
@@ -490,7 +495,7 @@ async def launch_project(session: AsyncSession, project_id: int, actor: User, pe
         session.add(event)
         await session.flush()
     await tell(session, project.author_id, f"launched:{project.id}",
-               f"Проект запущен: {project.title}\nЗадачи направлениям отправлены."
+               f"Проект запущен: {project.title}\nЗадачи департаментам отправлены."
                + ("\nВ Афише создан черновик, его публикуют Давид или Елена." if event else ""), actor.id)
     await audit(session, actor_id=actor.id, action="leader_space.project_launched", entity_type="project",
                 entity_id=project.id, new_value={"event_id": event.id if event else None})
@@ -520,9 +525,9 @@ async def board(session: AsyncSession, settings: Settings, actor: User, people: 
                 now: datetime) -> dict:
     seats, roles, mine = holders(people), set(people[actor.id]), my_units(actor.id, people)
     departments = {did: key for key in UNITS if UNITS[key].department
-                   for did in [(await area_ids(session, key))[0]] if did}
-    directions = {did: key for key in UNITS if UNITS[key].directions
-                  for did in [(await area_ids(session, key))[1]] if did}
+                   for did in [await department_of(session, key)] if did}
+    directions = {did: RETIRED_NAMES[name] for did, name in await session.execute(
+        select(Direction.id, Direction.name).where(Direction.name.in_(RETIRED_NAMES)))}
     fresh = utc(now) - HISTORY
     tasks = [t for t in await session.scalars(
         select(Task).where(
@@ -563,9 +568,7 @@ async def board(session: AsyncSession, settings: Settings, actor: User, people: 
                 "actions": actions(task, actor.id, people) if known else []}
 
     return {
-        "units": [{"key": key, "title": item.title, "mine": key in mine, "lead": names.get(lead_of(key, seats)[0]),
-                   "temporary": lead_of(key, seats)[1],
-                   "seat": item.seats[0] if item.seats[0].startswith("dir_") else None,
+        "units": [{"key": key, "title": item.title, "mine": key in mine, "lead": names.get(lead_of(key, seats)),
                    "seats": [s for s in item.seats if s != "chair"]}
                   for key, item in UNITS.items()],
         "tasks": [row(t) for t in tasks],
@@ -577,5 +580,5 @@ async def board(session: AsyncSession, settings: Settings, actor: User, people: 
                       "can_edit": p.status == ProjectStatus.DRAFT and bool(AUTHORS & roles),
                       "can_close": p.status == ProjectStatus.DRAFT and (bool(HEADS & roles) or p.author_id == actor.id)}
                      for p in projects],
-        "can": {"project": bool(AUTHORS & roles), "personal": bool(HEADS & roles), "appoint": "chair" in roles},
+        "can": {"project": bool(AUTHORS & roles), "personal": bool(HEADS & roles)},
     }
