@@ -3,6 +3,7 @@ import unittest
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, patch
 
+from aiogram.exceptions import TelegramForbiddenError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -65,6 +66,25 @@ class SecondCallTests(unittest.IsolatedAsyncioTestCase):
         for moment in (NOW.replace(hour=20), datetime(2026, 12, 30, 16, 1, tzinfo=timezone.utc)):
             self.assertEqual(await call.queue_second_call(self.cfg, self.factory, moment), 0)
         self.assertEqual(await self.rows(), [])
+
+    async def test_reports_undelivered_to_chair_once(self):
+        await call.queue_second_call(self.cfg, self.factory, NOW)
+        bot = AsyncMock()
+        self.assertEqual(await call.report_undelivered(bot, self.cfg, self.factory), 0)  # still sending
+        async with self.factory() as db:
+            for row in await db.scalars(select(RecruitmentDelivery)):
+                row.status = "failed" if row.user_id in {2, 3} else "sent"
+            await db.commit()
+        bot.send_chat_action.side_effect = [
+            TelegramForbiddenError(method=None, message="Forbidden: bot was blocked by the user"),
+            TelegramForbiddenError(method=None, message="Forbidden: user is deactivated")]
+        self.assertEqual(await call.report_undelivered(bot, self.cfg, self.factory), 2)
+        self.assertEqual(await call.report_undelivered(bot, self.cfg, self.factory), 0)
+        report = (await self.rows())[-1]
+        self.assertEqual((report.chat_id, report.kind), (901, "chair_card"))
+        self.assertIn("Б&lt;</a>: бот заблокирован", report.text)
+        self.assertIn("аккаунт удалён", report.text)
+        self.assertNotIn("Анна", report.text)
 
 
 if __name__ == "__main__":

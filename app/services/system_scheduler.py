@@ -96,9 +96,12 @@ def add_system_jobs(
         scheduler.add_job(deliver_due, "interval", minutes=1, args=(session_factory, bot, settings),
                           id="recruitment-2027-outbox", replace_existing=True, max_instances=1, coalesce=True)
     if os.getenv("RENDER_SERVICE_ID") == "srv-d91r1j7avr4c73fs8h00" and date(2026, 12, 24) <= now.date() <= date(2026, 12, 30):
-        from app.services.recruitment_second_call import queue_second_call
+        from app.services.recruitment_second_call import queue_second_call, report_undelivered
         scheduler.add_job(queue_second_call, "interval", minutes=5, args=(settings, session_factory),
                           id="recruitment-2027-second-call", replace_existing=True, max_instances=1, coalesce=True,
+                          next_run_time=now, misfire_grace_time=300)
+        scheduler.add_job(report_undelivered, "interval", minutes=5, args=(bot, settings, session_factory),
+                          id="recruitment-2027-undelivered", replace_existing=True, max_instances=1, coalesce=True,
                           next_run_time=now, misfire_grace_time=300)
     # Campaign sends stay dormant until ANNIVERSARY_2026_CAMPAIGN / activation gate opens.
     scheduler.add_job(run_campaign, "interval", minutes=1, args=(bot, settings, session_factory), id="anniversary-2026", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
