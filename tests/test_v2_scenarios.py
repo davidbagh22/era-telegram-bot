@@ -74,7 +74,7 @@ class V2ScenarioTests(unittest.TestCase):
         self.assertIn("✏️ Изменить данные", profile_labels)
         self.assertIn("📅 Мероприятия", profile_labels)
         self.assertIn("💡 Проекты", profile_labels)
-        self.assertIn("🧩 Направления", profile_labels)
+        self.assertIn("🧩 Департаменты", profile_labels)
         profile_callbacks = _callbacks(
             profile_sections_keyboard("https://t.me/internal", "https://t.me/external")
         )

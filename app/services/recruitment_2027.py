@@ -24,6 +24,7 @@ from app.database.recruitment_2027 import (
 from app.services.goals_2027 import eligible
 from app.services.goals_2027_plan import POSITIONS, YEREVAN
 from app.services.leadership_permission_service import is_assignment_active
+from app.utils.constants import CURRENT_DEPARTMENTS
 
 PROJECTS_PRACTICE = ("У участника есть идея проекта, но пока нет команды и бюджета. До запуска — 30 дней.\n\n"
                      "Как ты поможешь ему начать? Расскажи, где вы найдёте людей, что сможете сделать без бюджета "
@@ -55,8 +56,7 @@ TITLES = {
     "secretary": "Ответственный секретарь Совета «ЭРА»",
 }
 # Menu: three departments with a head and a deputy, then single positions.
-DEPARTMENTS = (("projects", "Проектная деятельность"), ("external", "Внешние связи"),
-               ("community", "Развитие сообщества"))
+DEPARTMENTS = tuple(CURRENT_DEPARTMENTS.items())
 SINGLES = (("press", "Пресс-служба"), ("people", "Кадровое развитие"), ("secretary", "Совет «ЭРА»"))
 DEPUTY_OF = {f"{key}_dep": key for key, _ in DEPARTMENTS}
 SECTION = {**{k: label for k, label in DEPARTMENTS}, **{f"{k}_dep": label for k, label in DEPARTMENTS},

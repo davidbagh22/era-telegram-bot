@@ -181,7 +181,7 @@ def contact_keyboard(back_callback: str | None = None, *, support_threads: bool 
 def team_keyboard(general_chat_url: str | None = None) -> InlineKeyboardMarkup:
     rows = [
         [InlineKeyboardButton(text="📞 К кому обратиться", callback_data="team:offices")],
-        [InlineKeyboardButton(text="🏛 Департаменты и направления", callback_data="departments:menu")],
+        [InlineKeyboardButton(text="🏛 Департаменты", callback_data="departments:menu")],
         [InlineKeyboardButton(text="💬 Чаты департаментов", callback_data="department:chats")],
     ]
     if general_chat_url:

@@ -228,19 +228,10 @@ add_check(
 )
 
 try:
-    from app.keyboards.registration import directions_keyboard
+    from app.keyboards.registration import interests_keyboard
 
-    missing_scope = []
-    for scope in ("internal", "external", "both", "unsure"):
-        callbacks = {
-            button.callback_data
-            for row in directions_keyboard(scope).inline_keyboard
-            for button in row
-            if button.callback_data
-        }
-        if "reg:dir:participate" not in callbacks:
-            missing_scope.append(scope)
-    add_check("Participation-only registration path", not missing_scope, missing_scope)
+    callbacks = {button.callback_data for row in interests_keyboard().inline_keyboard for button in row}
+    add_check("Participation-only registration path", "reg:dir:participate" in callbacks, [])
 except Exception as exc:
     add_check("Participation-only registration path", False, [str(exc)])
 
