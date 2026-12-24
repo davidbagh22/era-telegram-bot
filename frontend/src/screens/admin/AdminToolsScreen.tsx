@@ -16,7 +16,7 @@ type ToolGroup = "team" | "communication";
 const SECTIONS: { value: ToolsSection; group: ToolGroup; label: string; description: string; icon: string }[] = [
   { value: "goals", group: "team", label: "Цели месяца", description: "Что команда должна довести до результата сейчас", icon: "◎" },
   { value: "contacts", group: "team", label: "Организации", description: "Партнёры, контакты и рабочие отношения ЭРА", icon: "◇" },
-  { value: "structure", group: "team", label: "Структура", description: "Департаменты, направления и устройство команды", icon: "⌘" },
+  { value: "structure", group: "team", label: "Структура", description: "Департаменты, должности и кто за что отвечает", icon: "⌘" },
   { value: "chats", group: "communication", label: "Чаты", description: "Привязка, доступ, вопросы и ответы, состояние системы", icon: "#" },
   { value: "greetings", group: "communication", label: "Приветствия", description: "Как ЭРА встречает новых участников в рабочих чатах", icon: "✦" },
   { value: "channel", group: "communication", label: "Канал ЭРА", description: "Согласование точного текста дневной публикации (E09)", icon: "▣" },

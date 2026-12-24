@@ -18,15 +18,13 @@ export function LeaderSummary({ board }: { board: Board }) {
   const rows = board.leaders ?? [];
   if (!rows.length) return null;
   const title = (roles: string[]) => board.positions.filter(p => roles.includes(p.key)).map(p => p.title.split(" — ")[0]).join(", ");
-  return <details>
-    <summary>Руководители · сводка <b>{rows.length}</b></summary>
-    <small>Сроки, отчёты и минимумы считаются по задачам и отчётам с даты назначения. Качество и развитие команды оцениваете вы.</small>
+  return <>
     {rows.map(r => <div key={r.id} className="h1era-goal">
       <div className="h1era-pair"><b>{r.name}</b><span>{r.score === null ? "Оценки нет" : `${r.score}% · ${r.status}`}</span></div>
-      <small>{title(r.roles)}</small><br />
-      <Figures row={r} />
+      <small>{title(r.roles)}</small>
+      {r.due || r.weeks || r.goal_total || r.overdue ? <Figures row={r} /> : <small>Задач и отчётов пока не было</small>}
     </div>)}
-  </details>;
+  </>;
 }
 
 function TaskList({ label, items }: { label: string; items: TeamMember["tasks"]["week"] }) {

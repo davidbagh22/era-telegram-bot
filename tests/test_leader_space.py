@@ -88,6 +88,10 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
         body = {"unit": unit, "title": "Афиша вечера", "deadline": self.when(5), **extra}
         return (await self.post(uid, "/tasks", body, code)).get("id")
 
+    async def appoint(self, seat, uid):
+        await access.appoint_person(self.db, self.cfg, seat, uid, await self.db.get(User, CHAIR), self.now.date())
+        await self.db.commit()
+
     async def notes(self, uid):
         return [m.text for m in await self.db.scalars(select(RecruitmentDelivery).where(
             RecruitmentDelivery.kind == "space", RecruitmentDelivery.user_id == uid).order_by(RecruitmentDelivery.id))]
@@ -99,13 +103,13 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
         self.uid = MEMBER
         self.assertEqual((await self.api.get("http://test/leader-space")).status_code, 403)
         units = {u["key"]: u for u in (await self.feed(PRESS))["units"]}
-        self.assertTrue(units["press"]["mine"] and units["media"]["mine"])
-        self.assertFalse(units["culture"]["mine"])
-        self.assertEqual((units["culture"]["lead"], units["culture"]["temporary"]), ("Человек 3", True))
+        self.assertTrue(units["press"]["mine"])
+        self.assertEqual((units["projects"]["mine"], units["projects"]["lead"]), (False, "Человек 3"))
+        self.assertEqual(list(units), ["projects", "external", "community", "press", "people", "secretary", "legal"])
         self.assertIsNone(units["external"]["lead"])
 
     async def test_leader_gives_a_task_to_another_area_and_author_accepts_the_result(self):
-        tid = await self.task(PRESS, "culture")
+        tid = await self.task(PRESS, "projects")
         self.assertIn("Новая задача", (await self.notes(PROJECTS))[0])
         self.assertIsNotNone(await self.row(DEPUTY, tid))  # shared feed
         await self.post(PROJECTS, f"/tasks/{tid}", {"action": "approve"}, 403)
@@ -142,9 +146,9 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_people_are_assigned_only_inside_own_area(self):
         await self.task(PROJECTS, "press", code=403, person_id=MEMBER)
-        tid = await self.task(PRESS, "media", person_id=MEMBER)
+        tid = await self.task(PRESS, "press", person_id=MEMBER)
         task = await self.db.get(Task, tid)
-        self.assertEqual((task.assignee_id, task.direction_id, task.task_type), (MEMBER, 2, "private"))
+        self.assertEqual((task.assignee_id, task.task_type), (MEMBER, "private"))
         self.assertIsNotNone(task.remind_at)  # not in the leadership digest
         self.db.add(TaskSubmission(id=1, task_id=tid, user_id=MEMBER, text="Фото", status="pending"))
         task.status = "review"
@@ -156,31 +160,36 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
         await self.task(PROJECTS, "external", code=403, seat="external")
         tid = await self.task(CHAIR, "external", seat="external")
         self.assertIsNone((await self.db.get(Task, tid)).assignee_id)
-        await self.post(CHAIR, "/seats/external", {"user_id": MEMBER})
+        await self.appoint("external", MEMBER)
         self.assertTrue((await self.row(MEMBER, tid))["for_me"])
         self.assertIsNone(await self.row(PROJECTS, tid))
         self.assertIsNone(await self.row(DEPUTY, tid))
         await self.post(MEMBER, f"/tasks/{tid}", {"action": "done", "text": "Готово"})
         self.assertIn("approve", (await self.row(DEPUTY, tid))["actions"])
 
-    async def test_direction_lead_takes_over_open_work_and_returns_it(self):
-        tid = await self.task(DEPUTY, "culture")
-        self.assertEqual((await self.db.get(Task, tid)).assignee_id, PROJECTS)
-        await self.post(PROJECTS, "/seats/dir_culture", {"user_id": MEMBER}, 403)
-        await self.post(CHAIR, "/seats/dir_culture", {"user_id": MEMBER})
-        self.assertEqual((await self.db.get(Task, tid)).assignee_id, MEMBER)
-        self.assertEqual((await self.db.get(User, MEMBER)).role, "leader")
-        self.assertEqual(await access.seat_scopes(self.db, await self.db.get(User, MEMBER), self.cfg, self.now.date()),
-                         {("direction", 1)})
-        await self.post(CHAIR, "/seats/dir_culture", {"user_id": OTHER}, 409)
-        await self.post(CHAIR, "/seats/dir_culture/end")
-        self.assertEqual((await self.db.get(Task, tid)).assignee_id, PROJECTS)
-        self.assertEqual((await self.db.get(User, MEMBER)).role, "participant")
+    async def test_work_of_abolished_directions_goes_to_the_departments(self):
+        for unit in ("culture", "media", "social"):
+            self.db.add(Task(creator_id=CHAIR, title=unit, description="х", status="new", direction_id=1,
+                             audience_filter_json={"unit": unit, "kind": "task", "via": "lead"}))
+        self.db.add(Project(id=9, author_id=PROJECTS, title="Черновик", short_description="х", status="draft",
+                            form_data={"space": {"rev": 1, "parts": [
+            {"unit": "culture", "what": "Программа", "deadline": "2027-02-02T00:00:00+00:00"},
+            {"unit": "projects", "what": "Смета", "deadline": "2027-02-01T00:00:00+00:00"}]}}))
+        await self.db.commit()
+        for _ in range(2):
+            await access.reconcile(self.db, self.cfg, self.now.date())
+        await self.db.commit()
+        rows = {t.title: (t.audience_filter_json["unit"], t.assignee_id, t.direction_id)
+                for t in await self.db.scalars(select(Task))}
+        self.assertEqual(rows, {"culture": ("projects", PROJECTS, None), "media": ("press", PRESS, None),
+                                "social": ("community", None, None)})
+        self.assertEqual((await self.db.get(Project, 9)).form_data["space"]["parts"], [
+            {"unit": "projects", "what": "Программа\nСмета", "deadline": "2027-02-01T00:00:00+00:00"}])
 
     async def test_many_waiting_tasks_come_in_one_message(self):
         for _ in range(3):
             await self.task(CHAIR, "external")
-        await self.post(CHAIR, "/seats/external", {"user_id": MEMBER})
+        await self.appoint("external", MEMBER)
         self.assertEqual(len(await self.notes(MEMBER)), 1)
         self.assertIn("Вам переданы задачи: 3", (await self.notes(MEMBER))[0])
         people = await roster(self.db, self.cfg, self.now.date())
@@ -223,7 +232,7 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
 
     def project(self, **extra):
         return {"title": "Масленица", "description": "Праздник для 50 человек", "day": "2027-03-14", "at": "15:00",
-                "place": "Дом Москвы", "parts": [{"unit": "media", "what": "Съёмка", "deadline": self.when(20)},
+                "place": "Дом Москвы", "parts": [{"unit": "press", "what": "Съёмка", "deadline": self.when(20)},
                                                  {"unit": "external", "what": "Партнёры", "deadline": self.when(9)}], **extra}
 
     async def test_project_sends_parts_only_after_launch_and_creates_an_event_draft(self):
@@ -234,7 +243,7 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
         await self.post(PROJECTS, f"/projects/{pid}/launch", code=403)
         await self.post(DEPUTY, f"/projects/{pid}/launch")
         tasks = {t.audience_filter_json["unit"]: t for t in await self.db.scalars(select(Task))}
-        self.assertEqual((tasks["media"].assignee_id, tasks["external"].assignee_id), (PRESS, None))
+        self.assertEqual((tasks["press"].assignee_id, tasks["external"].assignee_id), (PRESS, None))
         self.assertEqual({t.project_id for t in tasks.values()}, {pid})
         event = await self.db.scalar(select(Event))
         self.assertEqual((event.status, event.project_id, event.location), ("draft", pid, "Дом Москвы"))

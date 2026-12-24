@@ -391,9 +391,13 @@ export interface OrganizationContactCreatePayload {
 }
 
 export interface DepartmentStructureItem {
-  id: number;
+  /** Single positions such as the press service have no department record. */
+  id: number | null;
   name: string;
   description: string | null;
+  current: boolean;
+  lead: string | null;
+  deputy: string | null;
 }
 
 // chat_key is one of "general" | "internal" | "external" | "leaders" — see

@@ -30,14 +30,7 @@ logger = logging.getLogger(__name__)
 STATE = "leader_access_2027:"
 SEAT_DEPARTMENTS = {"projects": "Проектная деятельность", "external": "Внешние связи",
                     "community": "Развитие сообщества"}
-SEAT_DIRECTIONS = {
-    "press": ("Медиа",),
-    "dir_culture": ("Культура", "Культура и искусство"),
-    "dir_leadership": ("Лидерство", "Лидерство и развитие"),
-    "dir_interactive": ("Интерактив",),
-    "dir_social": ("Социальные инициативы",),
-    "dir_international": ("Международное направление",),
-}
+SEAT_DIRECTIONS = {"press": ("Медиа",)}
 
 
 class SeatError(ValueError):
@@ -129,16 +122,6 @@ async def appoint_person(session: AsyncSession, settings: Settings, position: st
             "department_missing": needs_department and not await seat_department_ids(session, [position])}
 
 
-async def end_seat(session: AsyncSession, settings: Settings, position: str, chair: User, today: date) -> None:
-    from app.services.position_management_service import end_appointment
-    row = await session.get(UserOffice, (await seat_links(session, settings)).get(position) or 0)
-    if row is None or position not in appointments.TERM_POSITIONS:
-        raise SeatError("На этой должности сейчас никого нет.")
-    await end_appointment(session, row, ended_by_id=chair.id, reason="Завершено председателем")
-    await session.flush()
-    await reconcile(session, settings, today)
-
-
 async def reconcile(session: AsyncSession, settings: Settings, today: date) -> dict[str, int]:
     """Idempotent. Never touches administrators, other roles or rights given by hand."""
     result = {"opened": 0, "closed": 0, "released": 0}
@@ -190,7 +173,8 @@ async def reconcile(session: AsyncSession, settings: Settings, today: date) -> d
                         old_value={"role": str(old_role)},
                         new_value={"role": str(user.role), "reason": "leadership_seat_2027"})
     await session.flush()
-    from app.services.leader_space import route
+    from app.services.leader_space import retire_areas, route
+    await retire_areas(session)
     await route(session, await roster(session, settings, today), chair)
     return result
 

@@ -86,7 +86,7 @@ from app.services.admin_greetings_service import (
     toggle_greeting,
     update_greeting_text,
 )
-from app.services.admin_structure_service import StructureError, list_departments, update_department_description
+from app.services.admin_structure_service import StructureError, list_structure, update_department_description
 from app.services.application_review_service import (
     approve_application,
     reject_application,
@@ -119,6 +119,7 @@ from app.services.notification_service import broadcast_detailed, safe_send
 from app.services.points_service import total_points
 from app.services.project_workspace_service import can_review_any_projects, can_review_projects
 from app.utils import texts
+from app.services.goals_2027 import roster
 from app.services.goals_2027_plan import YEREVAN
 from app.utils.constants import (
     PERMISSIONS,
@@ -557,9 +558,12 @@ async def archive_org_contact_endpoint(
 
 
 class DepartmentStructureOut(BaseModel):
-    id: int
+    id: int | None
     name: str
     description: str | None
+    current: bool = True
+    lead: str | None = None
+    deputy: str | None = None
 
 
 class DepartmentDescriptionIn(BaseModel):
@@ -570,8 +574,10 @@ class DepartmentDescriptionIn(BaseModel):
 async def read_department_structure(
     _admin: User = Depends(require_dashboard_access),
     session: AsyncSession = Depends(get_session),
+    settings: Settings = Depends(get_settings),
 ) -> list[DepartmentStructureOut]:
-    return [DepartmentStructureOut(**asdict(d)) for d in await list_departments(session)]
+    people = await roster(session, settings, datetime.now(YEREVAN).date())
+    return [DepartmentStructureOut(**asdict(d)) for d in await list_structure(session, people)]
 
 
 @router.patch("/departments/{department_id}/description", response_model=DepartmentStructureOut)

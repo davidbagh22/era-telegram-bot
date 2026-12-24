@@ -12,7 +12,8 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database.models import Department
+from app.database.models import Department, User
+from app.services.recruitment_2027 import DEPARTMENTS
 
 
 class StructureError(Exception):
@@ -23,14 +24,36 @@ class StructureError(Exception):
 
 @dataclass(slots=True)
 class DepartmentOut:
-    id: int
+    id: int | None
     name: str
     description: str | None
+    current: bool = True
+    lead: str | None = None
+    deputy: str | None = None
 
 
 async def list_departments(session: AsyncSession) -> list[DepartmentOut]:
     departments = (await session.scalars(select(Department).order_by(Department.name))).all()
     return [DepartmentOut(id=d.id, name=d.name, description=d.description) for d in departments]
+
+
+async def list_structure(session: AsyncSession, people: dict[int, list[str]]) -> list[DepartmentOut]:
+    """Departments of 2027 with their leaders, then single positions, then departments of earlier years."""
+    from app.services.department_chats import team_name
+    names = {uid: f"{first} {last or ''}".strip() for uid, first, last in await session.execute(
+        select(User.id, User.first_name, User.last_name).where(User.id.in_(people)))}
+    seats = {seat: names.get(uid) for uid, held in people.items() for seat in held}
+    rows = {team_name(d.name): d for d in await list_departments(session)}
+    result = []
+    for key, title in DEPARTMENTS:
+        row = rows.pop(team_name(title), None) or DepartmentOut(id=None, name=title, description=None)
+        row.name, row.lead, row.deputy = title, seats.get(key), seats.get(f"{key}_dep")
+        result.append(row)
+    for key, title in (("press", "Пресс-служба"), ("people", "Кадровое развитие"), ("secretary", "Секретарь Совета")):
+        result.append(DepartmentOut(id=None, name=title, description=None, lead=seats.get(key)))
+    for row in rows.values():
+        row.current = False
+    return result + list(rows.values())
 
 
 async def update_department_description(
