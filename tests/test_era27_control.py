@@ -112,3 +112,8 @@ class ControlTests(unittest.TestCase):
                    inbox_task=NS(done=lambda:False),webhook_inbox=NS(last_progress=100))
         with patch.object(control.time,"monotonic",return_value=301):
             self.assertEqual(asyncio.run(readiness(state)), ["inbox"])
+
+    def test_paused_scheduler_is_not_an_active_leader(self):
+        state = NS(settings=NS(effective_base_url="url",effective_webhook_secret="key"),
+                   scheduler=NS(running=True,state=2), dispatcher=NS(storage=NS()))
+        self.assertEqual(asyncio.run(readiness(state)), ["scheduler"])

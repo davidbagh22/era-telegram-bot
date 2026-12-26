@@ -11,7 +11,7 @@ import os
 import time
 
 from cryptography.fernet import Fernet, InvalidToken
-from sqlalchemy import BigInteger, Column, Index, LargeBinary, MetaData, String, Table, delete, select, update
+from sqlalchemy import BigInteger, Column, Index, LargeBinary, MetaData, String, Table, delete, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
@@ -54,10 +54,15 @@ class WebhookInbox:
         self.clock = clock
         self.wake = asyncio.Event()
         self.stopping = False
+        self.maintenance_at = time.monotonic() + 300
         self.last_progress = time.monotonic()
 
     async def prepare(self):
         async with self.engine.begin() as conn:
+            if conn.dialect.name == "postgresql":
+                # Serialise the check/create pair across overlapping deploys.
+                # This transaction-scoped lock has no relation to scheduler leadership.
+                await conn.execute(text("SELECT pg_advisory_xact_lock(7202612270002)"))
             await conn.run_sync(inbox.metadata.create_all)
             insert = sqlite_insert if self.engine.dialect.name == "sqlite" else pg_insert
             marker = b"era-inbox-v1"
@@ -157,13 +162,15 @@ class WebhookInbox:
         self.wake.set()
 
     async def run(self):
-        maintenance = time.monotonic() + 300
         while not self.stopping:
             self.wake.clear()
             try:
-                if time.monotonic() >= maintenance:
-                    await self.cleanup()
-                    maintenance = time.monotonic() + 300
+                if time.monotonic() >= self.maintenance_at:
+                    self.maintenance_at = time.monotonic() + 300
+                    try:
+                        await self.cleanup()
+                    except Exception:  # noqa: BLE001 - no SQL or payload in logs
+                        logger.error("Inbox retention failed; check cleanup permissions")
                 processed = await self.process_one()
                 self.last_progress = time.monotonic()
                 if processed:

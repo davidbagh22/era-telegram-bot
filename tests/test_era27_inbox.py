@@ -132,6 +132,16 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(worker, 2)
         self.assertEqual({r["status"] for r in await self.rows()}, {"uncertain", "done"})
 
+    async def test_failed_cleanup_does_not_starve_dispatch(self):
+        await self.queue.put(self.payload)
+        self.queue.cleanup = AsyncMock(side_effect=OSError("synthetic-secret"))
+        self.queue.maintenance_at = 0
+        self.dispatch.side_effect = lambda _: self.queue.stop()
+        with self.assertLogs("app.services.era27_inbox", level="ERROR") as logs:
+            await asyncio.wait_for(self.queue.run(), 2)
+        self.dispatch.assert_awaited_once_with(self.payload)
+        self.assertNotIn("synthetic-secret", str(logs.output))
+
     async def test_worker_wakes_and_stops(self):
         worker = asyncio.create_task(self.queue.run())
         try:

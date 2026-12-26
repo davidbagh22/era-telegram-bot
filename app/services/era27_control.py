@@ -50,7 +50,8 @@ async def readiness(state):
     issues = []
     if not state.settings.effective_base_url or not state.settings.effective_webhook_secret:
         issues.append("webhook")
-    if not state.scheduler or not state.scheduler.running:
+    # APScheduler 3: .running includes STATE_PAUSED (2).
+    if not state.scheduler or not state.scheduler.running or getattr(state.scheduler, "state", None) == 2:
         issues.append("scheduler")
     supervisor = getattr(state, "scheduler_supervisor", None)
     if supervisor is not None and supervisor.done():
