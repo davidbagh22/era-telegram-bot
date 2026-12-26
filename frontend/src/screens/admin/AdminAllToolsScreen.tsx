@@ -1,3 +1,4 @@
+import { indexTools, searchTools } from "./toolSearch";
 import { useMemo, useState } from "react";
 import { ActionCell } from "../../components/ActionCell";
 import { AdminBackButton, AdminSectionHeader } from "../../components/AdminSection";
@@ -82,6 +83,8 @@ export const ALL_ADMIN_TOOLS: AdminToolItem[] = [
   { key: "miniapp-editor", label: "Редактировать Мини-апп", group: "Аналитика", description: "Экраны участника, тексты, кнопки, порядок и видимость блоков", keywords: "редактор экраны орбита афиша интерфейс" },
 ];
 
+const searchIndex = import.meta.env.VITE_ERA27_TOOL_SEARCH === "1" ? indexTools(ALL_ADMIN_TOOLS) : null;
+
 export function AdminAllToolsScreen({
   onBack,
   onSelect,
@@ -91,6 +94,7 @@ export function AdminAllToolsScreen({
 }) {
   const [query, setQuery] = useState("");
   const filtered = useMemo(() => {
+    if (searchIndex) return searchTools(searchIndex, query);
     const q = query.trim().toLowerCase();
     if (!q) return ALL_ADMIN_TOOLS;
     return ALL_ADMIN_TOOLS.filter(
@@ -114,6 +118,9 @@ export function AdminAllToolsScreen({
         aria-label="Поиск инструментов"
         style={{ width: "100%", boxSizing: "border-box", minHeight: 48 }}
       />
+      {searchIndex && query.trim() && (
+        <span role="status" aria-live="polite">Найдено инструментов — {filtered.length}</span>
+      )}
       {filtered.length === 0 ? (
         <EmptyState text="Ничего не найдено по вашему запросу." />
       ) : (
