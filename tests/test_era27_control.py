@@ -96,3 +96,18 @@ class ControlTests(unittest.TestCase):
         msg.answer.assert_awaited_once()
         self.assertIn("250",msg.answer.await_args.args[0])
         self.assertNotIn("Просроч",msg.answer.await_args.args[0])
+
+    def test_membership_review_does_not_approve_interested_users(self):
+        from app.services.era27_control import membership_gaps
+        wanted = {(12, 1), (12, 2), (14, 1)}
+        actual = [(12, 1, "active"), (12, 2, "interested"), (15, 1, "active")]
+        self.assertEqual(membership_gaps(wanted, actual), 2)
+        self.assertEqual(actual[1][-1], "interested")
+
+    def test_noop_storage_and_stalled_inbox(self):
+        from app.services import era27_control as control
+        state = NS(settings=NS(effective_base_url="url",effective_webhook_secret="ok"),
+                   scheduler=NS(running=True), dispatcher=NS(storage=NS(redis=NS())),
+                   inbox_task=NS(done=lambda:False),webhook_inbox=NS(last_progress=100))
+        with patch.object(control.time,"monotonic",return_value=301):
+            self.assertEqual(asyncio.run(readiness(state)), ["inbox"])

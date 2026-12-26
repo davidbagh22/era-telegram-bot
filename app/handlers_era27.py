@@ -53,11 +53,13 @@ def controls():
             pending = await session.scalar(select(func.count()).select_from(RecruitmentDelivery).where(
                 RecruitmentDelivery.status.in_(("sending","uncertain")),
                 RecruitmentDelivery.updated_at < now - timedelta(minutes=30)))
-            from app.services.era27_control import readiness
+            from app.services.era27_control import department_review, readiness
+            gaps = await department_review(session, settings, now)
             state = dispatcher.get("era27_state")
             problems = await readiness(state) if state is not None else ["нет данных"]
             await message.answer("\n".join([
                 "Диагностика ЭРЫ", "База данных доступна", f"Пульс — {pulse}",
+                f"Назначения без активного членства в департаменте — {gaps}",
                 f"Набор и уведомления на сверку старше 30 мин — {pending}",
                 "Проверить — " + ", ".join(problems) if problems else "Настройки вебхука и фоновые службы в норме",
             ]))

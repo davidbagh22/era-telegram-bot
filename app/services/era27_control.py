@@ -67,3 +67,29 @@ async def readiness(state):
         except Exception:  # noqa: BLE001 - health probe intentionally omits exception data
             issues.append("redis")
     return issues
+
+
+def membership_gaps(wanted, memberships):
+    active = {(user, department) for user, department, status in memberships if status == "active"}
+    return len(wanted - active)
+
+
+async def department_review(session, settings, now):
+    """Mirror existing seat mapping for the private chair. Never grant or revoke access."""
+    from sqlalchemy import select
+    from app.database.models import UserDepartment
+    from app.services.goals_2027 import roster
+    from app.services.goals_2027_plan import YEREVAN
+    from app.services.leader_access_2027 import seat_department_ids
+    people = await roster(session, settings, now.astimezone(YEREVAN).date())
+    wanted = set()
+    for uid, keys in people.items():
+        if uid != settings.era_chair_user_id:
+            for did in await seat_department_ids(session, keys):
+                wanted.add((uid, did))
+    if not wanted:
+        return 0
+    rows = await session.execute(select(
+        UserDepartment.user_id, UserDepartment.department_id, UserDepartment.status
+    ).where(UserDepartment.user_id.in_(list(people))))
+    return membership_gaps(wanted, rows)
