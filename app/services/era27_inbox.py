@@ -29,6 +29,13 @@ inbox = Table(
 )
 
 
+key_check = Table(
+    "era_webhook_key_check", inbox.metadata,
+    Column("bot_id", BigInteger, primary_key=True),
+    Column("probe", LargeBinary, nullable=False),
+)
+
+
 class WebhookInbox:
     @classmethod
     def configured(cls, engine, bot_id, dispatch):
@@ -52,18 +59,17 @@ class WebhookInbox:
     async def prepare(self):
         async with self.engine.begin() as conn:
             await conn.run_sync(inbox.metadata.create_all)
-            c = inbox.c
-            samples = list(await conn.scalars(select(c.payload).where(
-                c.bot_id == self.bot_id, c.status == "queued").limit(5)))
-            for sample in samples:
-                try:
-                    self.cipher.decrypt(sample)
-                    break
-                except (InvalidToken, TypeError):
-                    continue
-            else:
-                if samples:
-                    raise RuntimeError("Cannot verify webhook inbox key")
+            insert = sqlite_insert if self.engine.dialect.name == "sqlite" else pg_insert
+            marker = b"era-inbox-v1"
+            await conn.execute(insert(key_check).values(
+                bot_id=self.bot_id, probe=self.cipher.encrypt(marker)
+            ).on_conflict_do_nothing(index_elements=["bot_id"]))
+            probe = await conn.scalar(select(key_check.c.probe).where(key_check.c.bot_id == self.bot_id))
+            try:
+                if self.cipher.decrypt(probe) != marker:
+                    raise InvalidToken
+            except (InvalidToken, TypeError):
+                raise RuntimeError("Cannot verify webhook inbox key") from None
         await self.cleanup()
 
     async def put(self, payload):
@@ -162,6 +168,11 @@ class WebhookInbox:
                 self.last_progress = time.monotonic()
                 if processed:
                     continue
+            except asyncio.CancelledError:
+                if self.stopping or asyncio.current_task().cancelling():
+                    raise
+                # A cancelled child dispatch has already been marked uncertain.
+                continue
             except Exception:  # noqa: BLE001 - retain pending receipts without logging data
                 logger.error("Webhook inbox unavailable; inspect storage and encryption key")
                 await asyncio.sleep(2)

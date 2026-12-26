@@ -80,6 +80,11 @@ async def supervise_scheduler(
                 _pause_jobs(scheduler)
             if conn is not None:
                 try:
-                    await conn.close()
+                    # A session-level advisory lock survives pool rollback.
+                    # This dedicated connection ends only on failure or stop.
+                    try:
+                        await conn.invalidate()
+                    finally:
+                        await conn.close()
                 except Exception:  # noqa: BLE001 — already broken
                     logger.debug("closing scheduler lock connection failed", exc_info=True)

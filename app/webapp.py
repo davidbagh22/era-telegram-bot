@@ -564,6 +564,10 @@ async def lifespan(app: FastAPI):
             app.state.webhook_inbox.stop()
             try:
                 await asyncio.wait_for(inbox_task, timeout=10)
+            except asyncio.CancelledError:
+                if asyncio.current_task().cancelling():
+                    raise
+                logger.error("Webhook worker cancelled before shutdown")
             except asyncio.TimeoutError:
                 logger.error("Webhook worker interrupted; inspect processing receipts")
             except Exception:  # noqa: BLE001 - no payload in shutdown logs
@@ -670,6 +674,9 @@ async def ready(request: Request) -> dict[str, str]:
     except Exception:
         logger.exception("Readiness check failed: database unreachable")
         raise HTTPException(status_code=503, detail="database_unavailable") from None
+    worker = getattr(request.app.state, "inbox_task", None)
+    if worker is not None and worker.done():
+        raise HTTPException(status_code=503, detail="runtime_unavailable")
     if os.environ.get("ERA27_READINESS") == "1":
         from app.services.era27_control import readiness
         issues = await readiness(request.app.state)

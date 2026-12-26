@@ -61,7 +61,7 @@ class ControlTests(unittest.TestCase):
         scheduler = Mock(running=False)
         scheduler.start.side_effect = lambda: setattr(scheduler, "running", True)
         conn = NS(scalar=AsyncMock(side_effect=[True, OSError("offline")]),
-                  commit=AsyncMock(), close=AsyncMock())
+                  commit=AsyncMock(), close=AsyncMock(), invalidate=AsyncMock())
         engine = NS(dialect=NS(name="postgresql"), connect=AsyncMock(return_value=conn))
         snapshot = []
 
@@ -73,6 +73,7 @@ class ControlTests(unittest.TestCase):
         with patch.object(leader.asyncio, "sleep", wait), self.assertRaises(asyncio.CancelledError):
             asyncio.run(leader.supervise_scheduler(scheduler, engine))
         self.assertEqual(snapshot, [False, True])
+        conn.invalidate.assert_awaited_once()
 
     def test_telegram_controls_are_private_and_optional(self):
         import os

@@ -111,11 +111,26 @@ class InboxTests(unittest.IsolatedAsyncioTestCase):
         await self.queue.put(self.payload)
         async with self.db.begin() as conn:
             await conn.execute(update(inbox).values(payload=b"broken"))
+        await self.make_queue().prepare()
         await self.queue.put({"update_id":13})
         self.assertTrue(await self.queue.process_one())
         self.assertTrue(await self.queue.process_one())
         self.dispatch.assert_awaited_once_with({"update_id":13})
         self.assertEqual({r["status"] for r in await self.rows()}, {"done","quarantined"})
+
+    async def test_child_cancellation_does_not_stop_worker(self):
+        self.dispatch.side_effect = [asyncio.CancelledError(), None]
+        await self.queue.put(self.payload)
+        await self.queue.put({"update_id":13})
+        worker = asyncio.create_task(self.queue.run())
+        try:
+            async with asyncio.timeout(4):
+                while self.dispatch.await_count < 2:
+                    await asyncio.sleep(0.02)
+        finally:
+            self.queue.stop()
+            await asyncio.wait_for(worker, 2)
+        self.assertEqual({r["status"] for r in await self.rows()}, {"uncertain", "done"})
 
     async def test_worker_wakes_and_stops(self):
         worker = asyncio.create_task(self.queue.run())

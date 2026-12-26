@@ -92,3 +92,16 @@ class RecruitmentQueueTests(unittest.IsolatedAsyncioTestCase):
             await self.run_queue()
         self.assertEqual(await self.states(), {"first": "sending", "second": "queued"})
 
+
+    async def test_unavailable_lookup_does_not_starve_next_page(self):
+        await self.add("link", "group", payload=LINK)
+        await self.add("plain", "decision")
+        self.bot.me.side_effect = TimeoutError()
+        self.assertEqual(await r.deliver_due(self.factory,self.bot,self.settings,limit=1,now=NOW), 1)
+        self.assertEqual(await self.states(), {"link":"queued","plain":"sent"})
+
+    async def test_no_recovery_without_permission(self):
+        await self.add("stale",status="sending",updated_at=NOW-timedelta(days=2))
+        with patch.dict(os.environ, {"ERA27_RECOVERY":"0"}):
+            await self.run_queue()
+        self.assertEqual(await self.states(), {"stale":"sending"})

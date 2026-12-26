@@ -15,7 +15,7 @@ import json
 from html import escape
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import Text, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
@@ -620,10 +620,10 @@ async def deliver_due(session_factory, bot, settings: Settings, limit: int = 25,
     async with session_factory() as session:
         scheduled = select(RecruitmentCampaign.id).where(
             RecruitmentCampaign.status == "active", RecruitmentCampaign.opens > clock)
-        candidates = deque(await session.scalars(select(RecruitmentDelivery.id).where(
+        eligible_rows = select(RecruitmentDelivery.id).where(
             RecruitmentDelivery.status == "queued", RecruitmentDelivery.kind.in_(kinds),
-            RecruitmentDelivery.campaign_id.is_(None) | RecruitmentDelivery.campaign_id.not_in(scheduled))
-            .order_by(RecruitmentDelivery.id).limit(limit)))
+            RecruitmentDelivery.campaign_id.is_(None) | RecruitmentDelivery.campaign_id.not_in(scheduled)).order_by(RecruitmentDelivery.id)
+        candidates = deque(await session.scalars(eligible_rows.limit(limit)))
     bot_name = getattr(settings, "bot_username", "") or ""
     lookup_attempted = False
     while candidates:
@@ -657,6 +657,17 @@ async def deliver_due(session_factory, bot, settings: Settings, limit: int = 25,
                     bot_name = ""
                 if bot_name:
                     candidates.appendleft(row_id)  # reacquire and recheck campaign before sending
+                else:
+                    # Reserve this unconsumed slot for a later plain notice.
+                    # A full first page of deep links must not block decisions.
+                    later = eligible_rows.where(
+                        RecruitmentDelivery.id > (candidates[-1] if candidates else row_id),
+                        RecruitmentDelivery.payload.is_(None)
+                        | ~cast(RecruitmentDelivery.payload, Text).contains("{bot}"),
+                    ).limit(1)
+                    fallback = await session.scalar(later)
+                    if fallback is not None:
+                        candidates.append(fallback)
                 continue
             row.status = "sending"
             await session.commit()
