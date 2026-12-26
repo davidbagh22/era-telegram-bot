@@ -136,6 +136,13 @@ def create_dispatcher(settings: Settings, session_factory) -> Dispatcher:
     media_chat_files.router.message.outer_middleware(media_chat_activity)
     chat.router.message.outer_middleware(media_chat_activity)
 
+    from app.services.era27_control import flags
+    if flags(os.environ) - {"readiness"}:
+        from app.handlers_era27 import controls
+        control_router = controls()
+        control_router.message.middleware(subscription)
+        dispatcher.include_router(control_router)
+
     dispatcher.include_routers(
         telegram_analytics_router,
         emergency.persistent_navigation_router,
@@ -174,7 +181,9 @@ def create_dispatcher(settings: Settings, session_factory) -> Dispatcher:
     )
 
     @dispatcher.error()
-    async def global_error_handler(event: ErrorEvent) -> bool:
+    async def global_error_handler(event: ErrorEvent, era_inbox_dispatch: bool = False) -> bool:
+        if era_inbox_dispatch:
+            raise RuntimeError("Inbox dispatch failed") from None
         logger.exception("Unhandled update error", exc_info=event.exception)
         update = event.update
         message = update.message or (

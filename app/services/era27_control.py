@@ -1,0 +1,69 @@
+"""Read-only projections. No Telegram calls, writes, secrets or names in results."""
+import asyncio
+import time
+
+FEATURES = ("chair", "onboarding", "activity", "digest", "diagnostics", "readiness")
+
+
+def flags(env):
+    return {key for key in FEATURES if env.get("ERA27_" + key.upper()) == "1"}
+
+
+def private_chair(user, chair_id, sender, chat):
+    return bool(user and chair_id and user.id == chair_id and sender == chat == user.telegram_id
+                and not user.is_archived and not user.is_blocked and user.application_status == "approved")
+
+
+def stage(day):
+    if not 0 <= day <= 90:
+        return None
+    return next(message for start, message in (
+        (90, "Обсуди с руководителем, какую ответственность ты готов взять."),
+        (60, "Предложи свой проект и собери команду."),
+        (30, "Расскажи руководителю, что получилось и чему хочешь научиться."),
+        (14, "Выбери проект, в котором хочешь поработать с командой."),
+        (7, "Если что-то мешает начать, напиши руководителю."),
+        (3, "Открой «Задачи» и выбери первое небольшое поручение."),
+        (0, "Познакомься с командой и выбери, что тебе интересно в ЭРЕ."),
+    ) if day >= start)
+
+
+def dashboard_sql():
+    # One aggregate per member, even with many submissions. Activity is a
+    # submission signal only, not an official attendance or retention KPI.
+    return """
+    WITH last_work AS (
+        SELECT user_id, MAX(created_at) AS latest FROM task_submissions
+        WHERE created_at >= :prior AND created_at <= :now GROUP BY user_id
+    )
+    SELECT count(*), count(CASE WHEN latest >= :recent THEN 1 END),
+           count(CASE WHEN latest < :recent THEN 1 END),
+           (SELECT count(*) FROM tasks WHERE deadline < :now
+            AND status IN ('new','published','in_progress','overdue')),
+           (SELECT count(*) FROM tasks WHERE status='review')
+    FROM users u LEFT JOIN last_work w ON w.user_id=u.id
+    WHERE NOT u.is_archived AND NOT u.is_blocked AND u.application_status='approved'
+    """
+
+
+async def readiness(state):
+    issues = []
+    if not state.settings.effective_base_url or not state.settings.effective_webhook_secret:
+        issues.append("webhook")
+    if not state.scheduler or not state.scheduler.running:
+        issues.append("scheduler")
+    supervisor = getattr(state, "scheduler_supervisor", None)
+    if supervisor is not None and supervisor.done():
+        issues.append("supervisor")
+    worker = getattr(state, "inbox_task", None)
+    queue = getattr(state, "webhook_inbox", None)
+    if worker is not None and (worker.done() or (queue and time.monotonic() - queue.last_progress > 150)):
+        issues.append("inbox")
+    redis = getattr(state.dispatcher.storage, "redis", None)
+    if redis is not None and hasattr(redis, "ping"):
+        try:
+            if not await asyncio.wait_for(redis.ping(), timeout=1.5):
+                issues.append("redis")
+        except Exception:  # noqa: BLE001 - health probe intentionally omits exception data
+            issues.append("redis")
+    return issues

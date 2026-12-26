@@ -70,7 +70,10 @@ async def supervise_scheduler(
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 — any DB error: step down and retry
-            logger.warning("Scheduler leader connection lost; pausing jobs", exc_info=True)
+            if leading:
+                _pause_jobs(scheduler)
+                leading = False
+            logger.warning("Scheduler leader connection lost; pausing jobs")
             await asyncio.sleep(poll_seconds)
         finally:
             if leading:
