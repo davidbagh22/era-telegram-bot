@@ -255,7 +255,7 @@ async def _to_event_out(
 
     registration_required = experience.registration_required if experience else True
     waitlist_enabled = experience.waitlist_enabled if experience else False
-    registration_closed = registration_is_closed(experience)
+    registration_closed = registration_is_closed(experience, event=event)
     active_registration = bool(
         registration
         and registration.status
