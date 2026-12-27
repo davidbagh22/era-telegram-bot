@@ -10,10 +10,17 @@ from sqlalchemy import select
 
 from app.config import Settings
 from app.database.base import Base
-from app.database.models import AppSetting
-from app.services.general_topics_service import ensure_topic, send_general_topic, setup_general_topics
+from app.database.models import AppSetting, AuditLog, User
+from app.handlers.admin.chat_binding_stability import bind_general_topic_command
 from app.services.daily_public_content_service import run_daily_public_content
 from app.services.general_chat_content_service import deliver_planned_content
+from app.services.general_topics_service import (
+    bind_general_topic,
+    ensure_topic,
+    send_general_topic,
+    setup_general_topics,
+)
+from app.utils.constants import ApplicationStatus, Role
 
 
 class GeneralTopicsTests(IsolatedAsyncioTestCase):
@@ -220,3 +227,149 @@ class GeneralTopicsTests(IsolatedAsyncioTestCase):
             result = await deliver_planned_content(self.bot, self.settings, None, planned, now=datetime.now(), manual=manual)
             self.assertEqual(result.status, "disabled")
         self.bot.send_message.assert_not_awaited()
+
+
+    async def test_manual_admin_binding_reconciles_creating_claim_and_is_audited(self):
+        async with self.sessions() as session:
+            session.add(AppSetting(
+                key="general_forum:-100123:literature",
+                value=json.dumps({"state": "creating"}),
+            ))
+            await session.commit()
+
+        async with self.sessions() as session:
+            value = await bind_general_topic(
+                session, chat_id=-100123, key="literature",
+                thread_id=26216, actor_id=77,
+            )
+            await session.commit()
+            self.assertEqual(value["thread_id"], 26216)
+            audit_row = await session.scalar(select(AuditLog).where(
+                AuditLog.action == "general_topic.bound"
+            ))
+            self.assertIsNotNone(audit_row)
+            self.assertEqual(audit_row.actor_id, 77)
+            self.assertEqual(audit_row.entity_id, 26216)
+
+        self.assertEqual(
+            await ensure_topic(self.bot, self.settings, "literature", session_factory=self.sessions),
+            26216,
+        )
+        self.bot.create_forum_topic.assert_not_awaited()
+        self.bot.send_message.assert_not_awaited()
+
+    async def test_manual_binding_rejects_duplicate_and_never_overwrites_ready_route(self):
+        async with self.sessions() as session:
+            session.add_all([
+                AppSetting(
+                    key="general_forum:-100123:notifications",
+                    value=json.dumps({"thread_id": 26216, "name": "Оповещения"}),
+                ),
+                AppSetting(
+                    key="general_forum:-100123:literature",
+                    value=json.dumps({"state": "creating"}),
+                ),
+            ])
+            await session.commit()
+
+        async with self.sessions() as session:
+            with self.assertRaisesRegex(ValueError, "duplicate_thread"):
+                await bind_general_topic(
+                    session, chat_id=-100123, key="literature",
+                    thread_id=26216, actor_id=77,
+                )
+            await session.rollback()
+
+        async with self.sessions() as session:
+            row = await session.scalar(select(AppSetting).where(
+                AppSetting.key == "general_forum:-100123:literature"
+            ))
+            row.value = json.dumps({"thread_id": 101, "name": "Литература"})
+            await session.commit()
+            with self.assertRaisesRegex(ValueError, "topic_already_bound"):
+                await bind_general_topic(
+                    session, chat_id=-100123, key="literature",
+                    thread_id=26216, actor_id=77,
+                )
+            await session.rollback()
+
+        self.bot.create_forum_topic.assert_not_awaited()
+        self.bot.send_message.assert_not_awaited()
+
+    async def test_manual_binding_command_is_private_full_admin_only_and_never_sends(self):
+        async with self.sessions() as session:
+            admin = User(
+                telegram_id=99,
+                first_name="Admin",
+                role=Role.ADMIN,
+                application_status=ApplicationStatus.APPROVED,
+            )
+            session.add_all([
+                admin,
+                AppSetting(
+                    key="general_forum:-100123:literature",
+                    value=json.dumps({"state": "creating"}),
+                ),
+            ])
+            await session.commit()
+            admin = await session.scalar(select(User).where(User.telegram_id == 99))
+            message = SimpleNamespace(
+                from_user=SimpleNamespace(id=99),
+                chat=SimpleNamespace(type="private"),
+                text="/bind_general_topic literature 26216",
+                answer=AsyncMock(),
+            )
+            await bind_general_topic_command(message, admin, self.settings, session, self.bot)
+            message.answer.assert_awaited_once()
+            self.assertIn("thread_id=26216", message.answer.call_args.args[0])
+
+        self.bot.get_chat.assert_awaited_once_with(-100123)
+        self.bot.get_me.assert_awaited_once()
+        self.bot.get_chat_member.assert_awaited_once_with(-100123, 1)
+        self.bot.create_forum_topic.assert_not_awaited()
+        self.bot.send_message.assert_not_awaited()
+
+    async def test_manual_binding_command_rejects_non_admin_before_telegram_or_database_access(self):
+        message = SimpleNamespace(
+            from_user=SimpleNamespace(id=99),
+            chat=SimpleNamespace(type="private"),
+            text="/bind_general_topic literature 26216",
+            answer=AsyncMock(),
+        )
+        await bind_general_topic_command(message, None, self.settings, None, self.bot)
+        message.answer.assert_awaited_once()
+        self.bot.get_chat.assert_not_awaited()
+        self.bot.create_forum_topic.assert_not_awaited()
+        self.bot.send_message.assert_not_awaited()
+
+
+    async def test_manual_binding_command_rechecks_admin_role_from_database(self):
+        async with self.sessions() as session:
+            admin = User(
+                telegram_id=100,
+                first_name="Former admin",
+                role=Role.ADMIN,
+                application_status=ApplicationStatus.APPROVED,
+            )
+            session.add(admin)
+            await session.commit()
+            stale_admin = await session.scalar(select(User).where(User.telegram_id == 100))
+            await session.commit()
+
+            async with self.sessions() as other:
+                current = await other.scalar(select(User).where(User.telegram_id == 100))
+                current.role = Role.PARTICIPANT
+                await other.commit()
+
+            message = SimpleNamespace(
+                from_user=SimpleNamespace(id=100),
+                chat=SimpleNamespace(type="private"),
+                text="/bind_general_topic literature 26216",
+                answer=AsyncMock(),
+            )
+            await bind_general_topic_command(message, stale_admin, self.settings, session, self.bot)
+            message.answer.assert_awaited_once()
+            self.bot.get_chat.assert_not_awaited()
+            self.bot.create_forum_topic.assert_not_awaited()
+            self.bot.send_message.assert_not_awaited()
+
