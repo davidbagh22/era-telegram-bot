@@ -42,3 +42,6 @@ async def main():
 
 if __name__ == '__main__':
     asyncio.run(main())
+    if os.getenv("GITHUB_ACTIONS") == "true":
+        from scripts.era27_postgres_probe import verify
+        asyncio.run(verify())
