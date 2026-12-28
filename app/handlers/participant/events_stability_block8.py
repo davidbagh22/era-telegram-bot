@@ -217,7 +217,7 @@ async def show_public_event_registration_card(
     stats = await registration_stats(session, event)
     registration_open = (
         event.status in REGISTRATION_ALLOWED_STATUSES
-        and not registration_is_closed(experience)
+        and not registration_is_closed(experience, event=event)
     )
     full = event.participant_limit is not None and int(stats["free"]) <= 0
     has_activities = bool(

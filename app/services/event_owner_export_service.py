@@ -32,7 +32,7 @@ from app.database.models import Event, EventRegistration, User
 from app.database.system_models import NotificationDelivery
 from app.services.event_participants_export import build_participants_xlsx, format_registered_at
 from app.services.event_registration_notice_service import _revision
-from app.services.event_registration_service import registration_count
+from app.services.event_registration_service import ACTIVE_REGISTRATION_STATUSES
 from app.services.notification_service import _DELIVERY_LEASE, _delivery_failure, _payload_hash
 from app.utils.constants import EventStatus, RegistrationStatus
 
@@ -162,13 +162,16 @@ def _display_name(registration: EventRegistration, user: User | None) -> str:
     return name
 
 
-async def _caption(session: AsyncSession, event: Event, added: list[tuple[EventRegistration, User | None]]) -> str:
+def _caption(
+    event: Event,
+    added: list[tuple[EventRegistration, User | None]],
+    all_rows: list[tuple[EventRegistration, User]],
+) -> str:
     names = [_display_name(registration, user) for registration, user in added]
     shown = ", ".join(names[:MAX_NAMES_IN_CAPTION])
     if len(names) > MAX_NAMES_IN_CAPTION:
         shown += f" и ещё {len(names) - MAX_NAMES_IN_CAPTION}"
-    registered = await registration_count(session, event.id)
-    all_rows = await _participant_rows(session, event.id)
+    registered = sum(1 for registration, _ in all_rows if registration.status in ACTIVE_REGISTRATION_STATUSES)
     waitlist = sum(1 for registration, _ in all_rows if registration.status == RegistrationStatus.WAITLIST)
     lines = [
         f"📋 {event.title[:200]}",
@@ -270,7 +273,7 @@ async def _claim(session: AsyncSession, key: str, settings: Settings) -> _Payloa
         rows = await _participant_rows(session, event_id)
         now = datetime.now(timezone.utc)
         document = build_participants_xlsx(rows, settings.timezone)
-        caption = await _caption(session, event, added)
+        caption = _caption(event, added, rows)
         row.status = "pending"
         row.attempt_count = (row.attempt_count or 0) + 1
         row.last_attempt_at = now

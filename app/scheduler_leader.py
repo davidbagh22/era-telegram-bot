@@ -70,13 +70,21 @@ async def supervise_scheduler(
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 — any DB error: step down and retry
-            logger.warning("Scheduler leader connection lost; pausing jobs", exc_info=True)
+            if leading:
+                _pause_jobs(scheduler)
+                leading = False
+            logger.warning("Scheduler leader connection lost; pausing jobs")
             await asyncio.sleep(poll_seconds)
         finally:
             if leading:
                 _pause_jobs(scheduler)
             if conn is not None:
                 try:
-                    await conn.close()
+                    # A session-level advisory lock survives pool rollback.
+                    # This dedicated connection ends only on failure or stop.
+                    try:
+                        await conn.invalidate()
+                    finally:
+                        await conn.close()
                 except Exception:  # noqa: BLE001 — already broken
                     logger.debug("closing scheduler lock connection failed", exc_info=True)

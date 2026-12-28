@@ -34,6 +34,7 @@ from app.observability import init_sentry
 from app.request_context import RequestIDLogFilter, new_request_id, request_id_var
 from app.services.ai_service import AIService
 from app.services.chat_permissions_service import enforce_general_chat_writable
+from app.services.era27_inbox import WebhookInbox
 from app.services.general_chat_menu_service import ensure_general_chat_miniapp_menu
 from app.services.scheduler_service import create_scheduler
 from app.services.seed_service import seed_reference_data
@@ -415,6 +416,16 @@ async def lifespan(app: FastAPI):
     app.state.bot = bot
     app.state.dispatcher = dispatcher
 
+    async def dispatch_queued(payload: dict) -> None:
+        update = Update.model_validate(payload, context={"bot": bot})
+        await dispatcher.feed_update(bot, update, era_inbox_dispatch=True)
+
+    inbox_task = None
+    app.state.webhook_inbox = None
+    app.state.webhook_inbox = WebhookInbox.configured(engine, bot.id, dispatch_queued)
+    if app.state.webhook_inbox is not None:
+        await app.state.webhook_inbox.prepare()
+
     from app.services.registration_reset_service import apply_registration_reset
     reset_status = await apply_registration_reset(settings, session_factory, dispatcher.storage, bot.id)
     if reset_status != "disabled":
@@ -463,6 +474,9 @@ async def lifespan(app: FastAPI):
         else None
     )
     app.state.scheduler = scheduler
+    app.state.scheduler_supervisor = scheduler_leader_task
+    if os.environ.get("ERA27_DIAGNOSTICS") == "1":
+        dispatcher["era27_state"] = app.state
     app.state.bot_diagnostics = {"error": "webhook_not_configured"}
 
     await _restore_era_user_after_reset(engine)
@@ -541,8 +555,23 @@ async def lifespan(app: FastAPI):
             await _configure_command_scopes(bot, settings)
         else:
             logger.warning("PUBLIC_BASE_URL is not set; Telegram webhook is disabled")
+        if app.state.webhook_inbox is not None:
+            inbox_task = asyncio.create_task(app.state.webhook_inbox.run(), name="webhook-inbox")
+            app.state.inbox_task = inbox_task
         yield
     finally:
+        if inbox_task is not None:
+            app.state.webhook_inbox.stop()
+            try:
+                await asyncio.wait_for(inbox_task, timeout=10)
+            except asyncio.CancelledError:
+                if asyncio.current_task().cancelling():
+                    raise
+                logger.error("Webhook worker cancelled before shutdown")
+            except asyncio.TimeoutError:
+                logger.error("Webhook worker interrupted; inspect processing receipts")
+            except Exception:  # noqa: BLE001 - no payload in shutdown logs
+                logger.error("Webhook worker failed during shutdown")
         for task in (commission_owner_task, commission_task):
             if not task.done():
                 task.cancel()
@@ -645,6 +674,17 @@ async def ready(request: Request) -> dict[str, str]:
     except Exception:
         logger.exception("Readiness check failed: database unreachable")
         raise HTTPException(status_code=503, detail="database_unavailable") from None
+    worker = getattr(request.app.state, "inbox_task", None)
+    if worker is not None and worker.done():
+        raise HTTPException(status_code=503, detail="runtime_unavailable")
+    if os.environ.get("ERA27_READINESS") == "1":
+        from app.services.era27_control import readiness
+        issues = await readiness(request.app.state)
+        # A standby cannot acquire the leadership lock until the old
+        # deployment drains. Only supervisor failure should block handover.
+        blocking = set(issues) - {"scheduler"}
+        if blocking:
+            raise HTTPException(status_code=503, detail="runtime_unavailable")
     return {"status": "ready"}
 
 
@@ -663,8 +703,19 @@ async def telegram_webhook(
         raise HTTPException(status_code=503, detail="Webhook authentication is not configured")
     if not hmac.compare_digest((secret or "").encode(), expected_secret.encode()):
         raise HTTPException(status_code=403, detail="Invalid webhook secret")
-    payload = await request.json()
-    update = Update.model_validate(payload, context={"bot": request.app.state.bot})
+    try:
+        payload = await request.json()
+        update = Update.model_validate(payload, context={"bot": request.app.state.bot})
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Invalid Telegram update") from None
+    inbox = getattr(request.app.state, "webhook_inbox", None)
+    if inbox is not None:
+        try:
+            await inbox.put({**payload, "update_id": update.update_id})
+        except Exception:  # noqa: BLE001 - keep the payload out of logs
+            logger.error("Webhook receipt could not be persisted")
+            raise HTTPException(status_code=503, detail="Webhook inbox unavailable") from None
+        return {"ok": True}
     background_tasks.add_task(
         request.app.state.dispatcher.feed_update,
         request.app.state.bot,

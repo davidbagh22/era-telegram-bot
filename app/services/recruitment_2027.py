@@ -7,13 +7,15 @@ message uses ``safe_send_once`` so an uncertain result is never repeated.
 """
 from __future__ import annotations
 
+from collections import deque
+import os
 import hashlib
 import io
 import json
 from html import escape
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import Text, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
@@ -593,33 +595,82 @@ async def deliver_documents(session_factory, bot, settings: Settings, now: datet
     return sent
 
 
+async def reconcile_stale(session_factory, clock, kinds):
+    async with session_factory() as session:
+        # After a crash there is no proof that Telegram did not accept a claimed message.
+        stale = await session.scalars(select(RecruitmentDelivery).where(
+            RecruitmentDelivery.status == "sending", RecruitmentDelivery.kind.in_(kinds),
+            RecruitmentDelivery.updated_at < clock - STUCK_AFTER).limit(100).with_for_update(skip_locked=True))
+        for row in stale:
+            row.status, row.error = "uncertain", "delivery_outcome_unknown"
+        await session.commit()
+
+
 async def deliver_due(session_factory, bot, settings: Settings, limit: int = 25,
                       now: datetime | None = None) -> int:
     """Send queued messages once. Unknown outcomes are stored as ``uncertain`` and never repeated."""
     sent = await deliver_documents(session_factory, bot, settings, now)
     kinds = allowed_kinds(settings)
+    clock = now or datetime.now(timezone.utc)
     if not kinds:
         return sent
+    if os.getenv("ERA27_RECOVERY") == "1":
+        await reconcile_stale(session_factory, clock, kinds)
     from app.services.notification_service import safe_send_once
     async with session_factory() as session:
-        # A campaign launched ahead of time stays silent until it opens.
-        now = now or datetime.now(timezone.utc)
-        scheduled = [c.id for c in await session.scalars(select(RecruitmentCampaign).where(
-            RecruitmentCampaign.status == "active")) if utc(c.opens) > now]
-        query = select(RecruitmentDelivery).where(
-            RecruitmentDelivery.status == "queued", RecruitmentDelivery.kind.in_(kinds))
-        if scheduled:
-            query = query.where(RecruitmentDelivery.campaign_id.is_(None)
-                                | RecruitmentDelivery.campaign_id.not_in(scheduled))
-        rows = list(await session.scalars(query.order_by(RecruitmentDelivery.id).limit(limit)
-                                          .with_for_update(skip_locked=True)))
-        for row in rows:
+        scheduled = select(RecruitmentCampaign.id).where(
+            RecruitmentCampaign.status == "active", RecruitmentCampaign.opens > clock)
+        eligible_rows = select(RecruitmentDelivery.id).where(
+            RecruitmentDelivery.status == "queued", RecruitmentDelivery.kind.in_(kinds),
+            RecruitmentDelivery.campaign_id.is_(None) | RecruitmentDelivery.campaign_id.not_in(scheduled)).order_by(RecruitmentDelivery.id)
+        candidates = deque(await session.scalars(eligible_rows.limit(limit)))
+    bot_name = getattr(settings, "bot_username", "") or ""
+    lookup_attempted = False
+    while candidates:
+        row_id = candidates.popleft()
+        # Claim only the message we are about to send. Never hold a DB lock across Telegram calls.
+        async with session_factory() as session:
+            pair = (await session.execute(select(RecruitmentDelivery, RecruitmentCampaign)
+                .outerjoin(RecruitmentCampaign, RecruitmentCampaign.id == RecruitmentDelivery.campaign_id)
+                .where(RecruitmentDelivery.id == row_id, RecruitmentDelivery.status == "queued")
+                .with_for_update(of=RecruitmentDelivery, skip_locked=True))).first()
+            if pair is None:
+                continue
+            row, campaign = pair
+            current = status(campaign, now or datetime.now(timezone.utc))
+            if current == "scheduled":
+                continue
+            if (os.getenv("ERA27_INVITE_END") == "1" and row.kind in ("invite", "group", "referral")
+                    and current != "open"):
+                row.status, row.error = "cancelled", "campaign_not_open"
+                await session.commit()
+                continue
+            if "{bot}" in json.dumps(row.payload or {}) and not bot_name:
+                if lookup_attempted:
+                    continue
+                lookup_attempted = True
+                # Release the lock before lookup. Nothing has been claimed or sent.
+                await session.rollback()
+                try:
+                    bot_name = (await bot.me()).username or ""
+                except Exception:  # noqa: BLE001 - lookup has no delivery side effects
+                    bot_name = ""
+                if bot_name:
+                    candidates.appendleft(row_id)  # reacquire and recheck campaign before sending
+                else:
+                    # Reserve this unconsumed slot for a later plain notice.
+                    # A full first page of deep links must not block decisions.
+                    later = eligible_rows.where(
+                        RecruitmentDelivery.id > (candidates[-1] if candidates else row_id),
+                        RecruitmentDelivery.payload.is_(None)
+                        | ~cast(RecruitmentDelivery.payload, Text).contains("{bot}"),
+                    ).limit(1)
+                    fallback = await session.scalar(later)
+                    if fallback is not None:
+                        candidates.append(fallback)
+                continue
             row.status = "sending"
-        await session.commit()
-    bot_name = ""
-    if any("{bot}" in json.dumps(row.payload or {}) for row in rows):
-        bot_name = settings.bot_username or (await bot.me()).username
-    for row in rows:
+            await session.commit()
         try:
             payload = row.payload or {}
             result = await safe_send_once(bot, settings, row.chat_id, row.text, delivery_key=row.delivery_key,
@@ -998,3 +1049,4 @@ async def export_xlsx(session: AsyncSession, reviewer: User, campaign_id: int | 
 
 async def offices_for(session: AsyncSession) -> list[Office]:
     return list(await session.scalars(select(Office).where(Office.is_active.is_(True))))
+

@@ -625,8 +625,19 @@ async def _send_cycle_announcement(session, bot, settings, cycle, cycle_deadline
     """Freeze the group announcement and use the existing durable delivery ledger."""
     try:
         thread_id = await _pulse_delivery_topic(session, settings)
-    except ValueError:
-        logging.getLogger(__name__).warning("Pulse topic needs reconciliation; announcement withheld")
+    except ValueError as exc:
+        # Fixed reason codes only. No chat identifiers, message bodies or user data.
+        hint = str(exc)
+        reason = next((code for marker, code in (
+            ("отдельно", "chat_binding"),
+            ("одинаковый", "duplicate_route"),
+            ("Панель", "panel_receipt"),
+            ("Создание", "thread_receipt"),
+            ("не настроена", "missing_thread"),
+        ) if marker in hint), "invalid_route")
+        logging.getLogger(__name__).warning(
+            "Pulse topic needs reconciliation; announcement withheld (%s). See /leaders_diag", reason
+        )
         return False
     if cycle.announcement_message_id is not None:
         return True

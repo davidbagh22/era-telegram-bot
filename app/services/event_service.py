@@ -1,4 +1,5 @@
 import logging
+import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
@@ -10,11 +11,11 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.event_experience import EventExperience
-from app.database.models import Event, EventRegistration
+from app.database.models import AuditLog, Event, EventRegistration
 from app.services import anniversary_registration_service as anniversary
 from app.services.audit_service import audit
 from app.services.digital_engagement_service import award_event_registration
-from app.services.event_registration_policy import registration_is_closed
+from app.services.event_registration_policy import event_has_ended, registration_is_closed
 from app.services.event_registration_service import mark_not_coming
 from app.utils.constants import EventStatus, RegistrationStatus
 
@@ -135,7 +136,7 @@ async def register_for_event(
     experience = await session.get(EventExperience, event.id, populate_existing=True)
     if experience and "project_topic" in (getattr(experience, "broadcast_targets", None) or []) and not signup:
         return None, "signup_required"
-    if registration_is_closed(experience):
+    if registration_is_closed(experience, event=event):
         return None, "closed"
     if experience is not None and not experience.registration_required:
         return None, "registration_not_required"
@@ -198,13 +199,28 @@ async def promote_waitlist(session: AsyncSession, event: Event) -> EventRegistra
         return None
     if int(await available_places(session, event)) <= 0:
         return None
+    if os.getenv("ERA27_EVENT_END") == "1":
+        experience = await session.get(EventExperience, event.id, populate_existing=True)
+        if event_has_ended(event, experience, datetime.now(timezone.utc)):
+            return None
+    ordering = (EventRegistration.created_at,)
+    if os.getenv("ERA27_REJOIN") == "1":
+        # A profile edit must not change seniority. Legacy rows without
+        # an audit record keep their original registration date.
+        joined = select(func.max(AuditLog.created_at)).where(
+            AuditLog.actor_id == EventRegistration.user_id,
+            AuditLog.entity_type == "event",
+            AuditLog.entity_id == EventRegistration.event_id,
+            AuditLog.action == "event.waitlisted",
+        ).correlate(EventRegistration).scalar_subquery()
+        ordering = (func.coalesce(joined, EventRegistration.created_at), EventRegistration.id)
     waiting = await session.scalar(
         select(EventRegistration)
         .where(
             EventRegistration.event_id == event.id,
             EventRegistration.status == RegistrationStatus.WAITLIST,
         )
-        .order_by(EventRegistration.created_at)
+        .order_by(*ordering)
         .with_for_update()
         .limit(1)
     )
