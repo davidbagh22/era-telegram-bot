@@ -19,7 +19,7 @@ def test_redis_retains_dialogue_across_client_restart():
 
     async def scenario():
         url = os.getenv('FSM_TEST_REDIS_URL')
-        if not url:
+        if url != "redis://127.0.0.1:6379/0" or os.getenv("GITHUB_ACTIONS") != "true":
             pytest.skip('Real Redis required; CI supplies FSM_TEST_REDIS_URL')
         builder = DefaultKeyBuilder(prefix='era-fsm-test:' + uuid4().hex)
         key = StorageKey(bot_id=1, chat_id=123, user_id=456)
@@ -62,6 +62,8 @@ def test_redis_dialogue_isolation_and_recovery_in_ci():
             state.dispatcher.storage = SimpleNamespace(redis=SimpleNamespace(ping=AsyncMock(side_effect=ConnectionError())))
             assert await readiness(state) == ["redis"]
             state.dispatcher.storage = store
+            assert not await readiness(state)
+            await store.redis.connection_pool.disconnect()
             assert not await readiness(state)
             assert await asyncio.gather(*(store.get_data(k) for k in keys)) == [{"step": k.user_id} for k in keys]
         finally:

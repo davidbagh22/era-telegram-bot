@@ -88,6 +88,35 @@ async def check_inbox(engine):
     print("Inbox: 4 concurrent starts, 400 receipts, 100 dispatches, 1 unknown outcome not replayed")
 
 
+async def inbox_burst(engine, n):
+    # One queued update per synthetic participant. No actual Telegram requests.
+    seen = set()
+
+    async def dispatch(payload):
+        uid = payload["update_id"]
+        assert uid not in seen
+        seen.add(uid)
+
+    queue = WebhookInbox(engine, 10000+n, Fernet.generate_key(), dispatch)
+    await queue.prepare()
+    start = time.perf_counter()
+    for base in range(0, n, 20):
+        await asyncio.gather(*(queue.put({"update_id": i, "message":{"text":"/start","from":{"id":i}}})
+                               for i in range(base+1, base+21)))
+    inserted = time.perf_counter()
+    while await queue.process_one():
+        pass
+    end = time.perf_counter()
+    assert seen == set(range(1, n+1)), (n,len(seen))
+    async with engine.connect() as conn:
+        done = await conn.scalar(text("SELECT count(*) FROM era_webhook_inbox "
+                                      "WHERE bot_id=:bid AND status='done' AND payload IS NULL"),
+                                 {"bid":10000+n})
+        assert done == n
+    print(f"ERA27 burst n={n} insert_s={inserted-start:.3f} drain_s={end-inserted:.3f} "
+          f"dispatch_per_s={n/(end-inserted):.1f}", flush=True)
+
+
 async def load(engine, n):
     now = datetime.now(timezone.utc)
     async with engine.begin() as conn:
@@ -120,11 +149,60 @@ async def load(engine, n):
           f"p95_ms={sorted(samples)[94]:.2f} max_ms={max(samples):.2f}")
 
 
-async def verify():
+def isolated_url():
+    if not __debug__:
+        raise RuntimeError("Tests require assertions enabled")
     url = make_url(os.environ["DATABASE_URL"])
     if (os.getenv("GITHUB_ACTIONS") != "true" or url.host != "127.0.0.1" or url.database != "era_test"
             or url.username != "era_test" or url.port != 5432 or url.query or url.drivername != "postgresql+asyncpg"):
         raise RuntimeError("Only the isolated CI PostgreSQL service is allowed")
+    return url
+
+
+def simulated_crash(schema, key):
+    """Child process only. Die after the claim commits, before acknowledging dispatch."""
+    async def child():
+        engine = create_async_engine(isolated_url(), connect_args={"server_settings":{"search_path":schema}})
+
+        async def exit_during_send(payload):
+            if payload["update_id"] == 201:
+                os._exit(71)
+
+        await WebhookInbox(engine, 1001, key, exit_during_send).process_one()
+    asyncio.run(child())
+
+
+async def check_crash(engine, schema):
+    import multiprocessing
+    key = Fernet.generate_key()
+    dispatch = AsyncMock()
+    queue = WebhookInbox(engine, 1001, key, dispatch)
+    await queue.prepare()
+    for update_id in (201, 202):
+        await queue.put({"update_id":update_id})
+    child = multiprocessing.get_context("spawn").Process(target=simulated_crash, args=(schema, key))
+    child.start()
+    try:
+        await asyncio.to_thread(child.join, 30)
+        assert child.exitcode == 71, child.exitcode
+    finally:
+        if child.is_alive():
+            child.terminate()
+            child.join(5)
+        child.close()
+    recovered = WebhookInbox(engine, 1001, key, dispatch, clock=lambda:time.time()+1900)
+    await recovered.prepare()
+    assert await recovered.process_one()
+    assert not await recovered.process_one()
+    dispatch.assert_awaited_once_with({"update_id":202})
+    async with engine.connect() as conn:
+        states = (await conn.execute(select(inbox.c.update_id, inbox.c.status).where(inbox.c.bot_id==1001))).all()
+        assert dict(states) == {201:"uncertain", 202:"done"}, states
+    print("ERA27 crash: interrupted receipt isolated; pending sibling delivered exactly once")
+
+
+async def verify():
+    url = isolated_url()
     schema = "era27_" + uuid.uuid4().hex
     engine = create_async_engine(url, connect_args={"server_settings":{"search_path":schema}})
     try:
@@ -136,9 +214,11 @@ async def verify():
             await conn.execute(text("CREATE TABLE task_submissions(user_id int,created_at timestamptz)"))
             await conn.execute(text("CREATE INDEX task_by_user ON task_submissions(user_id)"))
         await check_inbox(engine)
+        await check_crash(engine, schema)
         await check_pulse(engine)
         for n in (500,1000,5000,10000):
             await load(engine,n)
+            await inbox_burst(engine,n)
     finally:
         await engine.dispose()
     # The private schema lives only in the disposable GitHub service container.

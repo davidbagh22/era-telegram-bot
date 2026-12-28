@@ -13,9 +13,8 @@ from app.services.telegram_analytics_service import observe_message
 
 
 async def main():
-    url = os.environ['DATABASE_URL']
-    if '@127.0.0.1:5432/era_test' not in url:
-        raise RuntimeError('Disposable local CI database required')
+    from scripts.era27_postgres_probe import isolated_url
+    url = isolated_url()
     engine = create_async_engine(url)
     factory = async_sessionmaker(engine)
     now = datetime.now(timezone.utc)
@@ -26,6 +25,9 @@ async def main():
             await observe_message(session, message, kind='channel')
             await session.commit()
 
+    async with factory() as session:
+        assert not await session.scalar(select(func.count()).select_from(TelegramMessageFact).where(
+            TelegramMessageFact.chat_id == message.chat.id)), "Fixture must start empty"
     await asyncio.gather(*(observe() for _ in range(30)))
     async with factory() as session:
         count = await session.scalar(select(func.count()).select_from(TelegramMessageFact).where(TelegramMessageFact.chat_id == message.chat.id))
