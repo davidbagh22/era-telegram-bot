@@ -168,7 +168,7 @@ export function AppearanceSettings() {
             aria-controls="appearance-panel"
             onClick={() => setExpanded((prev) => !prev)}
             style={{
-              minHeight: 36,
+              minHeight: 44,
               padding: "0.3rem 0.7rem",
               fontSize: "var(--era-text-sm)",
               borderRadius: "var(--era-radius-pill)",

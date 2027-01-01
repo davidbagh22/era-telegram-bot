@@ -486,7 +486,7 @@ export function MediaScreen({ onBack, initialView = null }: MediaScreenProps) {
       <>
         <Card gradient style={{ position: "relative", overflow: "hidden", minHeight: 178 }}>
           <div style={{ position: "relative", display: "grid", gap: 12 }}>
-            <div style={{ width: 48, height: 48, borderRadius: 16, display: "grid", placeItems: "center", background: "var(--era-tint-violet)", color: "var(--era-violet)", fontSize: 24 }}>◉</div>
+            <div style={{ width: 48, height: 48, borderRadius: 16, display: "grid", placeItems: "center", background: "var(--era-tint-violet)", color: "var(--era-cyan)", fontSize: 24 }}>◉</div>
             <div>
               <div style={{ fontSize: "0.72rem", textTransform: "uppercase", fontWeight: 900, color: "var(--era-text-secondary)" }}>Не наблюдай — делай</div>
               <h2 style={{ margin: "0.2rem 0 0", fontSize: "var(--era-text-3xl)" }}>Медиа — точка входа в реальный проект</h2>

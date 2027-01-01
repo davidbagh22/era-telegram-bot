@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { getTelegramWebApp } from "../telegram/webApp";
+import { getTelegramWebApp, isLowEndAndroid } from "../telegram/webApp";
 
 const STORAGE_KEY = "era.orbit.liveBackground";
 
@@ -31,7 +31,8 @@ const MotionPreferenceContext = createContext<MotionPreferenceValue | null>(null
 function readStoredPreference(): boolean {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw === null) return true;
+    // No choice yet: weak Android phones start calm, «Играет» turns it on.
+    if (raw === null) return !isLowEndAndroid();
     return raw !== "0" && raw !== "false";
   } catch {
     return true;

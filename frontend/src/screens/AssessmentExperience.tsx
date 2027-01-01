@@ -429,7 +429,7 @@ function AssessmentResultCard({
         <h2>{result.interpretation?.title ?? result.title}</h2>
         <p>{result.interpretation?.summary}</p>
         {!!result.points_awarded && result.points_awarded > 0 ? (
-          <p style={{ margin: "0.75rem 0 0", fontWeight: 800, color: "var(--era-violet)" }}>
+          <p style={{ margin: "0.75rem 0 0", fontWeight: 800, color: "var(--era-cyan)" }}>
             +{result.points_awarded} баллов · исследование засчитано
           </p>
         ) : null}
