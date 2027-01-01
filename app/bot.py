@@ -47,6 +47,7 @@ from app.middlewares.referral_chat_reward import ReferralChatRewardMiddleware
 from app.middlewares.subscription_check import SubscriptionMiddleware
 from app.middlewares.telegram_delivery import TelegramDeliveryMiddleware
 from app.services.ai_service import AIService
+from app.services.fsm_database_storage import DatabaseStorage
 from app.utils import texts
 
 logger = logging.getLogger(__name__)
@@ -98,6 +99,8 @@ def create_dispatcher(settings: Settings, session_factory) -> Dispatcher:
         logger.warning(
             "FSM_STORAGE_MODE=memory: using in-memory FSM storage because external Redis is unavailable"
         )
+    elif storage_mode == "database":
+        storage = DatabaseStorage.from_database_url(settings.database_url)
     else:
         storage = RedisStorage.from_url(
             settings.redis_url,
@@ -108,7 +111,7 @@ def create_dispatcher(settings: Settings, session_factory) -> Dispatcher:
             },
         )
 
-    dispatcher = Dispatcher(storage=storage, events_isolation=storage.create_isolation() if isinstance(storage, RedisStorage) else SimpleEventIsolation())
+    dispatcher = Dispatcher(storage=storage, events_isolation=storage.create_isolation() if type(storage) is RedisStorage else SimpleEventIsolation())
     dispatcher["settings"] = settings
     dispatcher["ai_service"] = AIService(settings)
     dispatcher.update.outer_middleware(TelegramAnalyticsMiddleware(session_factory, settings))

@@ -415,6 +415,9 @@ async def lifespan(app: FastAPI):
     app.state.bot = bot
     app.state.dispatcher = dispatcher
 
+    from app.services.fsm_redis_migration import confirm_database_move, migrate_dialogues
+    dialogue_catch_up = await migrate_dialogues(dispatcher.storage, engine, settings.redis_url)
+
     from app.services.registration_reset_service import apply_registration_reset
     reset_status = await apply_registration_reset(settings, session_factory, dispatcher.storage, bot.id)
     if reset_status != "disabled":
@@ -430,7 +433,7 @@ async def lifespan(app: FastAPI):
     )
     logger.info("General chat direct Mini App menu enforced: ok=%s", menu_ok)
 
-    # FSM is durable user data. Never clear Redis during application startup.
+    # FSM is durable user data. Never clear it during application startup.
 
     app.state.ai_service = AIService(settings)
     # E2E exercises real user/API flows on a throwaway SQLite database.
@@ -541,8 +544,13 @@ async def lifespan(app: FastAPI):
             await _configure_command_scopes(bot, settings)
         else:
             logger.warning("PUBLIC_BASE_URL is not set; Telegram webhook is disabled")
+        if dialogue_catch_up is not None:
+            await confirm_database_move(engine)
         yield
     finally:
+        if dialogue_catch_up is not None:
+            dialogue_catch_up.cancel()
+            await asyncio.gather(dialogue_catch_up, return_exceptions=True)
         for task in (commission_owner_task, commission_task):
             if not task.done():
                 task.cancel()
