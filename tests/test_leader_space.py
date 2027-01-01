@@ -4,6 +4,10 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
+from aiogram.dispatcher.event.bases import UNHANDLED
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.storage.base import StorageKey
+from aiogram.fsm.storage.memory import MemoryStorage
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
@@ -19,14 +23,17 @@ from app.database.models import (
     AuditLog, Department, Direction, Event, Office, PointTransaction, Project, Task, TaskSubmission, User, UserOffice,
 )
 from app.database.recruitment_2027 import RecruitmentDelivery
-from app.handlers.leader.space_buttons import quick_yes
+from app.handlers.leader.space_buttons import quick_yes, send_reply, start_reply
+from app.handlers.leader.space_buttons import router as reply_router
 from app.handlers.leaders_native import leader_window
 from app.services import leader_access_2027 as access
 from app.services import leader_space as space
+from app.services import space_reminders
 from app.services.goals_2027 import roster
 from app.services.recruitment_2027 import markup
 from app.services.task_review_service import decide_submission
 from app.services.goals_2027_plan import POSITIONS, YEREVAN
+from app.states.task import SpaceReplyStates
 
 CHAIR, DEPUTY, PROJECTS, PRESS, MEMBER, OTHER = 1, 2, 3, 4, 5, 6
 
@@ -279,8 +286,10 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
         tid = (await self.give(CHAIR, people=[PRESS]))[0]
         payload = (await self.db.scalars(select(RecruitmentDelivery).where(
             RecruitmentDelivery.user_id == PRESS))).one().payload
-        self.assertIn(f"eraPath=tasks%2F{tid}", markup(payload, "", "https://era.test/app/").inline_keyboard[0][0].web_app.url)
-        self.assertIsNone(markup(payload, "", ""))  # no address: a plain message, not a failed one
+        self.assertIn(f"eraPath=tasks%2F{tid}", markup(payload, "", "https://era.test/app/").inline_keyboard[-1][0].web_app.url)
+        # No address: only the buttons that work in the chat, not a failed message.
+        self.assertEqual(len(markup(payload, "", "").inline_keyboard), 1)
+        self.assertIsNone(markup({"buttons": payload["buttons"][-1:]}, "", ""))
 
     async def test_work_of_abolished_directions_goes_to_the_departments(self):
         for unit in ("culture", "media", "social"):
@@ -380,3 +389,117 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
         rows = (await self.feed(PRESS))["tasks"]
         self.assertEqual([(t["title"], t["unit"], t["actions"]) for t in rows], [("Старая задача", "projects", [])])
         self.assertFalse(list(await self.db.scalars(select(AuditLog.id))))
+
+    async def morning(self, now):
+        people = await roster(self.db, self.cfg, now.date())
+        await space_reminders.queue(self.db, self.cfg, now)
+        await self.db.commit()
+        rows = await self.db.scalars(select(RecruitmentDelivery).where(
+            RecruitmentDelivery.delivery_key.like(f"space:daily:{now:%Y-%m-%d}:%")))
+        self.assertTrue(people)
+        return {row.user_id: row for row in rows}
+
+    async def old(self, tid):
+        """Tasks created by the test server get the real clock; the scenario lives in January."""
+        (await self.db.get(Task, tid)).created_at = self.now
+        await self.db.commit()
+
+    async def test_reminders_repeat_every_day_until_the_result_is_sent(self):
+        tid = (await self.give(CHAIR, people=[PRESS], deadline="2027-01-15T20:00"))[0]
+        await self.old(tid)
+        day = self.now.replace(hour=10)
+        self.assertEqual(await self.morning(day), {})  # given today: no second message
+        self.assertEqual(await self.morning(day + timedelta(days=1)), {})
+        for shift, title in ((2, "Завтра"), (3, "Сегодня"), (4, "Просрочено"), (5, "Просрочено")):
+            row = (await self.morning(day + timedelta(days=shift)))[PRESS]
+            self.assertIn(title, row.text)
+        # 16.01: the author learns once, 17.01 (Sunday) is quiet, Monday repeats it.
+        self.assertIn("Просрочено у других", (await self.morning(day + timedelta(days=4)))[CHAIR].text)
+        self.assertNotIn(CHAIR, await self.morning(day + timedelta(days=5)))
+        self.assertIn(CHAIR, await self.morning(day + timedelta(days=6)))
+        again = await self.morning(day + timedelta(days=6))
+        self.assertEqual(len(again), 2)  # a second run adds nothing
+        self.now = self.now + timedelta(days=6)
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "done", "text": "Сделано"})
+        last = await self.morning(day + timedelta(days=7))
+        self.assertEqual(set(last), {CHAIR})
+        self.assertIn("Ждут вашего ответа", last[CHAIR].text)
+
+    async def test_unanswered_request_reaches_its_author_and_personal_work_stays_personal(self):
+        asked = (await self.give(PROJECTS, units=["external"], kind="request", deadline="2027-01-13T11:00"))[0]
+        secret = (await self.give(DEPUTY, people=[PRESS], personal=True, deadline="2027-01-13T11:00"))[0]
+        await self.old(asked)
+        await self.old(secret)
+        # The author of the personal task leaves office: nobody else learns about it from a reminder.
+        (await self.db.get(UserOffice, DEPUTY * 10)).ends_at = self.now.date()
+        await self.db.delete(await self.db.scalar(select(LeadershipSeat).where(LeadershipSeat.position == "deputy")))
+        await self.db.commit()
+        sent = await self.morning(self.now.replace(hour=10) + timedelta(days=2))
+        self.assertEqual(set(sent), {PROJECTS, PRESS})
+        self.assertIn("никто не назначен", sent[PROJECTS].text)
+
+    async def test_daily_reminder_and_remind_now(self):
+        tid = (await self.give(CHAIR, people=[PRESS], deadline="2027-02-20T20:00", daily=True))[0]
+        await self.old(tid)
+        self.assertIn("В работе", (await self.morning(self.now.replace(hour=10) + timedelta(days=1)))[PRESS].text)
+        await self.post(CHAIR, f"/tasks/{tid}", {"action": "daily"})
+        self.assertEqual(await self.morning(self.now.replace(hour=10) + timedelta(days=2)), {})
+        await self.post(CHAIR, f"/tasks/{tid}", {"action": "remind"})
+        self.uid = CHAIR
+        self.assertEqual((await self.api.post(f"/tasks/{tid}", json={"action": "remind"})).status_code, 409)
+        self.uid = PROJECTS
+        self.assertEqual((await self.api.post(f"/tasks/{tid}", json={"action": "remind"})).status_code, 403)
+        self.now += timedelta(hours=4)
+        await self.post(CHAIR, f"/tasks/{tid}", {"action": "remind"})
+        sent = await self.db.scalars(select(RecruitmentDelivery).where(RecruitmentDelivery.delivery_key.like("space:remind:%")))
+        self.assertEqual([r.user_id for r in sent], [PRESS, PRESS])
+
+    async def test_conversation_keeps_everything_and_hides_personal_work(self):
+        tid = (await self.give(CHAIR, people=[PRESS]))[0]
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "comment", "text": "Какой формат?"})
+        await self.post(CHAIR, f"/tasks/{tid}", {"action": "comment", "text": "Вертикальный"})
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "done", "text": "Ссылка"})
+        await self.post(CHAIR, f"/tasks/{tid}", {"action": "return", "text": "Крупнее"})
+        self.uid = PRESS
+        items = (await self.api.get(f"/tasks/{tid}")).json()["items"]
+        self.assertEqual([i["kind"] for i in items], ["comment", "comment", "done", "return"])
+        self.assertEqual([i["me"] for i in items], [True, False, True, False])
+        secret = (await self.give(CHAIR, people=[PRESS], personal=True))[0]
+        self.uid = PROJECTS
+        self.assertEqual((await self.api.get(f"/tasks/{secret}")).status_code, 409)
+        self.assertEqual((await self.api.post(f"/tasks/{secret}", json={"action": "comment", "text": "?"})).status_code, 409)
+
+    async def answer(self, uid, data, text):
+        """Button, then one message, as the dispatcher would pass them."""
+        state = FSMContext(MemoryStorage(), StorageKey(bot_id=1, chat_id=uid, user_id=uid))
+        user = await self.db.get(User, uid)
+        call = SimpleNamespace(data=data, answer=AsyncMock(), message=SimpleNamespace(answer=AsyncMock()))
+        await start_reply(call, user, self.db, self.cfg, state)
+        if call.answer.await_args.kwargs.get("show_alert"):
+            return None
+        message = SimpleNamespace(text=text, answer=AsyncMock())
+        await send_reply(message, user, self.db, self.cfg, state)
+        return message.answer.await_args.args[0]
+
+    async def test_answer_is_sent_from_the_chat(self):
+        # The handler uses the real clock for the roster.
+        for row in await self.db.scalars(select(UserOffice)):
+            row.starts_at = datetime.now(YEREVAN).date()
+        await self.db.commit()
+        tid = (await self.give(CHAIR, people=[PRESS]))[0]
+        # A command is not a result: the router lets it through to its own handler.
+        state = FSMContext(MemoryStorage(), StorageKey(bot_id=1, chat_id=PRESS, user_id=PRESS))
+        await state.set_state(SpaceReplyStates.text)
+        command = SimpleNamespace(text="/tasks", chat=SimpleNamespace(type="private"), answer=AsyncMock())
+        self.assertIs(await reply_router.message.trigger(
+            command, state=state, raw_state=await state.get_state(), user=None, session=self.db, settings=self.cfg), UNHANDLED)
+        self.assertIsNone(await state.get_state())
+        self.assertIn("отправлено", await self.answer(PRESS, f"space:say:{tid}", "Вопрос"))
+        self.assertIsNone(await self.answer(MEMBER, f"space:say:{tid}", "Чужое"))
+        self.assertIn("только текст", await self.answer(PRESS, f"space:done:{tid}", None))
+        self.assertIn("на проверку", await self.answer(PRESS, f"space:done:{tid}", "Ссылка"))
+        self.assertIsNone(await self.answer(PRESS, f"space:done:{tid}", "Ещё раз"))
+        self.assertEqual((await self.db.get(Task, tid)).status, "review")
+        # A member outside the leadership answers the task that was given to them.
+        own = (await self.give(CHAIR, people=[MEMBER], unit="press"))[0]
+        self.assertIn("на проверку", await self.answer(MEMBER, f"space:done:{own}", "Готово"))

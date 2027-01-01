@@ -62,11 +62,12 @@ class Give(Body):
     personal: bool = False
     points: int = Field(default=0, ge=0, le=200)
     places: int | None = Field(default=None, ge=1, le=50)
+    daily: bool = False
 
 
 class Step(Body):
     action: Literal["accept", "decline", "done", "approve", "return", "ask_move", "move", "move_yes", "move_no",
-                    "assign", "cancel", "team_add", "team_remove"]
+                    "assign", "cancel", "team_add", "team_remove", "comment", "remind", "daily"]
     text: str = Field(default="", max_length=2000)
     deadline: When | None = None
     person_id: int | None = Field(default=None, gt=0)
@@ -120,8 +121,13 @@ async def give(body: Give, session: Session, actor: Actor, people: Roster, now: 
     tasks = await guarded(space.give(
         session, actor, people, now, people_ids=body.people, units=body.units, unit=body.unit, title=body.title,
         text=body.text, deadline=body.deadline, kind=body.kind, personal=body.personal, points=body.points,
-        places=body.places))
+        places=body.places, daily=body.daily))
     return {"ids": [task.id for task in tasks]}
+
+
+@router.get("/tasks/{task_id}")
+async def conversation(task_id: PositiveId, session: Session, actor: Actor, people: Roster) -> dict:
+    return await guarded(space.conversation(session, task_id, actor, people))
 
 
 @router.post("/tasks/{task_id}", dependencies=Limited)

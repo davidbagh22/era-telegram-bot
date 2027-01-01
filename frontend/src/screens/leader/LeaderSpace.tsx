@@ -4,80 +4,14 @@ import { InitialsAvatar } from "../../components/InitialsAvatar";
 import { SegmentedTabs } from "../../components/SegmentedTabs";
 import { SkeletonList } from "../../components/Skeleton";
 import { localDate, useGoals2027 } from "../../hooks/useGoals2027";
-import type { Space, SpaceAction, SpaceLeader, SpaceProject, SpaceTask } from "../../types/leaderSpace";
+import type { Space, SpaceLeader, SpaceProject, SpaceTask } from "../../types/leaderSpace";
+import { selectionHaptic } from "../../telegram/webApp";
 import { pluralRu } from "../../utils/plural";
 import { GiveTask } from "./GiveTask";
-import { PersonPicker, field, picker, useStep, when } from "./spaceShared";
+import { DECIDE, TaskRow, TaskSheet } from "./TaskSheet";
+import { field, picker, useStep, when } from "./spaceShared";
 import "../goals2027.css";
 import "./leaderSpace.css";
-
-const ACTIONS: Record<SpaceAction, { label: string; text?: string; optional?: boolean; date?: boolean; confirm?: string }> = {
-  accept: { label: "Взять в работу" },
-  decline: { label: "Не могу взять", text: "Почему не получится" },
-  done: { label: "Готово", text: "Что сделано, ссылка на результат" },
-  approve: { label: "Принять результат" },
-  return: { label: "Вернуть", text: "Что доработать" },
-  move_yes: { label: "Согласиться на новый срок" },
-  move_no: { label: "Оставить прежний срок", text: "Комментарий", optional: true },
-  ask_move: { label: "Попросить перенести срок", text: "Почему нужен перенос", date: true },
-  move: { label: "Изменить срок", date: true },
-  assign: { label: "Передать человеку" },
-  team_add: { label: "Добавить в команду" },
-  team_remove: { label: "Убрать из команды" },
-  cancel: { label: "Отменить", confirm: "Отменить задачу? Исполнитель получит уведомление." },
-};
-const DIRECT: SpaceAction[] = ["accept", "approve", "move_yes"];
-/** Somebody waits for this person's answer. */
-const DECIDE = DIRECT;
-
-function TaskCard({ task, unit, refresh, onTask, focus }: { task: SpaceTask; unit?: string; refresh: () => void; onTask?: (id: number) => void; focus?: boolean }) {
-  const [open, setOpen] = useState<SpaceAction | null>(null);
-  const box = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    if (!focus || !box.current) return;
-    box.current.open = true;
-    box.current.scrollIntoView({ block: "center" });
-  }, [focus]);
-  const step = useStep(refresh);
-  const send = async (action: SpaceAction, body: object = {}) => {
-    if (await step.run(() => spaceApi.act(task.id, { action, ...body }))) setOpen(null);
-  };
-  const form = open && ACTIONS[open];
-  const state = task.late ? "late" : task.actions.some(a => DECIDE.includes(a)) ? "decide" : task.open ? "work" : "closed";
-  return <details className="era-space-task" ref={box} data-state={state}>
-    <summary>
-      <span className="era-space-line"><b>{task.title}</b><i data-late={task.late || undefined}>{task.move ? "Просят перенос" : task.status}</i></span>
-      <small>{[task.kind === "request" && "Запрос", task.personal && "Личная", task.for_me ? task.author && `от: ${task.author}` : task.who ?? `${unit ?? ""}, ждёт назначения`,
-        task.due && `до ${when(task.due)}`, task.places && `команда ${task.team.length} из ${task.places}`,
-        task.points > 0 && `${task.points} баллов каждому`].filter(Boolean).join(" · ")}</small>
-    </summary>
-    {task.text !== task.title && <p className="era-space-text">{task.text}</p>}
-    {task.author && <small>От: {task.author}</small>}
-    {task.team.length > 0 && <p>Команда: {task.team.map(p => p.name).join(", ")}</p>}
-    {task.answer && <p className="era-space-text">Ответ: {task.answer}</p>}
-    {task.move && <p>Просят перенести на {when(task.move.to)}. {task.move.why}</p>}
-    <div className="era-space-actions">
-      {task.actions.map(a => <button type="button" key={a} className={DIRECT.includes(a) || a === "done" ? "era-btn-primary" : undefined} disabled={step.busy} aria-expanded={DIRECT.includes(a) ? undefined : open === a}
-        onClick={() => DIRECT.includes(a) ? void send(a) : setOpen(open === a ? null : a)}>{ACTIONS[a].label}</button>)}
-      {onTask && task.for_me && <button type="button" onClick={() => onTask(task.id)}>Открыть в «Заданиях»</button>}
-    </div>
-    {open === "assign" || open === "team_add"
-      ? <PersonPicker key={open} label={open === "assign" ? "Кому передать" : "Кого добавить"} busy={step.busy} onPick={id => void send(open, { person_id: id })} />
-      : open === "team_remove" ? <div className="era-space-actions">{task.team.map(p =>
-        <button type="button" key={p.id} disabled={step.busy} onClick={() => void send("team_remove", { person_id: p.id })}>Убрать: {p.name}</button>)}</div>
-      : form && <form key={open} onSubmit={e => {
-        e.preventDefault();
-        const data = new FormData(e.currentTarget);
-        void send(open!, { text: field(data, "text"), ...(form.date ? { deadline: field(data, "deadline") } : {}) });
-      }}>
-        {form.confirm && <p>{form.confirm}</p>}
-        {form.date && <label>Новый срок по Еревану<input name="deadline" type="datetime-local" required defaultValue={task.due ? picker(task.due) : ""} /></label>}
-        {form.text && <label>{form.text}<textarea name="text" required={!form.optional} maxLength={2000} /></label>}
-        <button type="submit" disabled={step.busy}>{form.confirm ? "Да, отменить" : "Отправить"}</button>
-      </form>}
-    {step.notice}
-  </details>;
-}
 
 function ProjectForm({ space, project, refresh, onDone }: { space: Space; project?: SpaceProject; refresh: () => void; onDone?: () => void }) {
   const [parts, setParts] = useState<string[]>(project?.parts.map(p => p.unit) ?? []);
@@ -235,18 +169,47 @@ function Mine({ space, waiting, cards }: { space: Space; waiting: SpaceTask[]; c
   </>;
 }
 
+const yerevanDay = (shift = 0) => picker(new Date(Date.now() + shift * 86_400_000).toISOString()).slice(0, 10);
+const LENSES = {
+  all: { label: "Все", test: () => true },
+  late: { label: "Просрочено", test: (t: SpaceTask) => t.late },
+  review: { label: "Ждут проверки", test: (t: SpaceTask) => t.status === "Ждёт проверки" },
+  free: { label: "Без исполнителя", test: (t: SpaceTask) => !t.who_id },
+} as const;
+type Lens = keyof typeof LENSES;
+
+/** Everything the leaders are doing, in the order in which it is due. */
 function Feed({ space, cards }: { space: Space; cards: Cards }) {
-  const [filter, setFilter] = useState("");
-  const feed = space.tasks.filter(t => !t.position && (!filter || t.unit === filter));
+  const [unit, setUnit] = useState("");
+  const [lens, setLens] = useState<Lens>("all");
+  const feed = space.tasks.filter(t => !t.position && (!unit || t.unit === unit));
   const open = feed.filter(t => t.open), closed = feed.filter(t => !t.open);
+  const today = yerevanDay(), week = yerevanDay(7);
+  const group = (t: SpaceTask) => {
+    const day = t.due && picker(t.due).slice(0, 10);
+    return t.late ? "Просрочено" : t.status === "Ждёт проверки" ? "Ждут проверки" : !day ? "Без срока"
+      : day <= today ? "Сегодня" : day <= week ? "Ближайшие 7 дней" : "Позже";
+  };
+  const shown = open.filter(LENSES[lens].test).sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9"));
+  const units = space.units.filter(u => space.tasks.some(t => t.unit === u.key && !t.position));
   return <>
-    <label>Показать
-      <select value={filter} onChange={e => setFilter(e.target.value)}>
-        <option value="">Все подразделения</option>
-        {space.units.map(u => <option key={u.key} value={u.key}>{u.title}</option>)}
-      </select>
-    </label>
-    {open.length ? cards(open) : <p>Открытых задач нет.</p>}
+    <div className="era-feed-chips" role="group" aria-label="Что показать">
+      {(Object.keys(LENSES) as Lens[]).map(key => {
+        const count = open.filter(LENSES[key].test).length;
+        return (key === "all" || key === lens || count > 0) && <button type="button" key={key} aria-pressed={lens === key}
+          onClick={() => { selectionHaptic(); setLens(key); }}>{LENSES[key].label} <b>{count}</b></button>;
+      })}
+    </div>
+    {units.length > 1 && <select aria-label="Подразделение" value={unit} onChange={e => setUnit(e.target.value)}>
+      <option value="">Все подразделения</option>
+      {units.map(u => <option key={u.key} value={u.key}>{u.title}</option>)}
+    </select>}
+    {["Просрочено", "Сегодня", "Ждут проверки", "Ближайшие 7 дней", "Позже", "Без срока"].map(title => {
+      const tasks = shown.filter(t => group(t) === title);
+      return tasks.length > 0 && <section key={title} className="era-desk-group" data-tone={title === "Просрочено" ? "late" : undefined}>
+        <h4>{title} · {tasks.length}</h4>{cards(tasks)}</section>;
+    })}
+    {!shown.length && <p>{lens === "all" && !unit ? "Открытых заданий нет." : "Здесь пусто. Выберите другой фильтр."}</p>}
     {closed.length > 0 && <details><summary>Недавно закрытые и открытые для участников <b>{closed.length}</b></summary>{cards(closed)}</details>}
   </>;
 }
@@ -278,7 +241,8 @@ export function LeaderSpace({ onTask, start = null, onStarted, onAppoint, fallba
 
   const me = data.leaders.find(p => p.me);
   const title = (key: string | null) => data.units.find(u => u.key === key)?.title;
-  const cards: Cards = tasks => tasks.map(t => <TaskCard key={t.id} task={t} unit={title(t.unit)} refresh={refresh} onTask={onTask} focus={t.id === focus} />);
+  const cards: Cards = tasks => tasks.length > 0 && <div className="era-desk-list">
+    {tasks.map(t => <TaskRow key={t.id} task={t} unit={title(t.unit)} onOpen={() => { selectionHaptic(); setFocus(t.id); }} />)}</div>;
   const waiting = data.tasks.filter(t => t.actions.some(a => DECIDE.includes(a)));
   const opened = data.leaders.find(p => p.id === person);
   const linked = focus ? data.tasks.find(t => t.id === focus) : undefined;
@@ -293,11 +257,8 @@ export function LeaderSpace({ onTask, start = null, onStarted, onAppoint, fallba
         <button type="button" className="era-btn-primary" onClick={() => give()}>＋ Дать задание</button>
       </header>
 
-      {focus && <section className="era-desk-group"><h4>Задание из сообщения</h4>
-        {linked ? cards([linked]) : <p>Это задание уже закрыто или вам больше не доступно.</p>}
-        <button type="button" onClick={() => setFocus(null)}>Показать всё</button></section>}
+      {focus && !linked && <p role="status">Это задание уже закрыто или вам больше не доступно.</p>}
 
-      {!focus && <>
         {waiting.length > 0 && <section className="era-desk-group" data-tone="decide">
           <h4>Ждут вашего решения · {waiting.length}</h4>{cards(waiting)}</section>}
         <SegmentedTabs<Tab> active={tab} onChange={setTab} options={[
@@ -318,8 +279,8 @@ export function LeaderSpace({ onTask, start = null, onStarted, onAppoint, fallba
               : <small>Новый проект вносит руководитель проектной деятельности.</small>}
           </>}
         </div>
-      </>}
     </>}
+    <TaskSheet task={linked} unit={linked && title(linked.unit)} refresh={refresh} onClose={() => setFocus(null)} onTask={onTask} />
     <GiveTask space={data} open={giving.open} to={giving.to} onClose={() => setGiving(g => ({ ...g, open: false }))} refresh={refresh} />
   </section>;
 }

@@ -15,7 +15,7 @@ const pretty = (value: string) => new Date(value + ":00Z").toLocaleString("ru-RU
   { timeZone: "UTC", weekday: "short", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
 const count1 = (people: number[], units: string[], member: unknown) => people.length === 1 && !units.length && !member;
-const EMPTY = { title: "", text: "", deadline: "", custom: false, request: false, personal: false, points: "", places: "", unit: "" };
+const EMPTY = { title: "", text: "", deadline: "", custom: false, request: false, personal: false, daily: false, points: "", places: "", unit: "" };
 
 /** Kept while the app is open, so a look at another section does not lose the text. */
 let draft = EMPTY;
@@ -64,7 +64,7 @@ export function GiveTask({ space, open, to, onClose, refresh }: Props) {
     const saved = await step.run(() => spaceApi.give({
       people: [...people, ...(member ? [member.id] : [])], units, unit: (member || seatUnits.length) && form.unit ? form.unit : null,
       title: form.title.trim(), text: form.text.trim(), deadline: form.deadline || null,
-      kind: form.request ? "request" : "task", personal,
+      kind: form.request ? "request" : "task", personal, daily: form.daily,
       points: head && !personal && !form.request ? Number(form.points) || 0 : 0,
       places: !personal && !form.request ? Number(form.places) || null : null,
     }));
@@ -120,6 +120,9 @@ export function GiveTask({ space, open, to, onClose, refresh }: Props) {
         {form.custom && <input type="datetime-local" aria-label="Срок по Еревану" value={form.deadline} onChange={e => set({ deadline: e.target.value })} />}
         {form.deadline && <small aria-live="polite">До {pretty(form.deadline)}, по Еревану</small>}
       </fieldset>
+
+      <label className="era-space-check"><input type="checkbox" checked={form.daily} onChange={e => set({ daily: e.target.checked })} />
+        <span>Напоминать каждый день<small>{form.daily ? "Каждое утро, пока не сдадут результат" : "Иначе напомню за день, в день срока и каждый день после него"}</small></span></label>
 
       <details><summary>Подробности и условия</summary>
         <label>Подробности<textarea value={form.text} maxLength={2000} placeholder="Что важно учесть, ссылки" onChange={e => set({ text: e.target.value })} /></label>

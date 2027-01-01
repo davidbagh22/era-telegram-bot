@@ -407,6 +407,7 @@ const SPACE = "/api/v1/leader-space";
 export const spaceApi = {
   board: () => authorizedGet<import("../types/leaderSpace").Space>(SPACE),
   give: (body: object) => authorizedPost<{ ids: number[] }>(SPACE + "/give", body),
+  talk: (id: number) => authorizedGet<{ items: import("../types/leaderSpace").SpaceNote[] }>(SPACE + "/tasks/" + id),
   act: (id: number, body: object) => authorizedPost(SPACE + "/tasks/" + id, body),
   save: (body: object, id?: number) => authorizedSend<{ id: number }>(id ? "PUT" : "POST", SPACE + "/projects" + (id ? "/" + id : ""), body),
   launch: (id: number) => authorizedPost<{ event_id: number | null }>(SPACE + "/projects/" + id + "/launch", {}),

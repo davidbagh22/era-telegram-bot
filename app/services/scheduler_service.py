@@ -446,11 +446,13 @@ async def _send_leaders_task_reminder(session, bot, settings, delivery, *, stage
 
 async def send_task_reminders(bot: Bot, settings: Settings, session_factory) -> None:
     """Send task deadline reminders with durable per-recipient stage keys."""
+    from app.services.space_reminders import covers
     now = datetime.now(ZoneInfo(settings.timezone))
     async with session_factory() as session:
         tasks = (
             await session.scalars(
                 select(Task).where(
+                    *covers(settings),
                     Task.status.in_(["new", "published", "in_progress"]),
                     Task.remind_at.is_not(None),
                     Task.remind_at <= now,

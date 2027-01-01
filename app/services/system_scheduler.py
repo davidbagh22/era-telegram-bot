@@ -79,6 +79,9 @@ def add_system_jobs(
         from app.services.goals_2027_reminders import send_due
         scheduler.add_job(send_due, "interval", minutes=5, args=(bot, settings, session_factory),
                           id="goals-2027-digest", replace_existing=True, max_instances=1, coalesce=True)
+        from app.services.space_reminders import run as remind_tasks
+        scheduler.add_job(remind_tasks, "interval", minutes=5, args=(settings, session_factory),
+                          id="leader-space-reminders", replace_existing=True, max_instances=1, coalesce=True)
     if getattr(settings, "era_chair_user_id", None) and getattr(settings, "feature_goals_2027", "OFF") != "OFF":
         from app.services.leader_access_2027 import reconcile_job
         scheduler.add_job(reconcile_job, "interval", minutes=5, args=(settings, session_factory),

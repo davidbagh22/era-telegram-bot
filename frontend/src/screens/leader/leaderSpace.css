@@ -68,3 +68,46 @@
 @media (prefers-reduced-motion:reduce) {
   .era-desk-window { animation:era-desk-fade 180ms ease backwards }
 }
+
+/* Feed: a quiet list, the edge colour says what is urgent. */
+.era-feed-chips { display:flex; gap:.45rem; margin-inline:-1.25rem; padding-inline:1.25rem; overflow-x:auto; scrollbar-width:none }
+.era-feed-chips::-webkit-scrollbar { display:none }
+.h1era .era-feed-chips button { flex:none; min-height:40px; padding:.4rem .9rem; border-radius:var(--era-radius-pill); background:var(--era-surface-2); white-space:nowrap; transition:background var(--era-motion-fast),color var(--era-motion-fast),transform var(--era-motion-tap) }
+.h1era .era-feed-chips button b { padding:0; color:inherit; opacity:.7 }
+.h1era .era-feed-chips button[aria-pressed=true] { border-color:#fff; background:#fff; color:var(--era-bg) }
+.era-desk-group[data-tone=late] h4::before { content:""; display:inline-block; width:.5rem; height:.5rem; margin-right:.45rem; border-radius:50%; background:var(--era-primary) }
+.h1era.era-desk .era-task-row { position:relative; align-items:flex-start }
+.era-task-row::before { content:""; position:absolute; inset:0 auto 0 0; width:3px; background:transparent }
+.era-task-row[data-state=late]::before { background:var(--era-primary) }
+.era-task-row[data-state=decide]::before { background:#fff }
+
+/* One task: facts, conversation, one field to answer. */
+.h1era.era-task { gap:1rem; padding-top:.3rem }
+.era-task-facts { display:flex; align-items:flex-start; justify-content:space-between; gap:.8rem }
+.era-task-who { display:flex; align-items:center; gap:.65rem; min-width:0 }
+.era-task-who b,.era-task-who small { display:block; line-height:1.3 }
+.era-task-facts .era-desk-load small { white-space:nowrap }
+.era-task-move { padding:.7rem .9rem; border-radius:16px; background:var(--era-surface-2) }
+.era-talk { display:flex; flex-direction:column; gap:.5rem; margin:0; padding:0; list-style:none }
+.era-talk li { align-self:flex-start; max-width:86%; padding:.55rem .85rem; border-radius:18px 18px 18px 6px; background:var(--era-surface-2); animation:era-talk-in 240ms cubic-bezier(.22,1,.36,1) backwards }
+.era-talk li[data-me] { align-self:flex-end; border-radius:18px 18px 6px 18px; background:#fff; color:var(--era-bg) }
+.era-talk li p { margin:0; color:inherit; white-space:pre-wrap; overflow-wrap:anywhere }
+.era-talk li small { font-weight:650 }
+.era-talk li small:empty { display:none }
+.era-talk li time { display:block; margin-top:.15rem; color:var(--era-text-secondary); font-size:.68rem }
+.era-talk li[data-me] :is(small,time) { color:#4a4778 }
+.era-talk li[data-kind=event] { align-self:center; max-width:100%; padding:.1rem .6rem; border-radius:0; background:none; color:var(--era-text-secondary); font-size:.78rem; text-align:center; white-space:pre-line }
+.era-talk li[data-kind=event] time { display:inline; margin-left:.4rem }
+.era-talk-wait { height:64px; border-radius:18px }
+.era-task-remind { display:flex; gap:.5rem }
+.era-task-remind button { flex:1 }
+.h1era .era-task-remind button[aria-checked=true] { border-color:#fff; background:#fff; color:var(--era-bg) }
+.era-task-answer { display:grid; gap:.6rem; min-width:0 }
+.era-task-field { display:grid; gap:.5rem }
+.h1era .era-task-field textarea { min-height:52px; max-height:9rem; border-radius:18px; field-sizing:content; resize:none }
+.h1era.era-task .era-btn-primary { min-height:48px; border:1px solid transparent; border-radius:var(--era-radius-pill); background:var(--era-primary); color:var(--era-on-primary); font-size:1rem }
+.h1era.era-task .era-btn-primary:disabled { opacity:1; background:var(--era-surface-3); color:var(--era-text-secondary) }
+@keyframes era-talk-in { from { opacity:0; transform:translateY(8px) } }
+@media (prefers-reduced-motion:reduce) { .era-talk li { animation:none } }
+.era-task-field[data-inline] { grid-template-columns:minmax(0,1fr) auto; align-items:end }
+.h1era.era-task .era-task-field[data-inline] .era-btn-primary { width:52px; height:52px; padding:0; border-radius:50%; font-size:1.3rem }

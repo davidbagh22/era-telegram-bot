@@ -1,21 +1,24 @@
-"""One tap under a leadership notice: take a request, accept a result, agree to a new date.
-
-Only a plain «yes» lives in the chat. Every answer that needs words is given in the Mini App.
-"""
+"""Answers under a leadership notice: one tap for a plain «yes», one message for a result or a question."""
 from datetime import datetime
 
 from aiogram import F, Router
+from aiogram.dispatcher.event.bases import SkipHandler
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import CallbackQuery
+from aiogram.filters import StateFilter
+from aiogram.fsm.context import FSMContext
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.database.models import Task, User
+from app.keyboards.bot_shell import LEGACY_REPLY_BUTTON_TEXTS
 from app.services import leader_space as space
 from app.services.feature_flags import Feature, feature_enabled
 from app.services.goals_2027 import roster
 from app.services.goals_2027_plan import YEREVAN
+from app.states.task import SpaceReplyStates
+from app.utils.constants import TaskStatus
 
 router = Router(name="leader_space_buttons")
 
@@ -60,3 +63,87 @@ async def quick_yes(call: CallbackQuery, user: User | None, session: AsyncSessio
             await call.message.reply(f"✓ {DONE[action]}")
         except TelegramAPIError:
             pass
+
+
+LIMIT = 2000
+CLOSED = "Сейчас ответить нельзя: задание закрыто, уже на проверке или передано другому."
+ACTION = {"done": "done", "say": "comment"}
+CANCEL = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Не сейчас", callback_data="space:stop")]])
+
+
+async def answerable(session: AsyncSession, settings: Settings, user: User | None, task_id: int, action: str):
+    """The task and the current roster, if this person may answer now. People outside the roster answer their own task."""
+    if not user or user.is_blocked or user.is_archived or settings.feature_goals_2027 == "OFF":
+        return None, {}
+    people = await roster(session, settings, datetime.now(YEREVAN).date())
+    task = await session.scalar(select(Task).where(Task.id == task_id, space.UNIT.is_not(None)))
+    allowed = task and space.visible(task, user.id, people) and action in space.actions(task, user.id, people)
+    return (task if allowed else None), people
+
+
+@router.callback_query(F.data.regexp(r"^space:(done|say):\d{1,9}$"))
+async def start_reply(call: CallbackQuery, user: User | None, session: AsyncSession, settings: Settings,
+                      state: FSMContext) -> None:
+    _, kind, task_id = call.data.split(":")
+    task, _ = await answerable(session, settings, user, int(task_id), ACTION[kind])
+    if task is None or call.message is None:
+        await call.answer(CLOSED, show_alert=True)
+        return
+    await state.set_state(SpaceReplyStates.text)
+    await state.set_data({"task_id": task.id, "action": ACTION[kind]})
+    await call.answer()
+    await call.message.answer(
+        f"{task.title}\n\n" + ("Напишите одним сообщением, что сделано. Можно добавить ссылку на результат."
+                               if kind == "done" else "Напишите одним сообщением, что передать."),
+        reply_markup=CANCEL, parse_mode=None)
+
+
+@router.callback_query(F.data == "space:stop")
+async def stop_reply(call: CallbackQuery, state: FSMContext) -> None:
+    if await state.get_state() == SpaceReplyStates.text.state:
+        await state.clear()
+    await call.answer("Хорошо, ответите позже")
+    try:
+        await call.message.delete()
+    except (TelegramAPIError, AttributeError):
+        pass
+
+
+def navigation(message: Message) -> bool:
+    """A command or an old menu button means the person went elsewhere: it is never somebody's result."""
+    return (message.text or "").startswith("/") or message.text in LEGACY_REPLY_BUTTON_TEXTS
+
+
+@router.message(StateFilter(SpaceReplyStates.text), F.chat.type == "private", navigation)
+async def leave_reply(message: Message, state: FSMContext) -> None:
+    await state.clear()
+    raise SkipHandler
+
+
+@router.message(StateFilter(SpaceReplyStates.text), F.chat.type == "private", lambda m: not navigation(m))
+async def send_reply(message: Message, user: User | None, session: AsyncSession, settings: Settings,
+                     state: FSMContext) -> None:
+    text = (message.text or "").strip()
+    if not text:
+        await message.answer("Здесь принимаю только текст. Файл или фото загрузите, например, в облако "
+                             "и пришлите ссылку.", reply_markup=CANCEL)
+        return
+    if len(text) > LIMIT:
+        await message.answer(f"Слишком длинно: {len(text)} знаков, можно до {LIMIT}. Сократите, пожалуйста.",
+                             reply_markup=CANCEL)
+        return
+    data = await state.get_data()
+    await state.clear()
+    task, people = await answerable(session, settings, user, int(data["task_id"]), data["action"])
+    if task is None:
+        await message.answer(CLOSED)
+        return
+    try:
+        task = await space.act(session, task.id, data["action"], user, people, datetime.now(YEREVAN), text=text)
+    except (space.SpaceDenied, space.SpaceError) as exc:
+        await session.rollback()
+        await message.answer(str(exc))
+        return
+    await session.commit()
+    await message.answer("✓ Сообщение отправлено" if data["action"] == "comment" else
+                         "✓ Результат отправлен на проверку" if task.status == TaskStatus.REVIEW else "✓ Готово, задание закрыто")
