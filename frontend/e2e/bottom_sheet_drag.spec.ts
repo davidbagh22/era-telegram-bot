@@ -52,3 +52,38 @@ test("reduced motion opens and closes the sheet without travel", async ({ page }
   await page.keyboard.press("Escape");
   await expect(page.locator(".era-bottom-sheet")).toHaveCount(0);
 });
+
+test("a sheet on its way out can be caught and brought back", async ({ page }) => {
+  await installTelegramStub(page);
+  await page.goto("/app/?devTelegramId=900001#/events");
+  await openFilter(page);
+  const rest = await sheetTop(page);
+  // Dismiss, then grab the header two frames later, all inside the page so the timing is exact.
+  const moved = await page.evaluate(async () => {
+    const header = document.querySelector<HTMLElement>(".era-sheet-header")!;
+    const sheet = document.querySelector<HTMLElement>(".era-bottom-sheet")!;
+    header.setPointerCapture = () => {};
+    const frame = () => new Promise(requestAnimationFrame);
+    const fire = (type: string, y: number) =>
+      header.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, clientX: 195, clientY: y }));
+    const start = sheet.getBoundingClientRect().top;
+    document.querySelector<HTMLElement>(".era-overlay-backdrop")!.click();
+    for (let i = 0; i < 4; i++) await frame();
+    const caught = sheet.getBoundingClientRect().top;
+    // Hit-testing proves the header really accepts a finger while leaving.
+    const reachable = header.contains(document.elementFromPoint(195, caught + 20));
+    fire("pointerdown", caught + 20);
+    for (let i = 0; i < 20; i++) await frame();
+    const held = sheet.getBoundingClientRect().top;
+    fire("pointermove", start + 20);
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    fire("pointerup", start + 20);
+    return { travelled: caught - start, drift: held - caught, reachable };
+  });
+  expect(moved.travelled).toBeGreaterThan(0);
+  expect(moved.reachable).toBe(true);
+  expect(Math.abs(moved.drift)).toBeLessThan(1);
+  await expect.poll(() => sheetTop(page)).toBeCloseTo(rest, 0);
+  await page.getByRole("button", { name: /Мои мероприятия/ }).click();
+  await expect(page.locator(".era-bottom-sheet")).toHaveCount(0);
+});

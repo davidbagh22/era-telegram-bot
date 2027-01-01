@@ -37,13 +37,14 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
   const content = useRef({ title, children });
   if (open) content.current = { title, children };
 
-  const openNow = useRef(open);
-  openNow.current = open;
+  const latest = useRef({ open, onClose });
+  latest.current = { open, onClose };
 
   const backdropRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const offset = useRef<number | null>(null);
-  const releaseVelocity = useRef(0);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const leaving = useRef(false);
   const drag = useRef<Drag | null>(null);
   const stop = useRef<() => void>(() => {});
 
@@ -67,22 +68,44 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
     stop.current = springTo(offset.current ?? target, target, velocity, place, onRest);
   };
 
+  // The form locks while the sheet leaves; its header can still be caught.
+  const setLeaving = (value: boolean) => {
+    leaving.current = value;
+    if (bodyRef.current) bodyRef.current.inert = value;
+  };
+
+  /** The user's own dismissal: the owner is told only once the sheet is away,
+   * so a grab on the way down simply cancels it. */
+  const dismiss = (velocity = 0) => {
+    if (leaving.current) return;
+    setLeaving(true);
+    settle(sheetRef.current?.offsetHeight ?? 0, velocity, () => {
+      latest.current.onClose();
+      // The owner may refuse to close (e.g. a request is running): come back.
+      requestAnimationFrame(() => {
+        if (!latest.current.open || !sheetRef.current || drag.current) return;
+        setLeaving(false);
+        settle(0, 0);
+      });
+    });
+  };
+
   useLayoutEffect(() => {
     const sheet = sheetRef.current;
     if (!sheet) return;
-    // A leaving sheet must not take another tap or key press (double submit).
+    // Closed by the owner (a button was pressed): final, so no more input.
     sheet.inert = !open;
+    setLeaving(!open);
     if (open) {
       if (offset.current === null) place(sheet.offsetHeight);
       settle(0, 0);
     } else {
       drag.current = null;
-      settle(sheet.offsetHeight, releaseVelocity.current, () => {
+      settle(sheet.offsetHeight, 0, () => {
         offset.current = null;
         setPresent(false);
       });
     }
-    releaseVelocity.current = 0;
     return () => stop.current();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -90,11 +113,12 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") dismiss();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   // Otherwise Telegram reads the same downward swipe as "minimise the app".
   useEffect(() => (open ? lockTelegramVerticalSwipes() : undefined), [open]);
@@ -107,6 +131,7 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
     if (drag.current || (event.pointerType === "mouse" && event.button !== 0)) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     stop.current();
+    setLeaving(false);
     drag.current = {
       pointerId: event.pointerId,
       grab: event.clientY - (offset.current ?? 0),
@@ -135,16 +160,8 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
     const velocity = first && last.t > first.t ? ((last.y - first.y) / (last.t - first.t)) * 1000 : 0;
     const y = offset.current ?? 0;
     const height = sheetRef.current?.offsetHeight ?? 0;
-    const dismiss = event.type !== "pointercancel" && y > 0 && y + projectMomentum(velocity) > height / 2;
-    if (dismiss) {
-      releaseVelocity.current = velocity;
-      onClose();
-      // The owner may refuse to close (e.g. a request is running): come back.
-      requestAnimationFrame(() => {
-        if (!openNow.current || drag.current) return;
-        releaseVelocity.current = 0;
-        settle(0, 0);
-      });
+    if (event.type !== "pointercancel" && y > 0 && y + projectMomentum(velocity) > height / 2) {
+      dismiss(velocity);
       return;
     }
     settle(0, velocity);
@@ -157,7 +174,7 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
     <div
       ref={backdropRef}
       className="era-overlay-backdrop era-sheet-backdrop"
-      onClick={open ? onClose : undefined}
+      onClick={open ? () => dismiss() : undefined}
       aria-hidden={open ? undefined : true}
       style={{ display: "flex", alignItems: "flex-end", justifyContent: "center", pointerEvents: open ? undefined : "none" }}
     >
@@ -194,7 +211,7 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
             </h2>
           )}
         </div>
-        {shown.children}
+        <div ref={bodyRef}>{shown.children}</div>
       </div>
     </div>,
     document.body,
