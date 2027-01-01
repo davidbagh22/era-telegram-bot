@@ -89,20 +89,20 @@ def test_failed_redis_copy_aborts_startup_and_is_retried(tmp_path):
 
     from redis.exceptions import RedisError
 
-    from app.services.fsm_database_storage import IMPORT_MARKER
+    from app.services.fsm_redis_migration import MARKER, migrate_dialogues
 
     async def scenario():
         storage = await _database_storage(tmp_path / 'kv.db')()
         try:
             with pytest.raises((RedisError, OSError)):
-                await storage.prepare('redis://127.0.0.1:1/0')
-            assert await storage.redis.get(IMPORT_MARKER) is None
+                await migrate_dialogues(storage, storage.redis.engine, 'redis://127.0.0.1:1/0')
+            assert await storage.redis.get(MARKER) is None
         finally:
             await storage.close()
     asyncio.run(scenario())
 
 
-def test_redis_dialogues_are_copied_once(tmp_path):
+def test_dialogues_move_to_database_and_back(tmp_path, monkeypatch):
     import asyncio
 
     url = os.getenv('FSM_TEST_REDIS_URL')
@@ -111,26 +111,58 @@ def test_redis_dialogues_are_copied_once(tmp_path):
 
     async def scenario():
         from app.api.session_revocation import is_session_revoked, revoke_user_sessions
+        from app.services import fsm_redis_migration as migration
 
-        key = StorageKey(bot_id=1, chat_id=987001, user_id=987001)
+        monkeypatch.setattr(migration, 'CATCH_UP_PAUSE', 0.05)
+        moved, late, cleared, both = (StorageKey(1, 987000 + i, 987000 + i) for i in range(4))
         old = RedisStorage.from_url(url)
         storage = await _database_storage(tmp_path / 'kv.db')()
+        engine = storage.redis.engine
         try:
-            await old.set_state(key, 'Registration:name')
-            await old.set_data(key, {'name': 'Анна'})
-            await revoke_user_sessions(old.redis, 987001)
-            await storage.prepare(url)
-            assert await storage.get_state(key) == 'Registration:name'
-            assert await storage.get_data(key) == {'name': 'Анна'}
-            assert await is_session_revoked(storage.redis, 987001, 1)
+            for key in (moved, cleared, both):
+                await old.set_state(key, 'Registration:name')
+                await old.set_data(key, {'name': 'Анна'})
+            catch_up = await migration.migrate_dialogues(storage, engine, url)
+            assert await storage.get_state(moved) == 'Registration:name'
+            assert await storage.get_data(moved) == {'name': 'Анна'}
 
-            # Later restarts must not overwrite newer dialogues, nor need Redis.
-            await storage.set_state(key, 'Registration:city')
-            await storage.prepare('redis://127.0.0.1:1/0')
-            assert await storage.get_state(key) == 'Registration:city'
+            await migration.confirm_database_move(engine)
+
+            # The previous instance still serves for a while.
+            await storage.set_state(both, 'Registration:age')
+            await old.set_state(both, 'Registration:stale')
+            await old.set_state(moved, 'Registration:city')
+            await old.set_state(late, 'Registration:start')
+            await old.set_state(cleared, None)
+            await old.set_data(cleared, {})
+            await revoke_user_sessions(old.redis, 987001)
+            await asyncio.sleep(1)
+            assert await storage.get_state(both) == 'Registration:age'
+            assert await storage.get_state(moved) == 'Registration:city'
+            assert await storage.get_state(late) == 'Registration:start'
+            assert await storage.get_state(cleared) is None
+            assert await storage.get_data(cleared) == {}
+            assert await is_session_revoked(storage.redis, 987001, 1)
+            catch_up.cancel()
+            await asyncio.gather(catch_up, return_exceptions=True)
+
+            # Later restarts neither need Redis nor overwrite newer dialogues.
+            await storage.set_state(moved, 'Registration:done')
+            await storage.set_state(late, None)
+            assert await migration.migrate_dialogues(storage, engine, 'redis://127.0.0.1:1/0') is None
+            assert await storage.get_state(moved) == 'Registration:done'
+
+            # Rolling back to Redis keeps the newest dialogues and markers.
+            assert await migration.migrate_dialogues(old, engine, url) is None
+            assert await old.get_state(moved) == 'Registration:done'
+            assert await old.get_state(late) is None
+            assert await is_session_revoked(old.redis, 987001, 1)
+            assert 0 < await old.redis.ttl('era:session:revoked_before:987001') <= 3660
+            assert await storage.redis.get(migration.MARKER) is None
         finally:
-            await old.set_state(key, None)
-            await old.set_data(key, {})
+            for key in (moved, late, cleared, both):
+                await old.set_state(key, None)
+                await old.set_data(key, {})
             await old.redis.delete('era:session:revoked_before:987001')
             await old.close()
             await storage.close()

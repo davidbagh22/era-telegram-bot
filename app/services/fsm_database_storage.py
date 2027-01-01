@@ -6,18 +6,11 @@ semantics, and the old Redis contents can be copied over key by key.
 """
 from __future__ import annotations
 
-import logging
 import time
 
 from aiogram.fsm.storage.redis import RedisStorage
-from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
-
-logger = logging.getLogger(__name__)
-
-IMPORT_MARKER = "era:fsm:imported_from_redis"
-IMPORT_PATTERNS = ("fsm:*", "era:session:*")
 
 _UPSERT = text(
     "INSERT INTO key_value_entries (key, value, expires_at_ms) VALUES (:key, :value, :expires) "
@@ -70,42 +63,3 @@ class DatabaseStorage(RedisStorage):
             database_url, pool_pre_ping=True, hide_parameters=True, **options
         )
         return cls(redis=DatabaseKeyValue(engine))
-
-    async def prepare(self, redis_url: str) -> None:
-        """Drop expired markers and, on the first start only, copy the old Redis.
-
-        A failed copy aborts startup: Render then keeps the previous instance
-        serving, and no dialogue is lost. Once the marker is stored, Redis is
-        never contacted again and can be deleted.
-        """
-        async with self.redis.engine.begin() as conn:
-            await conn.execute(
-                text("DELETE FROM key_value_entries WHERE expires_at_ms <= :now"), {"now": _now_ms()}
-            )
-        if await self.redis.get(IMPORT_MARKER) is not None:
-            return
-
-        source = Redis.from_url(
-            redis_url, decode_responses=True, socket_connect_timeout=5, socket_timeout=5
-        )
-        rows = []
-        try:
-            for pattern in IMPORT_PATTERNS:
-                async for key in source.scan_iter(match=pattern, count=500):
-                    if key.endswith(":lock"):
-                        continue
-                    value = await source.get(key)
-                    if value is None:
-                        continue
-                    ttl = await source.pttl(key)
-                    rows.append({"key": key, "value": value, "expires": _now_ms() + ttl if ttl > 0 else None})
-        finally:
-            await source.aclose()
-
-        async with self.redis.engine.begin() as conn:
-            if rows:
-                await conn.execute(_UPSERT, rows)
-            await conn.execute(
-                _UPSERT, {"key": IMPORT_MARKER, "value": str(_now_ms()), "expires": None}
-            )
-        logger.info("Bot dialogues copied from Redis to the database: keys=%s", len({r["key"] for r in rows}))
