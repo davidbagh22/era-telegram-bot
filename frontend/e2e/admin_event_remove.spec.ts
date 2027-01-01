@@ -83,6 +83,7 @@ test("admin can remove an event with registration-count confirmation and restore
   );
   await page.getByRole("button", { name: "Отмена", exact: true }).click();
   expect(cancelCalls).toBe(0);
+  await expect(page.locator(".era-bottom-sheet")).toHaveCount(0);
   await expect(page.getByText("Зимняя встреча ЭРА")).toBeVisible();
 
   // Confirm removal — event leaves the list, undo banner remains visible even when the list becomes empty.

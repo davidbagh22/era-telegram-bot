@@ -14,6 +14,7 @@ import { useAsync } from "../hooks/useAsync";
 import { useEntranceClass } from "../motion/useEntrance";
 import { CareerPortfolioScreen } from "./CareerPortfolioScreen";
 import { ReferralScreen } from "./ReferralScreen";
+import { pluralRu } from "../utils/plural";
 import type { PortfolioEntry } from "../types/profile";
 import { EditorBlocks } from "../components/EditorBlocks";
 
@@ -168,18 +169,17 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.6rem", marginTop: "1rem" }}>
           <div><strong style={{ display: "block", fontSize: "1.3rem" }}>{data.stats.points ?? 0}</strong><span style={{ color: "var(--era-text-muted)", fontSize: "0.75rem" }}>баллов</span></div>
-          <div><strong style={{ display: "block", fontSize: "1.3rem" }}>{totalResults}</strong><span style={{ color: "var(--era-text-muted)", fontSize: "0.75rem" }}>записей в обзоре</span></div>
+          <div><strong style={{ display: "block", fontSize: "1.3rem" }}>{totalResults}</strong><span style={{ color: "var(--era-text-muted)", fontSize: "0.75rem" }}>{pluralRu(totalResults, "запись", "записи", "записей")} в обзоре</span></div>
         </div>
       </Card>
 
-      <AppearanceSettings />
       <section>
         <h2 style={{ margin: "0 0 0.7rem", fontSize: "var(--era-text-xl)" }}>Мой вклад и опыт</h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.6rem" }}>
           {DASHBOARD_CELLS.map((cell) => (
             <button key={cell.key} type="button" onClick={() => setActiveCell(cell.key)} style={{ minHeight: 72, minWidth: 0, textAlign: "left", overflowWrap: "anywhere", padding: "0.85rem", borderRadius: "var(--era-radius-md)", background: "var(--era-surface)", border: "1px solid var(--era-border)" }}>
               <strong style={{ display: "block" }}>{cell.label}</strong>
-              <span style={{ display: "block", marginTop: "0.22rem", color: "var(--era-text-muted)", fontSize: "0.78rem" }}>{resultEntries[cell.key].length} записей</span>
+              <span style={{ display: "block", marginTop: "0.22rem", color: "var(--era-text-muted)", fontSize: "0.78rem" }}>{resultEntries[cell.key].length} {pluralRu(resultEntries[cell.key].length, "запись", "записи", "записей")}</span>
             </button>
           ))}
         </div>
@@ -246,6 +246,8 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
           />
         )}
       </section>
+
+      <AppearanceSettings />
 
       <section>
         <h2 style={{ margin: "0 0 0.7rem", fontSize: "var(--era-text-xl)" }}>Данные и конфиденциальность</h2>

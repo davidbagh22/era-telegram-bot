@@ -98,6 +98,15 @@ just a filter on one list):
 the gradient as exactly violet → magenta → red, not violet → *a* pink →
 red.
 
+## Apple Design pass (2027-01)
+
+Source: the `apple-design` skill; exceptions set by the owner are in `AGENTS.md`.
+
+- **`BottomSheet`** is spring-driven (`src/motion/spring.ts`): the header is a drag handle, a flick down closes, the exit follows the entrance path. Do not add CSS animations or a resting `transform` to it.
+- **`ScreenTitle`** is the header of a tab's root screen (Афиша, Проекты). `EditorialHero` is for detail screens.
+- `h1`–`h3` get tracking and leading from `tokens.css`; set them inline only for a reason.
+- Small accent text uses `--era-cyan` (contrast-safe), never the raw `--era-primary` fill.
+
 ## Brand direction
 
 ЭРА's own words: energy, movement, growth, a youth environment,

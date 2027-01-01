@@ -6,3 +6,4 @@
 - After merging, check `main` CI, the automatic Render LIVE SHA, `/health`, and `/ready`. Do not deploy manually or bypass CI.
 - Test with isolated data. Do not send real test broadcasts, edit production user data or roles, expose secrets, or retry uncertain deliveries. Risky migrations require verified reversibility and a backup.
 - Keep the handoff short and update it in substantive PRs. Use `NOT STARTED`, `IN PROGRESS`, `CODE COMPLETE`, `DEPLOYED`, `VERIFIED`, or `BLOCKED` in the requirements registry. Real device and role acceptance require direct evidence.
+- Mini App interface work follows the `apple-design` skill (`.claude/skills/apple-design/SKILL.md`, unmodified copy of emilkowalski/skills@68bb9f8, MIT). The owner's decisions win over it: no glass/translucent surfaces (skip its §12 materials), indigo + red + white palette, Unbounded/Onest fonts, the animated «Орбита» stays.
