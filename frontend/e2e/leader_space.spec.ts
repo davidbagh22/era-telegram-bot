@@ -1,0 +1,95 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const leader = (id: number, name: string, area: string, extra = {}) => ({
+  id, name, area, me: false, posts: [area], rights: ["Даёт задачи своим людям и руководителям"], can_give: true,
+  units: [], open: 0, late: 0, review: 0, ...extra,
+});
+const task = {
+  id: 7, title: "Афиша вечера", text: "Два формата", unit: "press", kind: "task", personal: false, position: false, native: true, who: "Тигран Петросян",
+  who_id: 3, author: "Давид Багдасарян", for_me: false, from_me: true, due: "2030-01-12T16:00:00Z", late: false, open: true,
+  status: "Ждёт проверки", answer: "Готово", points: 0, places: null, team: [], project: null, move: null,
+  daily: false, pinged: null, replies: 1, actions: ["approve", "return", "cancel", "comment"],
+};
+const space = {
+  leaders: [leader(1, "Давид Багдасарян", "Председатель", { me: true }), leader(3, "Тигран Петросян", "Пресс-служба", { open: 1, review: 1 }),
+    leader(4, "Мария Саргсян", "Внешние связи"), leader(5, "Арам Григорян", "Заместитель, Внешние связи", { can_give: false })],
+  vacant: [{ unit: "people", title: "Руководитель по кадровому развитию" }],
+  units: [{ key: "press", title: "Пресс-служба", mine: false, lead: "Тигран Петросян", seats: ["press"] },
+    { key: "people", title: "Кадровое развитие", mine: false, lead: null, seats: ["people"] }],
+  tasks: [task, { ...task, id: 8, title: "Отчёт за декабрь", due: "2026-01-05T16:00:00Z", late: true, status: "Просрочена", answer: null,
+    replies: 0, actions: ["move", "remind", "daily", "comment"] }], projects: [], can: { project: true, personal: true },
+};
+
+async function open(page: Page, route: string) {
+  await page.route("**/api/v1/miniapp/auth", async (r) => {
+    const response = await r.fetch();
+    const json = await response.json();
+    json.user.features = { ...json.user.features, goals_2027: true };
+    await r.fulfill({ response, json });
+  });
+  await page.route("**/api/v1/leader-space", (r) => r.fulfill({ json: space }));
+  await page.route("**/api/v1/leader-space/tasks/*", (r) => r.request().method() === "GET" ? r.fulfill({ json: { items: [
+    { at: "2030-01-10T08:00:00Z", kind: "comment", text: "Какой формат нужен?", who: "Тигран Петросян", me: false },
+    { at: "2030-01-11T08:00:00Z", kind: "done", text: "Готово, ссылка внутри", who: "Тигран Петросян", me: false }] } }) : r.fallback());
+  await page.goto(`/app/?devTelegramId=900003#/${route}`);
+}
+
+test("chair gives one task to two leaders from one form", async ({ page }) => {
+  let sent: Record<string, unknown> | null = null;
+  await page.route("**/api/v1/leader-space/give", (r) => { sent = r.request().postDataJSON(); return r.fulfill({ json: { ids: [8, 9] } }); });
+  await open(page, "space/new");
+  const sheet = page.getByRole("dialog", { name: "Новое задание" });
+  await expect(sheet.getByRole("button", { name: "Выберите, кому" })).toBeDisabled();
+  await expect(sheet.getByRole("button", { name: /Арам/ })).toHaveCount(0); // not theirs to give
+  await sheet.getByRole("button", { name: /Тигран/ }).click();
+  await sheet.getByRole("button", { name: /Мария/ }).click();
+  await sheet.getByLabel("Что сделать").fill("Отчёт за январь");
+  await sheet.getByRole("button", { name: "Завтра" }).click();
+  await sheet.getByRole("button", { name: "Отправить · 2" }).click();
+  await expect(page.getByText("Отправлено: Тигран Петросян, Мария Саргсян")).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+  await page.getByRole("button", { name: /Департаменты/ }).click();
+  await page.getByRole("button", { name: /К команде/ }).click();
+  await expect(page.getByRole("button", { name: "＋ Дать задание" })).toBeVisible();
+  await expect(sheet).toHaveCount(0); // the link works once
+  expect(sent).toMatchObject({ people: [3, 4], units: [], title: "Отчёт за январь", kind: "task", personal: false });
+  expect(String(sent!["deadline"])).toMatch(/^\d{4}-\d\d-\d\dT20:00$/);
+});
+
+test("a bot link opens the exact task, a leader has an own window", async ({ page }) => {
+  await open(page, "space/7");
+  await expect(page.getByRole("button", { name: "Принять результат" })).toBeVisible();
+  await expect(page.getByText("Какой формат нужен?")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText("Ждут вашего решения · 1")).toBeVisible();
+  await page.getByRole("button", { name: /Тигран Петросян.*на проверке/ }).click();
+  await expect(page.getByRole("heading", { name: "На проверке · 1" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await page.getByRole("button", { name: "Дать задание" }).click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: /Тигран/ })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("feed is sorted by urgency, the answer and the reminder live in the task", async ({ page }) => {
+  const sent: Record<string, unknown>[] = [];
+  await open(page, "space");
+  await page.route("**/api/v1/leader-space/tasks/*", (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    sent.push(r.request().postDataJSON());
+    return r.fulfill({ json: { id: 8, status: "new" } });
+  });
+  await page.getByRole("button", { name: "Лента", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Просрочено · 1" })).toBeVisible();
+  await page.getByRole("button", { name: /^Просрочено 1/ }).click();
+  await expect(page.getByRole("heading", { name: "Ждут проверки · 1" })).toHaveCount(0);
+  await page.getByRole("button", { name: /Отчёт за декабрь/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Отчёт за декабрь" });
+  await sheet.getByRole("button", { name: "Напомнить сейчас" }).click();
+  await expect(sheet.getByText("Напоминание отправлено.")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "Отправить" })).toBeDisabled();
+  await sheet.getByLabel("Вопрос или ответ").fill("Когда будет готово?");
+  await sheet.getByRole("button", { name: "Отправить" }).click();
+  await expect(sheet.getByLabel("Вопрос или ответ")).toHaveValue("");
+  expect(sent).toEqual([{ action: "remind" }, { action: "comment", text: "Когда будет готово?" }]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});

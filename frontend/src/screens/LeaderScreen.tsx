@@ -15,7 +15,7 @@ import { GoalsBoard } from "./leader/GoalsBoard";
 import { LeaderSpace } from "./leader/LeaderSpace";
 import { WeeklyPulseTab } from "./leader/WeeklyPulseTab";
 
-type LeaderSection = "overview" | "weekly-pulse" | "open-tasks" | "activities" | "media-request";
+type LeaderSection = "overview" | "weekly-pulse" | "open-tasks" | "activities" | "media-request" | "goals";
 
 const SECTIONS: { value: LeaderSection; label: string; description: string; help: string }[] = [
   {
@@ -61,7 +61,11 @@ function metricValue(state: LoadState<unknown>, value: number): string | number 
   return value;
 }
 
-export function LeaderScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: boolean; onTask?: (id: number) => void } = {}) {
+export function LeaderScreen({ goalsEnabled = false, onTask, space = null }: {
+  goalsEnabled?: boolean; onTask?: (id: number) => void; space?: number | "new" | "home" | null;
+} = {}) {
+  const [start, setStart] = useState(space === "home" ? null : space);
+  const started = useCallback(() => setStart(null), []);
   const [section, setSection] = useState<LeaderSection | null>(null);
   const [overviewState, setOverviewState] = useState<LoadState<LeaderOverview>>({ status: "idle", data: null });
   const [applicationsState, setApplicationsState] = useState<LoadState<number>>({ status: "idle", data: null });
@@ -140,6 +144,15 @@ export function LeaderScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: 
     return <LeaderMediaRequestPanel onBack={() => setSection(null)} />;
   }
 
+  if (section === "goals") {
+    return (
+      <div className="era-page" style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
+        <button type="button" onClick={() => setSection(null)} style={{ alignSelf: "flex-start" }}>← К панели</button>
+        <GoalsBoard standalone onTask={onTask} onReport={() => openSection("weekly-pulse")} />
+      </div>
+    );
+  }
+
   if (section) {
     const current = SECTIONS.find((item) => item.value === section);
     return (
@@ -182,8 +195,9 @@ export function LeaderScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: 
     { key: "activities", title: "Сдачи по событиям", description: "Предпроверка перед начислением баллов", count: today.pendingActivities, leading: "✦", open: "activities" },
   ].filter((item) => item.count > 0) as { key: string; title: string; description: string; count: number; leading: string; open: LeaderSection }[];
 
-  return (
-    <div className="era-page" style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
+  // People without a 2027 appointment keep the ordinary panel header.
+  const classic = (
+    <>
       <div>
         <p style={{ margin: "0 0 0.25rem", color: "var(--era-text-muted)", fontSize: "var(--era-text-xs)", fontWeight: 800, textTransform: "uppercase" }}>
           Моя зона
@@ -230,13 +244,18 @@ export function LeaderScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: 
           </Card>
         </div>
       </div>
+    </>
+  );
 
-      {goalsEnabled && <LeaderSpace onTask={onTask} />}
-      {goalsEnabled && <GoalsBoard onTask={onTask} onReport={() => openSection("weekly-pulse")} />}
+  return (
+    <div className="era-page" style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
+      {goalsEnabled
+        ? <LeaderSpace onTask={onTask} start={start} onStarted={started} fallback={classic} />
+        : classic}
 
       <Card style={{ display: "grid", gap: "0.65rem" }} aria-label="Нужно сделать">
         <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", alignItems: "center" }}>
-          <strong style={{ fontSize: "1.05rem" }}>Нужно сделать</strong>
+          <strong style={{ fontSize: "1.05rem" }}>{goalsEnabled ? "Участники и события" : "Нужно сделать"}</strong>
           {homeFailed && (
             <button type="button" onClick={reloadHome}>
               Обновить
@@ -267,6 +286,13 @@ export function LeaderScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: 
       </Card>
 
       <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", minWidth: 0 }}>
+        {goalsEnabled && (
+          <ActionCell
+            title="Цели и отчёт"
+            description="Цели полугодия, моя эффективность, протоколы Совета"
+            onClick={() => openSection("goals")}
+          />
+        )}
         {SECTIONS.map((item) => (
           <ActionCell
             key={item.value}

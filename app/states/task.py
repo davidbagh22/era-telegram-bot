@@ -17,6 +17,10 @@ class LeadersChatTaskStates(StatesGroup):
     review_comment = State()
 
 
+class SpaceReplyStates(StatesGroup):
+    text = State()
+
+
 class ReportStates(StatesGroup):
     report_type = State()
     content = State()

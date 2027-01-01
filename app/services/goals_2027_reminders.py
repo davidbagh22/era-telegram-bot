@@ -13,6 +13,7 @@ from app.services.appointments_2027 import checkpoint_notes
 from app.services.projects_2027 import overdue_reviews
 from app.services.goals_2027 import base_metrics, eligible, my_tasks, roster, seat_links, team_progress, utc
 from app.services.goals_2027_calendar import agenda
+from app.services.leader_space import UNIT
 from app.services.goals_2027_plan import END, START, YEREVAN
 from app.services.notification_service import safe_send_once
 from app.utils.constants import TaskStatus
@@ -103,7 +104,8 @@ async def due(session, settings, now):
     deputies = [uid for uid, roles in people.items() if "deputy" in roles]
     rows = await session.execute(
         select(Task.id, Task.assignee_id, Task.title, Task.deadline).where(
-            Task.assignee_id.in_(list(people)), Task.deadline.is_not(None),
+            # Leadership tasks have their own daily reminder, see space_reminders.
+            Task.assignee_id.in_(list(people)), Task.deadline.is_not(None), UNIT.is_(None),
             Task.deadline.between(utc(now) - timedelta(days=2), utc(now) + timedelta(days=1)),
             Task.status.in_([TaskStatus.NEW, TaskStatus.IN_PROGRESS, TaskStatus.OVERDUE]),
             ~select(TaskDelivery.id).where(
