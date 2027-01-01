@@ -11,6 +11,7 @@ import {
 } from "../../api/client";
 import { EventDetailsEditor } from "../admin/events/EventDetailsEditor";
 import { BottomSheet } from "../../components/BottomSheet";
+import { pluralRu } from "../../utils/plural";
 import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
 import { MediaRequestButton } from "../../components/MediaRequestButton";
@@ -1095,7 +1096,7 @@ export function EventsTab({ initialItemId, initialScope, canEdit }: EventsTabPro
         />
       )}
       {state.status === "ready" && state.data.length > 1 && (
-        <p style={{ margin: "0 0 -.2rem", fontSize: ".78rem", color: "var(--era-text-secondary)" }} role="status">↓ Листайте ниже · {state.data.length} мероприятий</p>
+        <p style={{ margin: "0 0 -.2rem", fontSize: ".78rem", color: "var(--era-text-secondary)" }} role="status">↓ Листайте ниже · {state.data.length} {pluralRu(state.data.length, "мероприятие", "мероприятия", "мероприятий")}</p>
       )}
       {state.status === "ready" && state.data.length > 0 && (
         <div className="era-stagger" style={{ display: "flex", flexDirection: "column", gap: "0.65rem", touchAction: "pan-y" }}>

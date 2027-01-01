@@ -8,6 +8,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { SkeletonList } from "../../components/Skeleton";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useAsync } from "../../hooks/useAsync";
+import { pluralRu } from "../../utils/plural";
 import type { TaskItem, TaskScope } from "../../types/activity";
 import { TaskSquadPanel } from "./TaskSquadPanel";
 
@@ -40,15 +41,6 @@ const STATUS_LABELS: Record<string, string> = {
   overdue: "Просрочена",
   cancelled: "Отменена",
 };
-
-function pluralRu(count: number, one: string, few: string, many: string): string {
-  const n = Math.abs(count) % 100;
-  if (n >= 11 && n <= 19) return many;
-  const last = n % 10;
-  if (last === 1) return one;
-  if (last >= 2 && last <= 4) return few;
-  return many;
-}
 
 function scopeSummaryLabel(scope: TaskScope, count: number): string {
   if (scope === "mine") {

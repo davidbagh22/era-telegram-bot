@@ -1,5 +1,4 @@
-import { EditorialHero } from "../components/EditorialHero";
-import { EventIcon } from "../components/icons";
+import { ScreenTitle } from "../components/ScreenTitle";
 import { EventsTab } from "./activity/EventsTab";
 import { EditorBlocks } from "../components/EditorBlocks";
 
@@ -24,28 +23,10 @@ export function EventsScreen({ initialItemId = null, initialScope, canEdit }: Ev
       <EditorBlocks screen="events" />
       {!isDetail && (
         <>
-          <EditorialHero
-            eyebrow="Афиша ЭРА"
+          <ScreenTitle
             title={initialScope === "mine" ? "Мои мероприятия" : "Афиша"}
             description="Ближайшие встречи и форматы. Запись — в один шаг."
-            glow="cool"
-          >
-            <span
-              aria-hidden="true"
-              style={{
-                width: 42,
-                height: 42,
-                borderRadius: "50%",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                background: "var(--era-tint-violet)",
-                color: "var(--era-violet)",
-              }}
-            >
-              <EventIcon width={21} height={21} />
-            </span>
-          </EditorialHero>
+          />
           <div
             style={{
               display: "grid",
@@ -55,31 +36,31 @@ export function EventsScreen({ initialItemId = null, initialScope, canEdit }: Ev
           >
             <button
               type="button"
-              className="era-btn-ghost"
+              className="era-btn-secondary"
               onClick={() => {
                 if (window.location.hash !== "#/calendar") window.location.hash = "#/calendar";
               }}
-              style={{ width: "100%", minHeight: 44, fontSize: "0.82rem" }}
+              style={{ width: "100%", minHeight: 44, padding: "0.625rem 0.25rem", fontSize: "0.82rem" }}
             >
               Календарь
             </button>
             <button
               type="button"
-              className="era-btn-ghost"
+              className="era-btn-secondary"
               onClick={() => {
                 if (window.location.hash !== "#/tasks") window.location.hash = "#/tasks";
               }}
-              style={{ width: "100%", minHeight: 44, fontSize: "0.82rem" }}
+              style={{ width: "100%", minHeight: 44, padding: "0.625rem 0.25rem", fontSize: "0.82rem" }}
             >
               Задачи
             </button>
             <button
               type="button"
-              className="era-btn-ghost"
+              className="era-btn-secondary"
               onClick={() => {
                 if (window.location.hash !== "#/history") window.location.hash = "#/history";
               }}
-              style={{ width: "100%", minHeight: 44, fontSize: "0.82rem" }}
+              style={{ width: "100%", minHeight: 44, padding: "0.625rem 0.25rem", fontSize: "0.82rem" }}
             >
               История
             </button>
