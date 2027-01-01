@@ -57,7 +57,7 @@ class RecruitmentApiTests(unittest.IsolatedAsyncioTestCase):
                               application_status="approved") for i in range(1, 7)}
         self.db.add_all(self.users.values())
         self.db.add(Office(id=2, title=POSITIONS["people"][0]))
-        self.db.add(UserOffice(id=21, office_id=2, user_id=2, starts_at=date(2026, 1, 1), appointed_by=1))
+        self.db.add(UserOffice(id=21, office_id=2, user_id=2, starts_at=date.today() - timedelta(days=30), appointed_by=1))
         await self.db.commit()
         self.actor = self.users[1]
         app = FastAPI()

@@ -20,7 +20,9 @@ def test_participant_navigation_is_viewport_fixed_and_safe_area_aware() -> None:
     assert 'transform: "translateX(-50%)"' in source
     assert 'className="era-bottom-nav"' in source
     assert 'aria-current={isActive ? "page" : undefined}' in source
-    assert 'background: isActive ? "#ffffff" : "transparent"' in source
+    # The white highlight is one pill that travels between the tabs.
+    assert 'className="era-nav-indicator"' in source
+    assert 'translateX(${activeIndex * 100}%)' in source
     assert 'label: "Орбита"' in source
     assert 'label: "Афиша"' in source
     assert "--era-bottom-nav-clearance" in layout
