@@ -107,6 +107,17 @@ Source: the `apple-design` skill; exceptions set by the owner are in `AGENTS.md`
 - `h1`–`h3` get tracking and leading from `tokens.css`; set them inline only for a reason.
 - Small accent text uses `--era-cyan` (contrast-safe), never the raw `--era-primary` fill.
 
+## Polish pass (2027-01)
+
+- **Motion:** animate `transform`/`opacity` only. No endless `background-position` animations (they repaint every frame); «Орбита» is the only ambient motion. Tab screens fade in 160ms.
+- **Weak Android** (`isLowEndAndroid()`, Telegram's own `LOW` class) starts with the live background paused; the user's choice on «Играет/Пауза» wins.
+- **`EmptyState`**: pass `icon` when a whole screen or tab is empty (title, what will be here, next action). Without `icon` it stays one quiet line.
+- **`Toast`**: at most three at once, leaves the way it came.
+- **`.era-pill-tabs`**: equal tabs with one sliding white pill; set `--tab-count`.
+- **Long content:** feed titles over 48 characters step down and clamp at 4 lines; `p` and `.era-wrap-anywhere` break endless words, buttons never do.
+- **Numbers and dates:** `formatNumber` (`utils/number.ts`) and `formatFeedDateLine`, never a raw ISO date.
+- `UserLayout` clears the bottom nav; inside it `--era-page-bottom-safe` is a plain 1.25rem.
+
 ## Brand direction
 
 ЭРА's own words: energy, movement, growth, a youth environment,

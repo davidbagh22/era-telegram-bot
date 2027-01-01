@@ -82,7 +82,7 @@ export function PosterCard({ eyebrow, title, subtitle, cta, dark = false, onClic
             gap: "0.4rem",
             fontWeight: 700,
             fontSize: "var(--era-text-sm)",
-            color: dark ? "#fff" : "var(--era-violet)",
+            color: dark ? "#fff" : "var(--era-cyan)",
           }}
         >
           {cta}

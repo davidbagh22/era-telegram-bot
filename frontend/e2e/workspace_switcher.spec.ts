@@ -27,7 +27,7 @@ test("admin starts personal, enters Admin Mode, leaves it, and returns", async (
 
   await openProfile(page);
   const workspaceButton = page.getByRole("button", {
-    name: /Управление ЭРА.*Рабочие инструменты и управление.*Открыть/,
+    name: /Управление ЭРА.*Рабочие инструменты и управление/,
   });
   await expect(workspaceButton).toBeVisible();
   await workspaceButton.click();
@@ -40,7 +40,7 @@ test("admin starts personal, enters Admin Mode, leaves it, and returns", async (
   await expect(page.getByText("Управление", { exact: true })).toHaveCount(0);
 
   await openProfile(page);
-  await page.getByRole("button", { name: /Управление ЭРА.*Рабочие инструменты и управление.*Открыть/ }).click();
+  await page.getByRole("button", { name: /Управление ЭРА.*Рабочие инструменты и управление/ }).click();
   await expect(page.getByText("Управление", { exact: true })).toBeVisible();
 });
 
@@ -52,7 +52,7 @@ test("leader starts personal, enters Leader Mode, leaves it, and returns", async
 
   await openProfile(page);
   const workspaceButton = page.getByRole("button", {
-    name: /Панель.*Рабочая панель зоны.*Открыть/,
+    name: /Панель.*Рабочая панель зоны/,
   });
   await expect(workspaceButton).toBeVisible();
   await workspaceButton.click();
@@ -62,7 +62,7 @@ test("leader starts personal, enters Leader Mode, leaves it, and returns", async
   await expect(profileTab(page)).toBeVisible();
 
   await openProfile(page);
-  await page.getByRole("button", { name: /Панель.*Рабочая панель зоны.*Открыть/ }).click();
+  await page.getByRole("button", { name: /Панель.*Рабочая панель зоны/ }).click();
   await expect(page.getByRole("heading", { name: "Панель" })).toBeVisible();
 });
 

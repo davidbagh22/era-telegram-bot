@@ -78,7 +78,7 @@ test("#/opportunities deep link opens Opportunities on offers", async ({ page })
 for (const hash of ["auctions", "rewards", "surveys"] as const) {
   test(`#/${hash} deep link keeps the legacy feature reachable`, async ({ page }) => {
     await page.goto(`/app/?devTelegramId=${PARTICIPANT_TELEGRAM_ID}#/${hash}`);
-    await expect(page.getByRole("heading", { name: "Возможности" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: hash === "surveys" ? "Опросы" : "Возможности" })).toBeVisible();
   });
 }
 

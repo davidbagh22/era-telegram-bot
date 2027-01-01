@@ -195,9 +195,9 @@ export function HomeScreen({
     >
       <EditorBlocks screen={viewMode} />
       <header style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "0.6rem 0.75rem" }}>
-        <div style={{ minWidth: 0, flex: "1 1 130px" }}>
+        <div style={{ minWidth: 0, flex: "1 1 11rem" }}>
           <MonoLabel tone="violet">ЭРА</MonoLabel>
-          <h1 style={{ margin: "0.35rem 0 0", fontFamily: "var(--era-font-display)", fontSize: "1.55rem", lineHeight: 1.08, overflowWrap: "anywhere" }}>
+          <h1 style={{ margin: "0.35rem 0 0", fontFamily: "var(--era-font-display)", fontSize: "clamp(1.3rem, 6.4vw, 1.55rem)", lineHeight: 1.12, overflowWrap: "break-word", hyphens: "auto" }}>
             {greeting()}, {user.first_name}
           </h1>
         </div>
@@ -308,7 +308,7 @@ export function HomeScreen({
                   try { localStorage.setItem("era.orbit.view", mode); } catch { /* private mode */ }
                 }}
                 style={{
-                  minHeight: 36,
+                  minHeight: 44,
                   padding: "0.3rem 0.7rem",
                   border: "none",
                   borderRadius: "var(--era-radius-pill)",

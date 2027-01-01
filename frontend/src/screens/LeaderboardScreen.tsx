@@ -5,6 +5,7 @@ import { EmptyState } from "../components/EmptyState";
 import { SkeletonList } from "../components/Skeleton";
 import { StatusBanner } from "../components/StatusBanner";
 import { useAsync } from "../hooks/useAsync";
+import { formatNumber } from "../utils/number";
 import type { LeaderboardEntry } from "../types/leaderboard";
 
 interface LeaderboardScreenProps {
@@ -21,9 +22,10 @@ function RankBadge({ rank }: { rank: number }) {
     <span
       style={{
         flexShrink: 0,
-        width: 32,
+        minWidth: 32,
         height: 32,
-        borderRadius: "50%",
+        padding: "0 0.35rem",
+        borderRadius: "var(--era-radius-pill)",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -51,7 +53,7 @@ function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
               overflow: "hidden",
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",
-              color: entry.is_you ? "var(--era-violet)" : undefined,
+              color: entry.is_you ? "var(--era-cyan)" : undefined,
             }}
           >
             {entry.display_name}
@@ -62,7 +64,7 @@ function LeaderboardRow({ entry }: { entry: LeaderboardEntry }) {
           </span>
         </div>
         <strong style={{ fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>
-          {entry.points}
+          {formatNumber(entry.points)}
         </strong>
       </div>
     </Card>
@@ -98,7 +100,9 @@ export function LeaderboardScreen({ onBack }: LeaderboardScreenProps) {
       {state.status === "error" && (
         <StatusBanner
           title="Не удалось загрузить рейтинг"
-          description="Потяните вниз, чтобы обновить страницу, или попробуйте ещё раз."
+          description="Проверь соединение и попробуй ещё раз."
+          actionLabel="Повторить"
+          onAction={state.reload}
         />
       )}
 

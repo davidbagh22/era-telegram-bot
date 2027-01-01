@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { describeActionError, fetchSurvey, fetchSurveys, submitSurvey } from "../../api/client";
 import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
+import { SurveyIcon } from "../../components/icons";
 import { SkeletonList } from "../../components/Skeleton";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useAsync } from "../../hooks/useAsync";
@@ -112,7 +113,7 @@ export function SurveysPanel() {
       />
     );
   }
-  if (state.data.length === 0) return <EmptyState text="Активных опросов пока нет." />;
+  if (state.data.length === 0) return <EmptyState icon={<SurveyIcon />} title="Активных опросов пока нет" text="Когда сообществу понадобится твоё мнение, опрос появится здесь." />;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
@@ -123,8 +124,8 @@ export function SurveysPanel() {
         const specs = survey.questions.map((question, index) => survey.question_specs[index] ?? fallbackSpec(question));
         return (
           <Card key={survey.id}>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem" }}>
-              <strong>{survey.title}</strong>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem" }}>
+              <strong style={{ minWidth: 0 }}>{survey.title}</strong>
               <StatusBadge label={survey.completed ? "пройден" : "новый"} tone={survey.completed ? "neutral" : "violet"} />
             </div>
             {survey.description && <p style={{ margin: "0.25rem 0 0.5rem", color: "var(--era-text-muted)" }}>{survey.description}</p>}
