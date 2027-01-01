@@ -174,7 +174,6 @@ body {
   font-family: var(--era-font-body);
   font-size: var(--era-text-base);
   line-height: 1.45;
-  letter-spacing: -0.005em;
   overscroll-behavior-y: none;
 }
 
@@ -187,6 +186,11 @@ body::before {
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E");
   z-index: 9999;
 }
+
+/* Larger type: tighter leading and tracking. Body text stays near zero. */
+h1 { line-height: 1.1; letter-spacing: -0.025em; text-wrap: balance; }
+h2 { line-height: 1.18; letter-spacing: -0.02em; text-wrap: balance; }
+h3 { line-height: 1.25; letter-spacing: -0.01em; }
 
 button,
 input,
@@ -399,8 +403,10 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--er
 
 @keyframes era-overlay-in { from { opacity: 0; } to { opacity: 1; } }
 .era-overlay-backdrop { position: fixed; inset: 0; background: rgba(11, 10, 46, 0.72); animation: era-overlay-in var(--era-motion-fast); z-index: 40; }
-@keyframes era-sheet-in { from { opacity: .6; transform: translateY(22px); } to { opacity: 1; transform: translateY(0); } }
-.era-bottom-sheet { animation: era-sheet-in var(--era-motion-fast) cubic-bezier(0.22, 1, 0.36, 1); }
+/* The sheet's own position and the dimming are driven by BottomSheet.tsx. */
+.era-sheet-backdrop { animation: none; background: rgba(11, 10, 46, calc(0.72 * var(--era-sheet-progress, 1))); }
+.era-sheet-header { margin: 0 -1.25rem; padding: 0.6rem 1.25rem 0.75rem; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+.era-sheet-grabber { width: 36px; height: 5px; margin: 0 auto 0.9rem; border-radius: var(--era-radius-pill); background: var(--era-border-strong); }
 @keyframes era-modal-in { from { opacity: 0; transform: translateY(8px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .era-modal { animation: era-modal-in var(--era-motion-fast); }
 @keyframes era-toast-in { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
@@ -558,10 +564,13 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--er
 .era-orbit-node:active .era-orbit-node__shell,
 .era-orbit-node:active .era-orbit-node__content { animation-play-state:paused; }
 .era-orbit-node:active .era-orbit-node__shell { filter:brightness(1.12); }
+/* `scale` is separate from the floating `transform`, so a press never restarts the orbit. */
+.era-orbit-node__shell, .era-orbit-node__content { transition:scale var(--era-motion-fast); }
+.era-orbit-node:active .era-orbit-node__shell, .era-orbit-node:active .era-orbit-node__content { scale:.95; }
 .era-orbit-node__icon { color:#ffffff; display:grid; place-items:center; }
 .era-orbit-node__icon svg { width:28px; height:28px; }
 .era-orbit-node__label { font-weight:800; font-size:clamp(18px,5.2vw,23px); letter-spacing:-.035em; line-height:1.1; }
-.era-orbit-node__hint { color:var(--era-text-secondary); font-size:11px; font-weight:500; }
+.era-orbit-node__hint { color:var(--era-text-secondary); font-size:12px; font-weight:500; line-height:1.2; max-width:8.5em; }
 .era-orbit-node--people { top:0; left:0; --orbit-shape:43% 57% 48% 52% / 50% 39% 61% 50%; --orbit-delay:0s; }
 .era-orbit-node--events { top:0; right:0; --orbit-shape:54% 46% 57% 43% / 42% 57% 43% 58%; --orbit-delay:-1.2s; }
 .era-orbit-node--ideas { bottom:0; left:0; --orbit-shape:58% 42% 45% 55% / 45% 51% 49% 55%; --orbit-delay:-2.4s; }

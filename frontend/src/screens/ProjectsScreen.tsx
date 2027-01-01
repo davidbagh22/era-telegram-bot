@@ -1,5 +1,4 @@
-import { EditorialHero } from "../components/EditorialHero";
-import { ProjectsIcon } from "../components/icons";
+import { ScreenTitle } from "../components/ScreenTitle";
 import { ProjectsSection } from "./projects/ProjectsSection";
 import { EditorBlocks } from "../components/EditorBlocks";
 
@@ -9,30 +8,9 @@ interface ProjectsScreenProps {
 
 export function ProjectsScreen({ initialProjectId = null }: ProjectsScreenProps) {
   return (
-    <div className="era-page" style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
+    <div className="era-page" style={{ padding: "1rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
       <EditorBlocks screen="projects" />
-      <EditorialHero
-        eyebrow="Проекты ЭРА"
-        title="Проекты"
-        description="Идея, команда, задачи и вклад — в одном месте."
-        glow="hot"
-      >
-        <span
-          aria-hidden="true"
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: "50%",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            background: "var(--era-tint-gold)",
-            color: "var(--era-gold-ink)",
-          }}
-        >
-          <ProjectsIcon width={22} height={22} />
-        </span>
-      </EditorialHero>
+      <ScreenTitle title="Проекты" description="Идея, команда, задачи и вклад — в одном месте." />
       {!initialProjectId && <>
         <button className="era-btn-primary" onClick={() => { window.location.hash = "#/ideas"; }}>Предложить идею</button>
         <div style={{ display: "flex", gap: 8 }}>

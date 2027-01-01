@@ -37,6 +37,9 @@ interface TelegramWebApp {
   shareMessage?: (msgId: string, callback?: (success: boolean) => void) => void;
   BackButton?: TelegramBackButton;
   HapticFeedback?: TelegramHapticFeedback;
+  isVerticalSwipesEnabled?: boolean;
+  disableVerticalSwipes?: () => void;
+  enableVerticalSwipes?: () => void;
 }
 
 interface TelegramNamespace {
@@ -216,6 +219,22 @@ export function openTelegramShare(url: string, text: string): boolean {
   } catch {
     return false;
   }
+}
+
+let swipeLocks = 0;
+let restoreSwipes = false;
+
+/** Stop swipe-to-minimise while a draggable sheet is open. Returns the release. */
+export function lockTelegramVerticalSwipes(): () => void {
+  const webApp = getTelegramWebApp();
+  if (swipeLocks++ === 0) {
+    restoreSwipes = webApp?.isVerticalSwipesEnabled === true;
+    try { if (restoreSwipes) webApp?.disableVerticalSwipes?.(); } catch { /* unsupported client */ }
+  }
+  return () => {
+    if (--swipeLocks > 0 || !restoreSwipes) return;
+    try { webApp?.enableVerticalSwipes?.(); } catch { /* unsupported client */ }
+  };
 }
 
 export function selectionHaptic(): void {
