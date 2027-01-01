@@ -64,7 +64,9 @@ async def enforce_rate_limit(
     bucket = int(time.time() // window_seconds)
     key = f"era:ratelimit:{key_prefix}:{client_ip(request)}:{bucket}"
     count: int | None = None
-    if redis is not None:
+    # The database-backed storage has no counters: one instance serves all
+    # traffic, so the in-process limit is exact and costs no queries.
+    if hasattr(redis, "incr"):
         try:
             count = await redis.incr(key)
             if count == 1:

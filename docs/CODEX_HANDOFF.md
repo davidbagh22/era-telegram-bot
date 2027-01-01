@@ -1,5 +1,6 @@
 # ERA bot and Mini App handoff
 
+- Dialogues without Redis (owner approved 01.01.2027): `FSM_STORAGE_MODE=database` keeps aiogram state and session-revocation markers in `key_value_entries` (`0081`), rate limits in process. `fsm_redis_migration.py` copies Redis on the first start (aborts if it fails) and follows the old instance's writes for 10 minutes. Rollback while Redis exists: set the variable to `redis`, dialogues are copied back. Delete `era-redis-persistent` only after the owner confirms, then remove that module. **CODE COMPLETE**.
 - Apple Design pass (`claude/apple-design`, frontend only): skill in `.claude/skills/apple-design`, draggable `BottomSheet`, compact Афиша/Проекты titles, travelling nav pill. #858 **LIVE**, real-device check open.
 - UI polish (`claude/ui-polish`, frontend only): five more skills, readable active tabs, designed empty states, retry on failed screens, long-text safety, calmer motion on weak Android. Rules in `docs/UI_DESIGN_SYSTEM.md`. **CODE COMPLETE**.
 - Second recruitment invitation (owner approved 24.12.2026, no migration): `recruitment_second_call.py` queues one DM per eligible member without an application plus one general chat post, once, in production only until 30.12. Holds if a named position is filled. Delete the module and its job after the campaign closes. **CODE COMPLETE**.
