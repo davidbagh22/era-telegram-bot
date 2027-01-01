@@ -7,12 +7,12 @@ export interface SpaceUnit {
 }
 
 export interface SpaceLeader {
-  id: number; name: string; me: boolean; posts: string[]; area: string; rights: string[]; can_give: boolean;
+  id: number; name: string; me: boolean; posts: string[]; area: string; units: string[]; rights: string[]; can_give: boolean;
   open: number; late: number; review: number;
 }
 
 export interface SpaceTask {
-  id: number; title: string; text: string; unit: string | null; kind: "task" | "request"; personal: boolean;
+  id: number; title: string; text: string; unit: string | null; kind: "task" | "request"; personal: boolean; position: boolean;
   who: string | null; who_id: number | null; author: string | null; for_me: boolean; from_me: boolean;
   due: string | null; late: boolean; open: boolean; status: string; answer: string | null; points: number; places: number | null; team: { id: number; name: string | null }[]; project: number | null;
   move: { to: string; why: string } | null;

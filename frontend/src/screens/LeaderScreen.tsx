@@ -64,6 +64,8 @@ function metricValue(state: LoadState<unknown>, value: number): string | number 
 export function LeaderScreen({ goalsEnabled = false, onTask, space = null }: {
   goalsEnabled?: boolean; onTask?: (id: number) => void; space?: number | "new" | "home" | null;
 } = {}) {
+  const [start, setStart] = useState(space === "home" ? null : space);
+  const started = useCallback(() => setStart(null), []);
   const [section, setSection] = useState<LeaderSection | null>(null);
   const [overviewState, setOverviewState] = useState<LoadState<LeaderOverview>>({ status: "idle", data: null });
   const [applicationsState, setApplicationsState] = useState<LoadState<number>>({ status: "idle", data: null });
@@ -248,7 +250,7 @@ export function LeaderScreen({ goalsEnabled = false, onTask, space = null }: {
   return (
     <div className="era-page" style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
       {goalsEnabled
-        ? <LeaderSpace onTask={onTask} start={space === "home" ? null : space} fallback={classic} />
+        ? <LeaderSpace onTask={onTask} start={start} onStarted={started} fallback={classic} />
         : classic}
 
       <Card style={{ display: "grid", gap: "0.65rem" }} aria-label="Нужно сделать">

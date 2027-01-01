@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchAdminDashboard } from "../api/client";
 import { AdminBottomNav, type AdminGroup } from "../components/AdminBottomNav";
 import { AdminBackButton, AdminSectionHeader } from "../components/AdminSection";
@@ -132,6 +132,8 @@ function initialAdminRoute(): InitialAdminRoute {
 export function AdminScreen({ goalsEnabled = false, onTask, space = null }: {
   goalsEnabled?: boolean; onTask?: (id: number) => void; space?: number | "new" | "home" | null;
 } = {}) {
+  const [start, setStart] = useState(space === "home" ? null : space);
+  const started = useCallback(() => setStart(null), []);
   const [launchRoute] = useState<InitialAdminRoute>(() => (space ? { ...initialAdminRoute(), tab: "team", tool: null } : initialAdminRoute()));
   const [group, setGroup] = useState<AdminGroup>(launchRoute.tab);
   const [toolByTab, setToolByTab] = useState<EmptyTools>(() => (
@@ -385,7 +387,7 @@ export function AdminScreen({ goalsEnabled = false, onTask, space = null }: {
             {group === "team" && (
               <AdminTeamHub
                 space={goalsEnabled ? (fallback) => (
-                  <LeaderSpace onTask={onTask} start={space === "home" ? null : space} onAppoint={() => openTool("offices")} fallback={fallback} />
+                  <LeaderSpace onTask={onTask} start={start} onStarted={started} onAppoint={() => openTool("offices")} fallback={fallback} />
                 ) : undefined}
                 onOpen={(key) => openTool(key)}
                 onCreateLeaderTask={() => openTool("tasks-leaders", { openCreate: true })}

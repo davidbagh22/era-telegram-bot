@@ -2,10 +2,10 @@ import { expect, test, type Page } from "@playwright/test";
 
 const leader = (id: number, name: string, area: string, extra = {}) => ({
   id, name, area, me: false, posts: [area], rights: ["Даёт задачи своим людям и руководителям"], can_give: true,
-  open: 0, late: 0, review: 0, ...extra,
+  units: [], open: 0, late: 0, review: 0, ...extra,
 });
 const task = {
-  id: 7, title: "Афиша вечера", text: "Два формата", unit: "press", kind: "task", personal: false, who: "Тигран Петросян",
+  id: 7, title: "Афиша вечера", text: "Два формата", unit: "press", kind: "task", personal: false, position: false, who: "Тигран Петросян",
   who_id: 3, author: "Давид Багдасарян", for_me: false, from_me: true, due: "2030-01-12T16:00:00Z", late: false, open: true,
   status: "Ждёт проверки", answer: "Готово", points: 0, places: null, team: [], project: null, move: null, actions: ["approve", "return"],
 };
@@ -42,6 +42,11 @@ test("chair gives one task to two leaders from one form", async ({ page }) => {
   await sheet.getByRole("button", { name: "Завтра" }).click();
   await sheet.getByRole("button", { name: "Отправить · 2" }).click();
   await expect(page.getByText("Отправлено: Тигран Петросян, Мария Саргсян")).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+  await page.getByRole("button", { name: /Департаменты/ }).click();
+  await page.getByRole("button", { name: /К команде/ }).click();
+  await expect(page.getByRole("button", { name: "＋ Дать задание" })).toBeVisible();
+  await expect(sheet).toHaveCount(0); // the link works once
   expect(sent).toMatchObject({ people: [3, 4], units: [], title: "Отчёт за январь", kind: "task", personal: false });
   expect(String(sent!["deadline"])).toMatch(/^\d{4}-\d\d-\d\dT20:00$/);
 });

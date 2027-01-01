@@ -14,19 +14,24 @@ const DATES = [["Сегодня", 0], ["Завтра", 1], ["3 дня", 3], ["Н
 const pretty = (value: string) => new Date(value + ":00Z").toLocaleString("ru-RU",
   { timeZone: "UTC", weekday: "short", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
+const count1 = (people: number[], units: string[], member: unknown) => people.length === 1 && !units.length && !member;
 const EMPTY = { title: "", text: "", deadline: "", custom: false, request: false, personal: false, points: "", places: "", unit: "" };
+
+/** Kept while the app is open, so a look at another section does not lose the text. */
+let draft = EMPTY;
 
 type Props = { space: Space; open: boolean; to: number[]; onClose: () => void; refresh: () => void };
 
 /** The only form for giving work: who, what, by when. The server finds the department and the route. */
 export function GiveTask({ space, open, to, onClose, refresh }: Props) {
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm] = useState(draft);
   const [people, setPeople] = useState<number[]>([]);
   const [units, setUnits] = useState<string[]>([]);
   const [member, setMember] = useState<{ id: number; name: string } | null>(null);
   const step = useStep(refresh);
   const toast = useToast();
   const set = (change: Partial<typeof EMPTY>) => setForm(f => ({ ...f, ...change }));
+  useEffect(() => { draft = form; }, [form]);
   // A closed sheet keeps the draft; only the recipient follows the window it was opened from.
   const last = useRef<number[] | null>(null);
   useEffect(() => {
@@ -36,22 +41,28 @@ export function GiveTask({ space, open, to, onClose, refresh }: Props) {
   }, [open, to]);
 
   const head = space.can.personal;
-  const leaders = space.leaders.filter(p => p.can_give && !p.me);
+  const leaders = space.leaders.filter(p => p.can_give).sort((a, b) => Number(a.me) - Number(b.me));
+  const others = leaders.filter(p => !p.me);
+  const all = others.length > 0 && others.every(p => people.includes(p.id));
+  // One person, several positions: the work must stay with the right one when a seat changes hands.
+  const single = count1(people, units, member) ? leaders.find(p => p.id === people[0]) : undefined;
+  const seatUnits = single && single.units.length > 1 ? space.units.filter(u => single.units.includes(u.key)) : [];
   const vacant = space.units.filter(u => !u.lead);
   const own = space.units.filter(u => u.mine);
   const count = people.length + units.length + (member ? 1 : 0);
   const needsUnit = !!member && (head || own.length > 1);
   const toggle = <T,>(list: T[], item: T) => { selectionHaptic(); return list.includes(item) ? list.filter(x => x !== item) : [...list, item]; };
-  const personal = head && form.personal && !form.request && !member;
-  const ready = count > 0 && form.title.trim().length >= 3 && (form.request || !!form.deadline) && (!needsUnit || !!form.unit);
+  const personal = head && form.personal;
+  const ready = count > 0 && form.title.trim().length >= 3 && (form.request || !!form.deadline) && (!needsUnit || !!form.unit) && !(personal && member);
   const missing = !count ? "Выберите, кому" : form.title.trim().length < 3 ? "Напишите, что сделать"
-    : !form.request && !form.deadline ? "Выберите срок" : needsUnit && !form.unit ? "Выберите подразделение" : "";
+    : !form.request && !form.deadline ? "Выберите срок" : needsUnit && !form.unit ? "Выберите подразделение"
+    : personal && member ? "Лично можно только руководителю" : "";
 
   const submit = async () => {
     const names = [...leaders.filter(p => people.includes(p.id)).map(p => p.name), ...(member ? [member.name] : []),
       ...vacant.filter(u => units.includes(u.key)).map(u => u.title)];
     const saved = await step.run(() => spaceApi.give({
-      people: [...people, ...(member ? [member.id] : [])], units, unit: member && form.unit ? form.unit : null,
+      people: [...people, ...(member ? [member.id] : [])], units, unit: (member || seatUnits.length) && form.unit ? form.unit : null,
       title: form.title.trim(), text: form.text.trim(), deadline: form.deadline || null,
       kind: form.request ? "request" : "task", personal,
       points: head && !personal && !form.request ? Number(form.points) || 0 : 0,
@@ -69,10 +80,10 @@ export function GiveTask({ space, open, to, onClose, refresh }: Props) {
       <fieldset>
         <legend>Кому</legend>
         <div className="era-give-chips">
-          {leaders.length > 2 && <button type="button" aria-pressed={people.length === leaders.length}
-            onClick={() => { selectionHaptic(); setPeople(people.length === leaders.length ? [] : leaders.map(p => p.id)); }}>Всем</button>}
-          {leaders.map(p => <button type="button" key={p.id} aria-pressed={people.includes(p.id)} onClick={() => setPeople(l => toggle(l, p.id))}>
-            {p.name}<small>{p.area}</small></button>)}
+          {others.length > 2 && <button type="button" aria-pressed={all}
+            onClick={() => { selectionHaptic(); setPeople(all ? [] : others.map(p => p.id)); }}>Всем</button>}
+          {leaders.map(p => <button type="button" key={p.id} aria-pressed={people.includes(p.id)} onClick={() => { setPeople(l => toggle(l, p.id)); set({ unit: "" }); }}>
+            {p.me ? "Себе" : p.name}<small>{p.area}</small></button>)}
           {member && <button type="button" aria-pressed onClick={() => setMember(null)}>{member.name}<small>Участник, нажмите, чтобы убрать</small></button>}
         </div>
         {(head || own.length > 0) && <details><summary>Участнику или на свободную должность</summary>
@@ -83,6 +94,11 @@ export function GiveTask({ space, open, to, onClose, refresh }: Props) {
             <div className="era-give-chips">{vacant.map(u => <button type="button" key={u.key} aria-pressed={units.includes(u.key)}
               onClick={() => setUnits(l => toggle(l, u.key))}>{u.title}</button>)}</div></>}
         </details>}
+        {seatUnits.length > 0 && <label>По какой должности
+          <select value={form.unit} onChange={e => set({ unit: e.target.value })}>
+            <option value="">{single!.area}</option>
+            {seatUnits.filter(u => u.title !== single!.area).map(u => <option key={u.key} value={u.key}>{u.title}</option>)}
+          </select></label>}
         {needsUnit && <label>К какому подразделению относится
           <select value={form.unit} onChange={e => set({ unit: e.target.value })}>
             <option value="">Выберите</option>
@@ -107,9 +123,9 @@ export function GiveTask({ space, open, to, onClose, refresh }: Props) {
 
       <details><summary>Подробности и условия</summary>
         <label>Подробности<textarea value={form.text} maxLength={2000} placeholder="Что важно учесть, ссылки" onChange={e => set({ text: e.target.value })} /></label>
-        <label className="era-space-check"><input type="checkbox" checked={form.request} onChange={e => set({ request: e.target.checked })} />
+        <label className="era-space-check"><input type="checkbox" checked={form.request} onChange={e => set({ request: e.target.checked, personal: false })} />
           <span>Это просьба<small>Можно отказаться, срок необязателен</small></span></label>
-        {head && !form.request && !member && <label className="era-space-check"><input type="checkbox" checked={form.personal} onChange={e => set({ personal: e.target.checked })} />
+        {head && <label className="era-space-check"><input type="checkbox" checked={form.personal} onChange={e => set({ personal: e.target.checked, request: false })} />
           <span>Лично<small>Другие руководители не увидят</small></span></label>}
         {!form.request && !personal && <div className="h1era-grid">
           <label>Человек в команде<input type="number" min={1} max={50} placeholder="Без команды" value={form.places} onChange={e => set({ places: e.target.value })} /></label>

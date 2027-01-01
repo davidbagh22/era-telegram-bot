@@ -462,6 +462,15 @@ export function App() {
     );
   }
 
+  // The space is closed for this person (feature off or no leader role): the task is still in «Задания».
+  if (typeof deepLink?.space === "number" && !(user.features?.goals_2027 && (user.is_admin || user.is_leader))) {
+    return (
+      <UserLayout activeTab="home" onTabChange={handleTabChange}>
+        <TasksScreen initialItemId={deepLink.space} onBack={() => navigateToTab("home")} />
+      </UserLayout>
+    );
+  }
+
   const adminWorkspaceRequested = user.is_admin && (inWorkspace || deepLink?.workspace === "admin" || !!deepLink?.space);
   const leaderWorkspaceRequested = user.is_leader && (inWorkspace || deepLink?.workspace === "leader" || !!deepLink?.space);
 

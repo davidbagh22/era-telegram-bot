@@ -237,7 +237,7 @@ function Mine({ space, waiting, cards }: { space: Space; waiting: SpaceTask[]; c
 
 function Feed({ space, cards }: { space: Space; cards: Cards }) {
   const [filter, setFilter] = useState("");
-  const feed = space.tasks.filter(t => !filter || t.unit === filter);
+  const feed = space.tasks.filter(t => !t.position && (!filter || t.unit === filter));
   const open = feed.filter(t => t.open), closed = feed.filter(t => !t.open);
   return <>
     <label>Показать
@@ -255,18 +255,21 @@ type Props = {
   onTask?: (id: number) => void;
   /** A task from a bot message, or "new" to start with the form. */
   start?: number | "new" | null;
+  /** The link is used once: coming back to this screen must not open the form again. */
+  onStarted?: () => void;
   onAppoint?: () => void;
   /** Shown to people without a 2027 appointment. */
   fallback?: ReactNode;
 };
 
 /** One working space for every leader. The position decides what is inside. */
-export function LeaderSpace({ onTask, start = null, onAppoint, fallback = null }: Props) {
+export function LeaderSpace({ onTask, start = null, onStarted, onAppoint, fallback = null }: Props) {
   const { data, refresh, failed, denied } = useGoals2027(spaceApi.board);
   const [chosen, setTab] = useState<Tab | null>(null);
   const [person, setPerson] = useState<number | null>(null);
   const [giving, setGiving] = useState<{ open: boolean; to: number[] }>({ open: start === "new", to: [] });
   const [focus, setFocus] = useState(typeof start === "number" ? start : null);
+  useEffect(() => { if (start) onStarted?.(); }, [start, onStarted]);
   // The link was sent to somebody whose appointment has ended: the task itself is still theirs.
   useEffect(() => { if (denied && focus) onTask?.(focus); }, [denied, focus, onTask]);
   if (denied) return <>{fallback}</>;

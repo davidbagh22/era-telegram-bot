@@ -2,7 +2,7 @@
 import unittest
 from datetime import datetime, timedelta
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
@@ -20,6 +20,7 @@ from app.database.models import (
 )
 from app.database.recruitment_2027 import RecruitmentDelivery
 from app.handlers.leader.space_buttons import quick_yes
+from app.handlers.leaders_native import leader_window
 from app.services import leader_access_2027 as access
 from app.services import leader_space as space
 from app.services.goals_2027 import roster
@@ -234,6 +235,45 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(await self.tap(CHAIR, new))
         self.assertEqual((await self.db.get(Task, tid)).status, "completed")
         self.assertTrue(await self.tap(CHAIR, new))
+
+    async def test_result_sent_later_through_tasks_is_not_accepted_unseen(self):
+        tid = (await self.give(CHAIR, people=[PRESS]))[0]
+        (await self.db.get(User, CHAIR)).role = "admin"
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "done", "text": "Первая версия"})
+        self.db.add(TaskSubmission(id=1, task_id=tid, user_id=PRESS, text="Другой файл", status="pending"))
+        await self.db.commit()
+        self.assertTrue(await self.tap(CHAIR, (await self.last_button(CHAIR))["callback_data"]))
+        self.assertEqual((await self.db.get(Task, tid)).status, "review")
+
+    async def test_work_stays_with_the_right_position_of_one_person(self):
+        await self.appoint("people", PRESS)
+        tid = (await self.give(CHAIR, people=[PRESS], unit="people"))[0]
+        self.assertEqual((await self.db.get(Task, tid)).audience_filter_json["unit"], "people")
+        mine = (await self.give(PRESS, people=[PRESS]))[0]
+        self.assertTrue((await self.row(PRESS, mine))["for_me"])
+
+    async def test_half_year_tasks_of_a_position_are_seen_by_the_holder_and_heads_only(self):
+        await self.appoint("external", MEMBER)
+        tid = await self.db.scalar(select(Task.id).where(space.POSITION == "external").limit(1))
+        self.assertIsNotNone(tid)
+        self.assertEqual([bool(await self.row(uid, tid)) for uid in (MEMBER, CHAIR, DEPUTY, PRESS)],
+                         [True, True, True, False])
+        mine = next(r for r in (await self.feed(MEMBER))["leaders"] if r["me"])
+        self.assertGreater(mine["open"], 0)
+        seen = next(r for r in (await self.feed(PRESS))["leaders"] if r["id"] == MEMBER)
+        self.assertEqual(seen["open"], 0)
+
+    async def test_bot_window_shows_rights_and_what_waits(self):
+        tid = (await self.give(CHAIR, people=[PRESS]))[0]
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "done", "text": "Готово"})
+        cfg = SimpleNamespace(**self.cfg.model_dump(), effective_miniapp_url="https://era.test/app/")
+        with patch("app.handlers.leaders_native.datetime") as clock_mock:
+            clock_mock.now.return_value = self.now
+            text, keys = await leader_window(self.db, cfg, await self.db.get(User, CHAIR))
+            self.assertIsNone(await leader_window(self.db, cfg, await self.db.get(User, MEMBER)))
+        self.assertIn("Ждут вашего решения: 1", text)
+        self.assertIn("• Запускает проекты", text)
+        self.assertIn("space%2Fnew", keys.inline_keyboard[0][0].web_app.url)
 
     async def test_notice_opens_the_exact_task(self):
         tid = (await self.give(CHAIR, people=[PRESS]))[0]

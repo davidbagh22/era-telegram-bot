@@ -61,6 +61,7 @@ STATUS = {TaskStatus.NEW: "Новая", TaskStatus.IN_PROGRESS: "В работе
           TaskStatus.PUBLISHED: "Открыта для участников"}
 HISTORY = timedelta(days=14)
 UNIT = Task.audience_filter_json["unit"].as_string()
+POSITION = Task.audience_filter_json["position"].as_string()
 
 
 def holders(people: dict[int, list[str]]) -> dict[str, int]:
@@ -194,7 +195,7 @@ async def announce(session: AsyncSession, task: Task, actor_id: int | None) -> N
     await tell(session, task.assignee_id, f"new:{task.id}",
                f"{head} · {UNITS[data['unit']].title}\n\n{task.title}\n{task.description}\n\n"
                f"От: {author}\nСрок: {due_text(task.deadline)}"[:3500], actor_id, task,
-               "accept" if data.get("kind") == "request" else None)
+               "accept" if data.get("kind") == "request" and task.status == TaskStatus.NEW else None)
 
 
 async def department_of(session: AsyncSession, unit: str) -> int | None:
@@ -253,17 +254,21 @@ async def create_task(session: AsyncSession, actor: User, people: dict[int, list
     return task
 
 
-def address(target: int, people: dict[int, list[str]]) -> tuple[str | None, str | None]:
-    """The area and position through which a leader receives work: their own first, then the one they lead."""
+def address(target: int, people: dict[int, list[str]], unit: str | None = None) -> tuple[str | None, str | None]:
+    """The area and position through which a leader receives work: their own first, then the one they lead.
+
+    Someone with several positions can be addressed by area, so the work stays with the right seat.
+    """
     seats, mine = holders(people), people.get(target, [])
-    options = [(key, seat) for seat in mine for key, item in UNITS.items() if seat in item.seats]
+    options = [(key, seat) for seat in mine for key, item in UNITS.items()
+               if seat in item.seats and unit in (None, key)]
     options.sort(key=lambda o: (o[0] != o[1], lead_of(o[0], seats) != target))
     return options[0] if options else (None, None)
 
 
-def reachable(uid: int, target: int, people: dict[int, list[str]]) -> bool:
+def reachable(uid: int, target: int, people: dict[int, list[str]], area: str | None = None) -> bool:
     """A department deputy gets work from the head of that department, Давид or Елена."""
-    unit, _ = address(target, people)
+    unit, _ = address(target, people, area)
     return unit is not None and (lead_of(unit, holders(people)) == target or bool(HEADS & set(people[uid]))
                                  or unit in my_units(uid, people))
 
@@ -286,9 +291,10 @@ async def give(session: AsyncSession, actor: User, people: dict[int, list[str]],
             targets.append({"unit": unit or next((k for k in UNITS if k in my_units(actor.id, people)), ""),
                             "person_id": uid})
             continue
-        if not reachable(actor.id, uid, people):
+        chosen = unit if address(uid, people, unit)[0] else None
+        if not reachable(actor.id, uid, people, chosen):
             raise SpaceDenied("Этому заместителю задачи даёт его руководитель.")
-        area, seat = address(uid, people)
+        area, seat = address(uid, people, chosen)
         targets.append({"unit": area, **({"seat": seat} if personal else
                                          {} if lead_of(area, seats) == uid else {"person_id": uid})})
     if not targets:
@@ -631,6 +637,11 @@ async def board(session: AsyncSession, settings: Settings, actor: User, people: 
                 (Task.status == TaskStatus.COMPLETED) & (Task.updated_at >= fresh),
                 (Task.status == TaskStatus.CANCELLED) & UNIT.is_not(None) & (Task.updated_at >= fresh)))
         .order_by(Task.id.desc()).limit(400)) if visible(t, actor.id, people)]
+    # Half-year tasks of a position belong to no area. Their holder, Давид and Елена see them here, others do not.
+    tasks += await session.scalars(select(Task).where(
+        UNIT.is_(None), Task.department_id.is_(None), Task.direction_id.is_(None), Task.status.in_(OPEN),
+        POSITION.is_not(None), Task.assignee_id.in_(people if HEADS & roles else [actor.id]))
+        .order_by(Task.deadline, Task.id))
     projects = [p for p in await session.scalars(
         select(Project).where(Project.form_data["space"].is_not(None),
                               Project.status.in_([ProjectStatus.DRAFT, ProjectStatus.IN_PROGRESS]))
@@ -649,6 +660,7 @@ async def board(session: AsyncSession, settings: Settings, actor: User, people: 
         move = data.get("move")
         return {"id": task.id, "title": task.title, "text": task.description, "unit": unit,
                 "kind": data.get("kind", "task"), "personal": data.get("via") == "seat",
+                "position": bool(data.get("position")) and not known,
                 "who": names.get(task.assignee_id), "who_id": task.assignee_id, "author": names.get(task.creator_id),
                 "for_me": task.assignee_id == actor.id, "from_me": task.creator_id == actor.id,
                 "due": utc(task.deadline).isoformat() if task.deadline else None, "late": late,
@@ -665,6 +677,7 @@ async def board(session: AsyncSession, settings: Settings, actor: User, people: 
                 "posts": [POSITIONS[s][0].split(" — ")[0] for s in people[uid]],
                 # A short label: «Внешние связи», «Заместитель, Внешние связи».
                 "area": ("Заместитель, " if people[uid][0].endswith("_dep") else "") + UNITS[address(uid, people)[0]].title,
+                "units": [k for k, item in UNITS.items() if set(item.seats) & set(people[uid])],
                 "rights": rights(uid, people), "can_give": reachable(actor.id, uid, people),
                 "review": sum(t.status == TaskStatus.REVIEW for t in theirs),
                 "late": sum(is_late(t, now) for t in theirs), "open": len(theirs)}

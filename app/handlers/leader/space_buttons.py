@@ -39,6 +39,10 @@ async def quick_yes(call: CallbackQuery, user: User | None, session: AsyncSessio
     if task is None or int(space.scope(task).get("step", 0)) != int(step):
         await call.answer(CHANGED, show_alert=True)
         return
+    # A file or text sent through «Задания» is not in this message: it has to be seen before it is accepted.
+    if action == "approve" and await space.pending_submission(session, task):
+        await call.answer(CHANGED, show_alert=True)
+        return
     try:
         await space.act(session, task.id, action, user, people, now)
     except (space.SpaceDenied, space.SpaceError):

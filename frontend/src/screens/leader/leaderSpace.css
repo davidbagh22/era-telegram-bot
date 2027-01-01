@@ -10,9 +10,9 @@
 .era-space-line i[data-late] { color:var(--era-error) }
 .h1era .era-space-task>summary small { margin-top:.25rem; font-weight:400 }
 .era-space-text { white-space:pre-wrap }
-.era-space .era-space-check { display:flex; align-items:center; gap:.7rem; min-height:44px }
+.era-desk .era-space-check { display:flex; align-items:center; gap:.7rem; min-height:44px }
 .era-space-check input { width:1.25rem; height:1.25rem; flex:none }
-.era-space input[type=date],.era-space input[type=time],.era-space input[type=datetime-local] { min-width:0 }
+.era-desk input[type=date],.era-desk input[type=time],.era-desk input[type=datetime-local] { min-width:0 }
 .h1era .era-space-task .era-space-task { margin-block:.6rem }
 
 /* Leader desk: people first, one action, details one tap deeper. */
