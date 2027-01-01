@@ -30,6 +30,7 @@ def local(value: datetime | None) -> datetime | None:
 
 
 When = Annotated[datetime, AfterValidator(local)]
+PersonId = Annotated[int, Field(gt=0)]
 
 
 class Body(BaseModel):
@@ -45,6 +46,20 @@ class NewTask(Body):
     person_id: int | None = Field(default=None, gt=0)
     seat: str | None = Field(default=None, max_length=32)
     project_id: int | None = Field(default=None, gt=0)
+    points: int = Field(default=0, ge=0, le=200)
+    places: int | None = Field(default=None, ge=1, le=50)
+
+
+class Give(Body):
+    """One form: leaders, members and areas that still wait for a leader."""
+    people: list[PersonId] = Field(default_factory=list, max_length=20)
+    units: list[str] = Field(default_factory=list, max_length=len(space.UNITS))
+    unit: str | None = Field(default=None, max_length=32)
+    title: str = Field(min_length=3, max_length=255)
+    text: str = Field(default="", max_length=2000)
+    deadline: When | None = None
+    kind: Literal["task", "request"] = "task"
+    personal: bool = False
     points: int = Field(default=0, ge=0, le=200)
     places: int | None = Field(default=None, ge=1, le=50)
 
@@ -98,6 +113,15 @@ async def create(body: NewTask, session: Session, actor: Actor, people: Roster, 
         deadline=body.deadline, person_id=body.person_id, seat=body.seat, project_id=body.project_id,
         points=body.points, places=body.places))
     return {"id": task.id}
+
+
+@router.post("/give", dependencies=Limited)
+async def give(body: Give, session: Session, actor: Actor, people: Roster, now: Now) -> dict:
+    tasks = await guarded(space.give(
+        session, actor, people, now, people_ids=body.people, units=body.units, unit=body.unit, title=body.title,
+        text=body.text, deadline=body.deadline, kind=body.kind, personal=body.personal, points=body.points,
+        places=body.places))
+    return {"ids": [task.id for task in tasks]}
 
 
 @router.post("/tasks/{task_id}", dependencies=Limited)

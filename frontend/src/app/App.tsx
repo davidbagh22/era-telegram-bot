@@ -63,6 +63,8 @@ interface DeepLink {
   developmentRoute: DevelopmentRoute | null;
   mediaRoute: "guide" | "files" | "era" | "ksoors" | null;
   orbitCatalog: OrbitCatalog | null;
+  /** Leadership space: a task from a bot message, "new" for the form, "home" for the space itself. */
+  space: number | "new" | "home" | null;
   invalid: boolean;
 }
 
@@ -138,6 +140,7 @@ function link(overrides: Partial<DeepLink> = {}): DeepLink {
     developmentRoute: null,
     mediaRoute: null,
     orbitCatalog: null,
+    space: null,
     invalid: false,
     ...overrides,
   };
@@ -230,6 +233,8 @@ function parseDeepLink(): DeepLink | null {
   if (route === "experts") return link({ tab: "community", communitySection: "experts" });
   if (route === "community") return link({ tab: "community", communitySection: "opportunities" });
   if (route === "profile") return link({ tab: "profile" });
+  const spaceMatch = route.match(/^space(?:\/(new|\d+))?$/);
+  if (spaceMatch) return link({ tab: "profile", space: spaceMatch[1] === "new" ? "new" : parseOptionalId(spaceMatch[1]) ?? "home" });
   if (route === "admin") return link({ tab: "profile", workspace: "admin" });
   if (route === "leader") return link({ tab: "profile", workspace: "leader" });
   if (route === "home") return link({ tab: "home" });
@@ -457,14 +462,14 @@ export function App() {
     );
   }
 
-  const adminWorkspaceRequested = user.is_admin && (inWorkspace || deepLink?.workspace === "admin");
-  const leaderWorkspaceRequested = user.is_leader && (inWorkspace || deepLink?.workspace === "leader");
+  const adminWorkspaceRequested = user.is_admin && (inWorkspace || deepLink?.workspace === "admin" || !!deepLink?.space);
+  const leaderWorkspaceRequested = user.is_leader && (inWorkspace || deepLink?.workspace === "leader" || !!deepLink?.space);
 
   if (adminWorkspaceRequested) {
-    return <AdminLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{deepLink?.adminEventId ? <AdminEventsScreen initialEventId={deepLink.adminEventId} /> : initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <AdminScreen key={user.id} goalsEnabled={user.features?.goals_2027} onTask={openGoalTask} />}</Suspense></AdminLayout>;
+    return <AdminLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{deepLink?.adminEventId ? <AdminEventsScreen initialEventId={deepLink.adminEventId} /> : initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <AdminScreen key={`${user.id}:${deepLink?.space ?? ""}`} space={deepLink?.space} goalsEnabled={user.features?.goals_2027} onTask={openGoalTask} />}</Suspense></AdminLayout>;
   }
   if (leaderWorkspaceRequested) {
-    return <LeaderLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <LeaderScreen key={user.id} goalsEnabled={user.features?.goals_2027} onTask={openGoalTask} />}</Suspense></LeaderLayout>;
+    return <LeaderLayout onExitWorkspace={exitWorkspace}><Suspense fallback={<WorkspaceFallback />}>{initialProjectId ? <ProjectsScreen initialProjectId={initialProjectId} /> : <LeaderScreen key={`${user.id}:${deepLink?.space ?? ""}`} space={deepLink?.space} goalsEnabled={user.features?.goals_2027} onTask={openGoalTask} />}</Suspense></LeaderLayout>;
   }
 
   return (

@@ -129,8 +129,10 @@ function initialAdminRoute(): InitialAdminRoute {
   return base;
 }
 
-export function AdminScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: boolean; onTask?: (id: number) => void } = {}) {
-  const [launchRoute] = useState<InitialAdminRoute>(() => initialAdminRoute());
+export function AdminScreen({ goalsEnabled = false, onTask, space = null }: {
+  goalsEnabled?: boolean; onTask?: (id: number) => void; space?: number | "new" | "home" | null;
+} = {}) {
+  const [launchRoute] = useState<InitialAdminRoute>(() => (space ? { ...initialAdminRoute(), tab: "team", tool: null } : initialAdminRoute()));
   const [group, setGroup] = useState<AdminGroup>(launchRoute.tab);
   const [toolByTab, setToolByTab] = useState<EmptyTools>(() => (
     launchRoute.tool ? { ...NO_TOOLS, [TOOL_TAB[launchRoute.tool]]: launchRoute.tool } : NO_TOOLS
@@ -322,7 +324,7 @@ export function AdminScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: b
       <div className="era-admin-content" data-admin-content data-admin-section={group}>
         {activeTool ? renderTool(group, activeTool) : (
           <>
-            {goalsEnabled && group === "analytics" && analyticsView.kind === "home" && <><LeaderSpace onTask={onTask} /><GoalsBoard onTask={onTask} /></>}
+            {goalsEnabled && group === "analytics" && analyticsView.kind === "home" && <GoalsBoard onTask={onTask} />}
             {group === "analytics" && (
               analyticsView.kind === "decisions" ? (
                 <AdminDecisionQueueScreen
@@ -382,6 +384,9 @@ export function AdminScreen({ goalsEnabled = false, onTask }: { goalsEnabled?: b
 
             {group === "team" && (
               <AdminTeamHub
+                space={goalsEnabled ? (fallback) => (
+                  <LeaderSpace onTask={onTask} start={space === "home" ? null : space} onAppoint={() => openTool("offices")} fallback={fallback} />
+                ) : undefined}
                 onOpen={(key) => openTool(key)}
                 onCreateLeaderTask={() => openTool("tasks-leaders", { openCreate: true })}
                 onCreateParticipantTask={() => openTool("tasks-create", { openCreate: true })}

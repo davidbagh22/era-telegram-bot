@@ -513,14 +513,23 @@ def outcome(result) -> str:
     return "uncertain"
 
 
-def markup(payload: dict | None, bot_name: str):
-    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-    rows = (payload or {}).get("buttons") or []
-    if not rows:
-        return None
-    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(**{
-        k: (v.replace("{bot}", bot_name) if k == "url" else v) for k, v in item.items()}) for item in row]
-        for row in rows])
+def markup(payload: dict | None, bot_name: str, app_url: str = ""):
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+    from app.utils.deep_links import miniapp_path_url
+
+    def button(item: dict) -> InlineKeyboardButton | None:
+        item = {k: (v.replace("{bot}", bot_name) if k == "url" else v) for k, v in item.items()}
+        path = item.pop("app", None)
+        if path is None:
+            return InlineKeyboardButton(**item)
+        # Telegram refuses the whole message if a web app address is not https.
+        if not (app_url or "").startswith("https://"):
+            return None
+        return InlineKeyboardButton(**item, web_app=WebAppInfo(url=miniapp_path_url(app_url, path)))
+
+    rows = [[b for b in map(button, row) if b] for row in (payload or {}).get("buttons") or []]
+    rows = [row for row in rows if row]
+    return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
 
 
 async def chair_recipient(session: AsyncSession, settings: Settings) -> User | None:
@@ -625,7 +634,7 @@ async def deliver_due(session_factory, bot, settings: Settings, limit: int = 25,
             result = await safe_send_once(bot, settings, row.chat_id, row.text, delivery_key=row.delivery_key,
                                           notification_type="recruitment_2027", max_attempts=1,
                                           parse_mode=payload.get("parse_mode"),
-                                          reply_markup=markup(payload, bot_name))
+                                          reply_markup=markup(payload, bot_name, settings.effective_miniapp_url))
             state, error = outcome(result), result.error_code
             message_id = getattr(result, "message_id", None)
         except Exception as exc:  # noqa: BLE001 - an unknown outcome must not be replayed

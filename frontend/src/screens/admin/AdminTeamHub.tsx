@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ActionCell } from "../../components/ActionCell";
 import { AdminGroup, AdminSectionHeader } from "../../components/AdminSection";
 import { Card } from "../../components/Card";
@@ -24,18 +24,21 @@ export function AdminTeamHub({
   onOpen,
   onCreateLeaderTask,
   onCreateParticipantTask,
+  space,
 }: {
   onOpen: (key: AdminToolKey) => void;
   onCreateLeaderTask: () => void;
   onCreateParticipantTask: () => void;
+  /** The leadership space. It shows the ordinary header itself to people without a 2027 appointment. */
+  space?: (fallback: ReactNode) => ReactNode;
 }) {
   const [chooserOpen, setChooserOpen] = useState(false);
   const cell = (item: HubItem) => (
     <ActionCell key={item.key} title={item.title} description={item.description} leading={item.leading} onClick={() => onOpen(item.key)} />
   );
 
-  return (
-    <div className="era-admin-hub">
+  const classic = (
+    <>
       <AdminSectionHeader title="Команда" description="Задачи, должности, департаменты и права.">
         <button type="button" className="era-btn-primary" onClick={() => setChooserOpen((open) => !open)}>
           {chooserOpen ? "Скрыть выбор" : "＋ Дать задачу"}
@@ -70,7 +73,12 @@ export function AdminTeamHub({
           />
         </Card>
       )}
+    </>
+  );
 
+  return (
+    <div className="era-admin-hub">
+      {space ? space(classic) : classic}
       <AdminGroup title="Работа">{WORK.map(cell)}</AdminGroup>
       <AdminGroup title="Структура">{STRUCTURE.map(cell)}</AdminGroup>
     </div>

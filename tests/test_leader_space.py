@@ -1,6 +1,8 @@
 """Leadership space over isolated ASGI + SQLite: feed, requests, dates, projects and direction leads."""
 import unittest
 from datetime import datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
@@ -17,9 +19,11 @@ from app.database.models import (
     AuditLog, Department, Direction, Event, Office, PointTransaction, Project, Task, TaskSubmission, User, UserOffice,
 )
 from app.database.recruitment_2027 import RecruitmentDelivery
+from app.handlers.leader.space_buttons import quick_yes
 from app.services import leader_access_2027 as access
 from app.services import leader_space as space
 from app.services.goals_2027 import roster
+from app.services.recruitment_2027 import markup
 from app.services.task_review_service import decide_submission
 from app.services.goals_2027_plan import POSITIONS, YEREVAN
 
@@ -105,7 +109,8 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
         units = {u["key"]: u for u in (await self.feed(PRESS))["units"]}
         self.assertTrue(units["press"]["mine"])
         self.assertEqual((units["projects"]["mine"], units["projects"]["lead"]), (False, "Человек 3"))
-        self.assertEqual(list(units), ["projects", "external", "community", "press", "people", "secretary", "legal"])
+        self.assertEqual(list(units), ["projects", "external", "community", "press", "people", "secretary", "legal",
+                                       "deputy", "chair"])
         self.assertIsNone(units["external"]["lead"])
 
     async def test_leader_gives_a_task_to_another_area_and_author_accepts_the_result(self):
@@ -166,6 +171,76 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await self.row(DEPUTY, tid))
         await self.post(MEMBER, f"/tasks/{tid}", {"action": "done", "text": "Готово"})
         self.assertIn("approve", (await self.row(DEPUTY, tid))["actions"])
+
+    async def give(self, uid, code=200, **extra):
+        body = {"title": "Подготовить афишу", "deadline": self.when(5), **extra}
+        return (await self.post(uid, "/give", body, code)).get("ids")
+
+    async def test_one_form_gives_a_task_to_several_leaders_at_once(self):
+        ids = await self.give(CHAIR, people=[PROJECTS, PRESS, DEPUTY], units=["external"])
+        tasks = [await self.db.get(Task, tid) for tid in ids]
+        self.assertEqual([(t.audience_filter_json["unit"], t.assignee_id) for t in tasks],
+                         [("external", None), ("projects", PROJECTS), ("press", PRESS), ("deputy", DEPUTY)])
+        asked = (await self.give(PRESS, people=[CHAIR], kind="request"))[0]
+        self.assertEqual((await self.row(CHAIR, asked))["actions"][:2], ["accept", "decline"])
+        # One wrong name cancels everything: nobody gets half of an order.
+        before = len(list(await self.db.scalars(select(Task.id))))
+        await self.give(CHAIR, 409, people=[PRESS, 999], unit="press")
+        self.assertEqual(len(list(await self.db.scalars(select(Task.id)))), before)
+        await self.give(CHAIR, 409)
+
+    async def test_rights_decide_who_can_be_given_what(self):
+        await self.appoint("projects_dep", OTHER)
+        self.assertEqual(len(await self.give(PROJECTS, people=[OTHER])), 1)
+        await self.give(PRESS, 403, people=[OTHER])  # through the head of that department
+        await self.give(PRESS, 403, people=[PROJECTS], personal=True)
+        private = (await self.give(CHAIR, people=[PROJECTS], personal=True))[0]
+        self.assertIsNone(await self.row(PRESS, private))
+        self.assertEqual((await self.db.get(Task, (await self.give(PRESS, people=[MEMBER]))[0])).assignee_id, MEMBER)
+        await self.give(PRESS, 403, people=[MEMBER], unit="projects")
+        seen = {row["id"]: row for row in (await self.feed(PRESS))["leaders"]}
+        self.assertEqual([seen[OTHER]["can_give"], seen[PROJECTS]["can_give"], seen[PRESS]["me"]], [False, True, True])
+        self.assertEqual(seen[PROJECTS]["open"], 0)  # the personal task is not even counted for others
+        self.assertIn("Запускает проекты", seen[CHAIR]["rights"])
+        self.assertIn("Предлагает проекты", seen[PROJECTS]["rights"])
+        self.assertNotIn("Предлагает проекты", seen[PRESS]["rights"])
+        self.assertIn("external", [v["unit"] for v in (await self.feed(PRESS))["vacant"]])
+
+    async def last_button(self, uid):
+        row = (await self.db.scalars(select(RecruitmentDelivery).where(RecruitmentDelivery.user_id == uid)
+                                     .order_by(RecruitmentDelivery.id.desc()).limit(1))).one()
+        return row.payload["buttons"][0][0]
+
+    async def tap(self, uid, data):
+        """A tap under the bot message, as the dispatcher would pass it."""
+        call = SimpleNamespace(data=data, answer=AsyncMock(), message=None)
+        await quick_yes(call, await self.db.get(User, uid), self.db, self.cfg)
+        return call.answer.await_args.kwargs.get("show_alert", False)
+
+    async def test_result_is_accepted_right_in_the_chat_and_an_old_button_is_refused(self):
+        tid = (await self.give(CHAIR, people=[PRESS]))[0]
+        for uid in (CHAIR, DEPUTY, PROJECTS, PRESS):
+            (await self.db.get(User, uid)).role = "leader"
+        await self.db.commit()
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "done", "text": "Первая версия"})
+        old = (await self.last_button(CHAIR))["callback_data"]
+        await self.post(CHAIR, f"/tasks/{tid}", {"action": "return", "text": "Крупнее"})
+        await self.post(PRESS, f"/tasks/{tid}", {"action": "done", "text": "Вторая версия"})
+        new = (await self.last_button(CHAIR))["callback_data"]
+        self.assertTrue(await self.tap(CHAIR, old))
+        self.assertTrue(await self.tap(PROJECTS, new))  # not their decision
+        self.assertTrue(await self.tap(MEMBER, new))
+        self.assertEqual((await self.db.get(Task, tid)).status, "review")
+        self.assertFalse(await self.tap(CHAIR, new))
+        self.assertEqual((await self.db.get(Task, tid)).status, "completed")
+        self.assertTrue(await self.tap(CHAIR, new))
+
+    async def test_notice_opens_the_exact_task(self):
+        tid = (await self.give(CHAIR, people=[PRESS]))[0]
+        payload = (await self.db.scalars(select(RecruitmentDelivery).where(
+            RecruitmentDelivery.user_id == PRESS))).one().payload
+        self.assertIn(f"eraPath=tasks%2F{tid}", markup(payload, "", "https://era.test/app/").inline_keyboard[0][0].web_app.url)
+        self.assertIsNone(markup(payload, "", ""))  # no address: a plain message, not a failed one
 
     async def test_work_of_abolished_directions_goes_to_the_departments(self):
         for unit in ("culture", "media", "social"):

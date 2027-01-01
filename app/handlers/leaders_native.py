@@ -1,15 +1,22 @@
 """Native entry points; task mutations remain in the shared workcenter service."""
+from datetime import datetime
 from uuid import uuid4
 
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart, StateFilter
 from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 from sqlalchemy import select
 
 from app.database.models import Broadcast, User
 from app.handlers.leaders_workspace import Wizard, allowed, kb, workspace_callback
 from app.services import leaders_access_service as access
 from app.services import leaders_campaign_service as campaigns
+from app.services import leader_space as space
+from app.services.feature_flags import Feature, feature_enabled
+from app.services.goals_2027 import roster
+from app.services.goals_2027_plan import YEREVAN
+from app.utils.deep_links import miniapp_path_url
 
 router = Router(name='leaders_native')
 
@@ -30,7 +37,37 @@ async def cancel_native_flow(message, state):
     await message.answer('Действие отменено. Откройте /leaders для продолжения.')
 
 
-async def show_home(message, session, settings, user):
+async def leader_window(session, settings, user):
+    """Text and buttons of the personal window of a 2027 leader, or None for everybody else."""
+    now = datetime.now(YEREVAN)
+    if not feature_enabled(settings, Feature.GOALS_2027, user.telegram_id):
+        return None
+    people = await roster(session, settings, now.date())
+    url = settings.effective_miniapp_url or ''
+    if user.id not in people or not url.startswith('https://'):
+        return None
+    board = await space.board(session, settings, user, people, now)
+    me = next(row for row in board['leaders'] if row['me'])
+    decide = sum(bool({'accept', 'approve', 'move_yes'} & set(t['actions'])) for t in board['tasks'])
+    facts = [f'Ждут вашего решения: {decide}' if decide else 'Решений от вас никто не ждёт',
+             f"Ваши открытые задачи: {me['open']}" + (f", просрочено: {me['late']}" if me['late'] else '')]
+
+    def app(text, path, **extra):
+        return [InlineKeyboardButton(text=text, web_app=WebAppInfo(url=miniapp_path_url(url, path)), **extra)]
+
+    markup = InlineKeyboardMarkup(inline_keyboard=[
+        app('Дать задание', 'space/new', style='primary'), app('Моё окно', 'space'),
+        [InlineKeyboardButton(text='Поручения чата и рассылки', callback_data='wc:more')],
+        [InlineKeyboardButton(text='← Главное меню', callback_data='menu:main')]])
+    return '\n'.join([f"🧭 {', '.join(me['posts'])}", '', *facts, '', 'Что вам доступно',
+                      *(f'• {right}' for right in me['rights'])]), markup
+
+
+async def show_home(message, session, settings, user, *, more=False):
+    window = None if more else await leader_window(session, settings, user)
+    if window:
+        await message.answer(window[0], reply_markup=window[1])
+        return
     rows = [[('Мои задачи','wc:list:mine'),('Свободные','wc:list:free')],
             [('Завершённые','wc:list:completed')]]
     if await access.scopes(session,user,settings):
@@ -64,7 +101,7 @@ async def native_leaders(message,state,user,settings,session,bot):
     await show_home(message,session,settings,user)
 
 
-@router.callback_query(F.data.in_({'wc:home','leader:panel'}))
+@router.callback_query(F.data.in_({'wc:home','wc:more','leader:panel'}))
 async def native_home(call,state,user,settings,session,bot):
     await call.answer()
     if not await allowed(call,bot,settings,session,user):
@@ -72,11 +109,10 @@ async def native_home(call,state,user,settings,session,bot):
     await state.clear()
     if getattr(call.message.chat,'type',None)!='private':
         me=await bot.get_me()
-        from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
         await call.message.answer('Личные действия доступны в боте.',reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
             InlineKeyboardButton(text='Открыть Лидеры',url=f'https://t.me/{me.username}?start=leaders')]]))
         return
-    await show_home(call.message,session,settings,user)
+    await show_home(call.message,session,settings,user,more=call.data=='wc:more')
 
 
 @router.callback_query(F.data=='leader:task:new')

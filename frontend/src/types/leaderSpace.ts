@@ -6,9 +6,14 @@ export interface SpaceUnit {
   seats: string[];
 }
 
+export interface SpaceLeader {
+  id: number; name: string; me: boolean; posts: string[]; area: string; rights: string[]; can_give: boolean;
+  open: number; late: number; review: number;
+}
+
 export interface SpaceTask {
   id: number; title: string; text: string; unit: string | null; kind: "task" | "request"; personal: boolean;
-  who: string | null; author: string | null; for_me: boolean; from_me: boolean;
+  who: string | null; who_id: number | null; author: string | null; for_me: boolean; from_me: boolean;
   due: string | null; late: boolean; open: boolean; status: string; answer: string | null; points: number; places: number | null; team: { id: number; name: string | null }[]; project: number | null;
   move: { to: string; why: string } | null;
   actions: SpaceAction[];
@@ -23,6 +28,7 @@ export interface SpaceProject {
 }
 
 export interface Space {
+  leaders: SpaceLeader[]; vacant: { unit: string | null; title: string }[];
   units: SpaceUnit[]; tasks: SpaceTask[]; projects: SpaceProject[];
   can: { project: boolean; personal: boolean; };
 }

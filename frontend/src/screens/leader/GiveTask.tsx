@@ -1,0 +1,125 @@
+import { useEffect, useRef, useState } from "react";
+import { spaceApi } from "../../api/client";
+import { BottomSheet } from "../../components/BottomSheet";
+import { useToast } from "../../components/Toast";
+import { selectionHaptic, successHaptic } from "../../telegram/webApp";
+import type { Space } from "../../types/leaderSpace";
+import { PersonPicker, picker, useStep } from "./spaceShared";
+
+const DAY = 86_400_000;
+const EVENING = "T20:00";
+/** Days from today, evening in Yerevan. Today is offered only while there is time left. */
+const day = (days: number) => picker(new Date(Date.now() + days * DAY).toISOString()).slice(0, 10) + EVENING;
+const DATES = [["Сегодня", 0], ["Завтра", 1], ["3 дня", 3], ["Неделя", 7]] as const;
+const pretty = (value: string) => new Date(value + ":00Z").toLocaleString("ru-RU",
+  { timeZone: "UTC", weekday: "short", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+
+const EMPTY = { title: "", text: "", deadline: "", custom: false, request: false, personal: false, points: "", places: "", unit: "" };
+
+type Props = { space: Space; open: boolean; to: number[]; onClose: () => void; refresh: () => void };
+
+/** The only form for giving work: who, what, by when. The server finds the department and the route. */
+export function GiveTask({ space, open, to, onClose, refresh }: Props) {
+  const [form, setForm] = useState(EMPTY);
+  const [people, setPeople] = useState<number[]>([]);
+  const [units, setUnits] = useState<string[]>([]);
+  const [member, setMember] = useState<{ id: number; name: string } | null>(null);
+  const step = useStep(refresh);
+  const toast = useToast();
+  const set = (change: Partial<typeof EMPTY>) => setForm(f => ({ ...f, ...change }));
+  // A closed sheet keeps the draft; only the recipient follows the window it was opened from.
+  const last = useRef<number[] | null>(null);
+  useEffect(() => {
+    if (!open) { last.current = null; return; }
+    if (last.current !== to && to.length) { setPeople(to); setUnits([]); setMember(null); }
+    last.current = to;
+  }, [open, to]);
+
+  const head = space.can.personal;
+  const leaders = space.leaders.filter(p => p.can_give && !p.me);
+  const vacant = space.units.filter(u => !u.lead);
+  const own = space.units.filter(u => u.mine);
+  const count = people.length + units.length + (member ? 1 : 0);
+  const needsUnit = !!member && (head || own.length > 1);
+  const toggle = <T,>(list: T[], item: T) => { selectionHaptic(); return list.includes(item) ? list.filter(x => x !== item) : [...list, item]; };
+  const personal = head && form.personal && !form.request && !member;
+  const ready = count > 0 && form.title.trim().length >= 3 && (form.request || !!form.deadline) && (!needsUnit || !!form.unit);
+  const missing = !count ? "Выберите, кому" : form.title.trim().length < 3 ? "Напишите, что сделать"
+    : !form.request && !form.deadline ? "Выберите срок" : needsUnit && !form.unit ? "Выберите подразделение" : "";
+
+  const submit = async () => {
+    const names = [...leaders.filter(p => people.includes(p.id)).map(p => p.name), ...(member ? [member.name] : []),
+      ...vacant.filter(u => units.includes(u.key)).map(u => u.title)];
+    const saved = await step.run(() => spaceApi.give({
+      people: [...people, ...(member ? [member.id] : [])], units, unit: member && form.unit ? form.unit : null,
+      title: form.title.trim(), text: form.text.trim(), deadline: form.deadline || null,
+      kind: form.request ? "request" : "task", personal,
+      points: head && !personal && !form.request ? Number(form.points) || 0 : 0,
+      places: !personal && !form.request ? Number(form.places) || null : null,
+    }));
+    if (!saved) return;
+    successHaptic();
+    toast.show(`Отправлено: ${names.join(", ")}`, "success");
+    setForm(EMPTY); setPeople([]); setUnits([]); setMember(null);
+    onClose();
+  };
+
+  return <BottomSheet open={open} onClose={() => { if (!step.busy) onClose(); }} title="Новое задание">
+    <form className="h1era era-give" onSubmit={e => { e.preventDefault(); if (ready) void submit(); }}>
+      <fieldset>
+        <legend>Кому</legend>
+        <div className="era-give-chips">
+          {leaders.length > 2 && <button type="button" aria-pressed={people.length === leaders.length}
+            onClick={() => { selectionHaptic(); setPeople(people.length === leaders.length ? [] : leaders.map(p => p.id)); }}>Всем</button>}
+          {leaders.map(p => <button type="button" key={p.id} aria-pressed={people.includes(p.id)} onClick={() => setPeople(l => toggle(l, p.id))}>
+            {p.name}<small>{p.area}</small></button>)}
+          {member && <button type="button" aria-pressed onClick={() => setMember(null)}>{member.name}<small>Участник, нажмите, чтобы убрать</small></button>}
+        </div>
+        {(head || own.length > 0) && <details><summary>Участнику или на свободную должность</summary>
+          <PersonPicker label="Участник" busy={step.busy} onPick={(id, name) => space.leaders.some(p => p.id === id && p.can_give)
+            ? setPeople(l => l.includes(id) ? l : [...l, id]) : setMember({ id, name })} />
+          {vacant.length > 0 && <>
+            <small>Задача на свободную должность дождётся назначения и придёт новому руководителю.</small>
+            <div className="era-give-chips">{vacant.map(u => <button type="button" key={u.key} aria-pressed={units.includes(u.key)}
+              onClick={() => setUnits(l => toggle(l, u.key))}>{u.title}</button>)}</div></>}
+        </details>}
+        {needsUnit && <label>К какому подразделению относится
+          <select value={form.unit} onChange={e => set({ unit: e.target.value })}>
+            <option value="">Выберите</option>
+            {(head ? space.units : own).map(u => <option key={u.key} value={u.key}>{u.title}</option>)}
+          </select></label>}
+      </fieldset>
+
+      <label>Что сделать
+        <input value={form.title} maxLength={255} placeholder="Например: подготовить афишу вечера" onChange={e => set({ title: e.target.value })} /></label>
+
+      <fieldset>
+        <legend>Срок</legend>
+        <div className="era-give-chips" data-row>
+          {DATES.filter(([, days]) => days || picker(new Date().toISOString()).slice(11) < "18:00").map(([label, days]) =>
+            <button type="button" key={label} aria-pressed={!form.custom && form.deadline === day(days)}
+              onClick={() => { selectionHaptic(); set({ deadline: day(days), custom: false }); }}>{label}</button>)}
+          <button type="button" aria-pressed={form.custom} onClick={() => { selectionHaptic(); set({ custom: true, deadline: form.deadline || day(1) }); }}>Своя дата</button>
+        </div>
+        {form.custom && <input type="datetime-local" aria-label="Срок по Еревану" value={form.deadline} onChange={e => set({ deadline: e.target.value })} />}
+        {form.deadline && <small aria-live="polite">До {pretty(form.deadline)}, по Еревану</small>}
+      </fieldset>
+
+      <details><summary>Подробности и условия</summary>
+        <label>Подробности<textarea value={form.text} maxLength={2000} placeholder="Что важно учесть, ссылки" onChange={e => set({ text: e.target.value })} /></label>
+        <label className="era-space-check"><input type="checkbox" checked={form.request} onChange={e => set({ request: e.target.checked })} />
+          <span>Это просьба<small>Можно отказаться, срок необязателен</small></span></label>
+        {head && !form.request && !member && <label className="era-space-check"><input type="checkbox" checked={form.personal} onChange={e => set({ personal: e.target.checked })} />
+          <span>Лично<small>Другие руководители не увидят</small></span></label>}
+        {!form.request && !personal && <div className="h1era-grid">
+          <label>Человек в команде<input type="number" min={1} max={50} placeholder="Без команды" value={form.places} onChange={e => set({ places: e.target.value })} /></label>
+          {head && <label>Баллы каждому<input type="number" min={0} max={200} placeholder="0" value={form.points} onChange={e => set({ points: e.target.value })} /></label>}
+        </div>}
+      </details>
+
+      {step.notice}
+      <button type="submit" className="era-btn-primary" disabled={!ready || step.busy}>
+        {step.busy ? "Отправляем…" : missing || (count > 1 ? `Отправить · ${count}` : "Отправить")}</button>
+    </form>
+  </BottomSheet>;
+}

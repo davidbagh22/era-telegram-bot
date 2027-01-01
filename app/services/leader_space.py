@@ -18,7 +18,7 @@ from app.database.recruitment_2027 import RecruitmentDelivery
 from app.services.activity_scoring_service import score_task_completion
 from app.services.audit_service import audit
 from app.services.goals_2027 import eligible, utc
-from app.services.goals_2027_plan import END, START, YEREVAN
+from app.services.goals_2027_plan import END, POSITIONS, START, YEREVAN
 from app.utils.constants import EventStatus, ProjectStatus, Role, TaskStatus
 
 
@@ -45,6 +45,8 @@ UNITS: dict[str, Unit] = {
     "people": Unit("Кадровое развитие", ("people",)),
     "secretary": Unit("Секретарь Совета", ("secretary",)),
     "legal": Unit("Правовая помощь", ("chair",)),
+    "deputy": Unit("Заместитель председателя", ("deputy",)),
+    "chair": Unit("Председатель", ("chair",)),
 }
 # Directions were abolished on 24.12.2026: their open work belongs to the departments.
 RETIRED = {"media": "press", "culture": "projects", "leadership": "people", "interactive": "projects",
@@ -92,7 +94,27 @@ def due_text(value: datetime | None) -> str:
     return f"{utc(value).astimezone(YEREVAN):%d.%m.%Y в %H:%M} по Еревану" if value else "не указан"
 
 
-async def tell(session: AsyncSession, uid: int | None, key: str, text: str, actor_id: int | None = None) -> None:
+QUICK = {"accept": "Беру в работу", "approve": "Принять результат", "move_yes": "Согласиться на новый срок"}
+
+
+def buttons(user: User, task: Task | None, quick: str | None) -> dict:
+    """One tap in the chat for a plain «yes», everything else opens the exact task in the Mini App.
+
+    The step number is part of the button, so a tap under an old message never accepts a newer result.
+    """
+    leader = user.role not in (Role.PARTICIPANT, Role.ACTIVIST)
+    path = "space" if leader else "tasks"
+    rows = []
+    if task and quick and leader:
+        rows.append([{"text": QUICK[quick], "style": "success",
+                      "callback_data": f"space:{quick}:{task.id}:{int(scope(task).get('step', 0))}"}])
+    label = "Открыть задание" if task else "Открыть пространство руководителей"
+    rows.append([{"text": label, "app": f"{path}/{task.id}" if task else path, **({} if rows else {"style": "primary"})}])
+    return {"buttons": rows}
+
+
+async def tell(session: AsyncSession, uid: int | None, key: str, text: str, actor_id: int | None = None,
+               task: Task | None = None, quick: str | None = None) -> None:
     """One private message through the once-only outbox. Nobody is told about their own action."""
     if not uid or uid == actor_id:
         return
@@ -102,8 +124,7 @@ async def tell(session: AsyncSession, uid: int | None, key: str, text: str, acto
     if user is None or user.is_blocked or user.is_archived or await session.scalar(
             select(RecruitmentDelivery.id).where(RecruitmentDelivery.delivery_key == key)):
         return
-    queue_message(session, key, user, "space", text + (
-        "\n\nОткрыть: Mini App → «Я» → «Панель»." if user.role not in (Role.PARTICIPANT, Role.ACTIVIST) else "\n\nОткрыть: Mini App → «Задания»."))
+    queue_message(session, key, user, "space", text, payload=buttons(user, task, quick))
 
 
 def set_reminder(task: Task, people: dict[int, list[str]]) -> None:
@@ -172,7 +193,8 @@ async def announce(session: AsyncSession, task: Task, actor_id: int | None) -> N
     head = "Новый запрос" if data.get("kind") == "request" else "Новая задача"
     await tell(session, task.assignee_id, f"new:{task.id}",
                f"{head} · {UNITS[data['unit']].title}\n\n{task.title}\n{task.description}\n\n"
-               f"От: {author}\nСрок: {due_text(task.deadline)}"[:3500], actor_id)
+               f"От: {author}\nСрок: {due_text(task.deadline)}"[:3500], actor_id, task,
+               "accept" if data.get("kind") == "request" else None)
 
 
 async def department_of(session: AsyncSession, unit: str) -> int | None:
@@ -231,6 +253,68 @@ async def create_task(session: AsyncSession, actor: User, people: dict[int, list
     return task
 
 
+def address(target: int, people: dict[int, list[str]]) -> tuple[str | None, str | None]:
+    """The area and position through which a leader receives work: their own first, then the one they lead."""
+    seats, mine = holders(people), people.get(target, [])
+    options = [(key, seat) for seat in mine for key, item in UNITS.items() if seat in item.seats]
+    options.sort(key=lambda o: (o[0] != o[1], lead_of(o[0], seats) != target))
+    return options[0] if options else (None, None)
+
+
+def reachable(uid: int, target: int, people: dict[int, list[str]]) -> bool:
+    """A department deputy gets work from the head of that department, Давид or Елена."""
+    unit, _ = address(target, people)
+    return unit is not None and (lead_of(unit, holders(people)) == target or bool(HEADS & set(people[uid]))
+                                 or unit in my_units(uid, people))
+
+
+async def give(session: AsyncSession, actor: User, people: dict[int, list[str]], now: datetime, *,
+               people_ids: list[int], units: list[str], title: str, text: str, deadline: datetime | None,
+               kind: str = "task", personal: bool = False, points: int = 0, places: int | None = None,
+               unit: str | None = None) -> list[Task]:
+    """One form for everyone: a separate task for each leader, vacant area or member. All or nothing."""
+    targets: list[dict] = []
+    seats = holders(people)
+    for key in dict.fromkeys(units):
+        if key not in UNITS:
+            raise SpaceError("Выберите, кому отправить.")
+        targets.append({"unit": key, **({"seat": UNITS[key].seats[0]} if personal else {})})
+    for uid in dict.fromkeys(people_ids):
+        if uid not in people:
+            if personal:
+                raise SpaceError("Лично, без общей ленты, можно поставить задачу только руководителю.")
+            targets.append({"unit": unit or next((k for k in UNITS if k in my_units(actor.id, people)), ""),
+                            "person_id": uid})
+            continue
+        if not reachable(actor.id, uid, people):
+            raise SpaceDenied("Этому заместителю задачи даёт его руководитель.")
+        area, seat = address(uid, people)
+        targets.append({"unit": area, **({"seat": seat} if personal else
+                                         {} if lead_of(area, seats) == uid else {"person_id": uid})})
+    if not targets:
+        raise SpaceError("Выберите, кому отправить.")
+    return [await create_task(session, actor, people, now, title=title, description=text, deadline=deadline,
+                              kind=kind, points=points, places=places, **target) for target in targets]
+
+
+def rights(uid: int, people: dict[int, list[str]]) -> list[str]:
+    """What the position allows, in plain words. Built from the same sets that the checks use."""
+    roles = set(people.get(uid, []))
+    result = []
+    if HEADS & roles:
+        result += ["Даёт задачи всем и лично", "Принимает результаты и назначает баллы",
+                   "Запускает проекты" if "chair" in roles else "Запускает проекты без расходов"]
+    else:
+        areas = [UNITS[k].title for k in UNITS if k in my_units(uid, people)]
+        result += [f"Ведёт: {', '.join(areas)}"] if areas else []
+        result += ["Даёт задачи своим людям и руководителям", "Принимает результаты по своим задачам"]
+        if AUTHORS & roles:
+            result.append("Предлагает проекты")
+    if {"secretary", "chair"} & roles:
+        result.append("Ведёт протоколы Совета")
+    return result
+
+
 def actions(task: Task, uid: int, people: dict[int, list[str]]) -> list[str]:
     """What this person may do now. The same list drives the buttons and the server check."""
     data, status = scope(task), task.status
@@ -281,46 +365,50 @@ async def act(session: AsyncSession, task_id: int, action: str, actor: User, peo
     mark(task, step=step)
     key = f"{action}:{task.id}:{step}"
     old = task.status
+
+    async def say(uid: int | None, name: str, message: str, actor_id: int | None = None, quick: str | None = None) -> None:
+        await tell(session, uid, name, message, actor_id, task, quick)
+
     if action in ("decline", "return", "done", "ask_move") and not text:
         raise SpaceError("Напишите, что сделано." if action == "done" else "Напишите пару слов почему.")
     if action in ("move", "ask_move") and (deadline is None or utc(deadline) <= utc(now)):
         raise SpaceError("Укажите новый срок в будущем.")
     if action == "accept":
         task.status = TaskStatus.IN_PROGRESS
-        await tell(session, task.creator_id, key, f"{me} берёт в работу ваш запрос: {task.title}", actor.id)
+        await say(task.creator_id, key, f"{me} берёт в работу ваш запрос: {task.title}", actor.id)
     elif action == "decline":
         task.status = TaskStatus.CANCELLED
         mark(task, answer=text)
-        await tell(session, task.creator_id, key, f"{me} не может взять запрос: {task.title}\n\n{text}", actor.id)
+        await say(task.creator_id, key, f"{me} не может взять запрос: {task.title}\n\n{text}", actor.id)
     elif action == "done":
         mark(task, answer=text, move=None)
         if data.get("kind") == "request" or "chair" in people.get(actor.id, []):
             task.status = TaskStatus.COMPLETED
-            await tell(session, task.creator_id, key, f"Готово: {task.title}\n{me}: {text}", actor.id)
+            await say(task.creator_id, key, f"Готово: {task.title}\n{me}: {text}", actor.id)
         else:
             task.status = TaskStatus.REVIEW
             # The author checks the result. Work a leader gave to themselves is checked by the deputy or chair.
             seats = holders(people)
             checker = task.creator_id if task.creator_id != actor.id and task.creator_id in people else (
                 seats.get("chair") if actor.id == seats.get("deputy") else seats.get("deputy") or seats.get("chair"))
-            await tell(session, checker, key, f"Проверьте результат: {task.title}\n{me}: {text}", actor.id)
+            await say(checker, key, f"Проверьте результат: {task.title}\n{me}: {text}", actor.id, "approve")
     elif action == "approve":
         await approve(session, task, actor)
-        await tell(session, task.assignee_id, key, f"Результат принят: {task.title}", actor.id)
+        await say(task.assignee_id, key, f"Результат принят: {task.title}", actor.id)
         for uid in team:
-            await tell(session, uid, key, f"Результат принят: {task.title}"
+            await say(uid, key, f"Результат принят: {task.title}"
                        + (f"\nНачислено баллов: {task.points}" if task.points else ""))
     elif action == "return":
         task.status = TaskStatus.IN_PROGRESS
         submission = await pending_submission(session, task)
         if submission:
             submission.status, submission.reviewed_by, submission.admin_comment = "needs_revision", actor.id, text
-        await tell(session, task.assignee_id, key, f"Нужно доработать: {task.title}\n\n{text}", actor.id)
+        await say(task.assignee_id, key, f"Нужно доработать: {task.title}\n\n{text}", actor.id)
     elif action == "ask_move":
         mark(task, move={"to": utc(deadline).isoformat(), "why": text, "by": actor.id})
         target = task.creator_id if task.creator_id in people else holders(people).get("chair")
-        await tell(session, target, key, f"{me} просит перенести срок: {task.title}\n"
-                   f"Было: {due_text(task.deadline)}\nПросит: {due_text(deadline)}\n\n{text}", actor.id)
+        await say(target, key, f"{me} просит перенести срок: {task.title}\n"
+                   f"Было: {due_text(task.deadline)}\nПросит: {due_text(deadline)}\n\n{text}", actor.id, "move_yes")
     elif action in ("move", "move_yes"):
         task.deadline = utc(deadline if action == "move" else datetime.fromisoformat(data["move"]["to"]))
         mark(task, move=None)
@@ -328,10 +416,10 @@ async def act(session: AsyncSession, task_id: int, action: str, actor: User, peo
             task.status = TaskStatus.IN_PROGRESS
         set_reminder(task, people)
         for uid in {task.assignee_id, *team}:
-            await tell(session, uid, key, f"Новый срок: {task.title}\n{due_text(task.deadline)}", actor.id)
+            await say(uid, key, f"Новый срок: {task.title}\n{due_text(task.deadline)}", actor.id)
     elif action == "move_no":
         mark(task, move=None)
-        await tell(session, task.assignee_id, key, f"Срок остаётся прежним: {task.title}\n{due_text(task.deadline)}"
+        await say(task.assignee_id, key, f"Срок остаётся прежним: {task.title}\n{due_text(task.deadline)}"
                    + (f"\n\n{text}" if text else ""), actor.id)
     elif action == "assign":
         if not person_id or not await session.scalar(select(User.id).where(User.id == person_id, *eligible())):
@@ -339,9 +427,9 @@ async def act(session: AsyncSession, task_id: int, action: str, actor: User, peo
         previous, task.assignee_id = task.assignee_id, person_id
         mark(task, via="person", move=None)
         set_reminder(task, people)
-        await tell(session, person_id, key, f"Вам передана задача · {UNITS[data['unit']].title}\n\n{task.title}\n"
+        await say(person_id, key, f"Вам передана задача · {UNITS[data['unit']].title}\n\n{task.title}\n"
                    f"{task.description}\n\nСрок: {due_text(task.deadline)}"[:3500], actor.id)
-        await tell(session, previous, key + ":from", f"Задачу «{task.title}» передали другому человеку.", actor.id)
+        await say(previous, key + ":from", f"Задачу «{task.title}» передали другому человеку.", actor.id)
     elif action == "team_add":
         if person_id in team or person_id == task.assignee_id:
             raise SpaceError("Этот человек уже в задаче.")
@@ -354,7 +442,7 @@ async def act(session: AsyncSession, task_id: int, action: str, actor: User, peo
             session.add(TaskParticipant(task_id=task.id, user_id=person_id, status="joined"))
         mark(task, team=[*team, person_id])
         set_reminder(task, people)
-        await tell(session, person_id, key, f"Вы в команде задачи · {UNITS[data['unit']].title}\n\n{task.title}\n"
+        await say(person_id, key, f"Вы в команде задачи · {UNITS[data['unit']].title}\n\n{task.title}\n"
                    f"{task.description}\n\nСрок: {due_text(task.deadline)}"[:3300]
                    + (f"\nБаллы после проверки: {task.points}" if task.points else ""), actor.id)
     elif action == "team_remove":
@@ -364,12 +452,12 @@ async def act(session: AsyncSession, task_id: int, action: str, actor: User, peo
         row.status = "left"
         mark(task, team=[uid for uid in team if uid != person_id] or None)
         set_reminder(task, people)
-        await tell(session, person_id, key, f"Вы больше не в команде задачи: {task.title}", actor.id)
+        await say(person_id, key, f"Вы больше не в команде задачи: {task.title}", actor.id)
     elif action == "cancel":
         task.status = TaskStatus.CANCELLED
         mark(task, move=None)
         for uid in {task.assignee_id, *team}:
-            await tell(session, uid, key, f"Задача отменена: {task.title}", actor.id)
+            await say(uid, key, f"Задача отменена: {task.title}", actor.id)
     await audit(session, actor_id=actor.id, action=f"leader_space.{action}", entity_type="task", entity_id=task.id,
                 old_value={"status": str(old)}, new_value={"status": str(task.status)})
     await session.flush()
@@ -521,6 +609,11 @@ async def close_project(session: AsyncSession, project_id: int, actor: User, peo
 
 # --- Read model ---
 
+def is_late(task: Task, now: datetime) -> bool:
+    return bool(task.status == TaskStatus.OVERDUE or (task.deadline and utc(task.deadline) < utc(now)
+                and task.status in (TaskStatus.NEW, TaskStatus.IN_PROGRESS)))
+
+
 async def board(session: AsyncSession, settings: Settings, actor: User, people: dict[int, list[str]],
                 now: datetime) -> dict:
     seats, roles, mine = holders(people), set(people[actor.id]), my_units(actor.id, people)
@@ -552,12 +645,11 @@ async def board(session: AsyncSession, settings: Settings, actor: User, people: 
         data = scope(task)
         known = data.get("unit") in UNITS
         unit = data["unit"] if known else directions.get(task.direction_id) or departments.get(task.department_id)
-        late = bool(task.status == TaskStatus.OVERDUE or (task.deadline and utc(task.deadline) < utc(now)
-                    and task.status in (TaskStatus.NEW, TaskStatus.IN_PROGRESS)))
+        late = is_late(task, now)
         move = data.get("move")
         return {"id": task.id, "title": task.title, "text": task.description, "unit": unit,
                 "kind": data.get("kind", "task"), "personal": data.get("via") == "seat",
-                "who": names.get(task.assignee_id), "author": names.get(task.creator_id),
+                "who": names.get(task.assignee_id), "who_id": task.assignee_id, "author": names.get(task.creator_id),
                 "for_me": task.assignee_id == actor.id, "from_me": task.creator_id == actor.id,
                 "due": utc(task.deadline).isoformat() if task.deadline else None, "late": late,
                 "open": task.status in OPEN, "status": "Просрочена" if late else STATUS[task.status],
@@ -567,7 +659,21 @@ async def board(session: AsyncSession, settings: Settings, actor: User, people: 
                 "move": {"to": move["to"], "why": move["why"]} if move else None,
                 "actions": actions(task, actor.id, people) if known else []}
 
+    def leader(uid: int) -> dict:
+        theirs = [t for t in tasks if t.assignee_id == uid and t.status in OPEN]
+        return {"id": uid, "name": names.get(uid), "me": uid == actor.id,
+                "posts": [POSITIONS[s][0].split(" — ")[0] for s in people[uid]],
+                # A short label: «Внешние связи», «Заместитель, Внешние связи».
+                "area": ("Заместитель, " if people[uid][0].endswith("_dep") else "") + UNITS[address(uid, people)[0]].title,
+                "rights": rights(uid, people), "can_give": reachable(actor.id, uid, people),
+                "review": sum(t.status == TaskStatus.REVIEW for t in theirs),
+                "late": sum(is_late(t, now) for t in theirs), "open": len(theirs)}
+
+    order = list(POSITIONS)
     return {
+        "leaders": [leader(uid) for uid in sorted(people, key=lambda u: min(order.index(s) for s in people[u]))],
+        "vacant": [{"unit": next((k for k, item in UNITS.items() if seat in item.seats), None),
+                    "title": POSITIONS[seat][0]} for seat in order if seat not in seats],
         "units": [{"key": key, "title": item.title, "mine": key in mine, "lead": names.get(lead_of(key, seats)),
                    "seats": [s for s in item.seats if s != "chair"]}
                   for key, item in UNITS.items()],

@@ -138,6 +138,7 @@ def admin_hub_keyboard(
             InlineKeyboardButton(text=applications, callback_data="admin:applications"),
             InlineKeyboardButton(text="⋯ Ещё", callback_data="admin:hub:more"),
         ],
+        [InlineKeyboardButton(text="🧭 Руководители и задания", callback_data="wc:home")],
     ]
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
