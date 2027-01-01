@@ -30,13 +30,7 @@ export function Card({ children, gradient = false, dark = false, white = false, 
     sharedStyle.background = "#ffffff";
     sharedStyle.boxShadow = "var(--era-shadow-lift)";
   }
-  const baseClassName = white
-    ? "era-card era-card-white"
-    : dark
-    ? "era-card era-card-dark"
-    : gradient
-      ? "era-card era-premium-ambient era-gradient-drift"
-      : "era-card";
+  const baseClassName = white ? "era-card era-card-white" : dark ? "era-card era-card-dark" : "era-card";
   const className = extraClassName ? `${baseClassName} ${extraClassName}` : baseClassName;
 
   if (interactive) {

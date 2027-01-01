@@ -44,7 +44,7 @@ function pointsBadge(points: number) {
     <strong
       style={{
         whiteSpace: "nowrap",
-        color: "var(--era-violet)",
+        color: "var(--era-cyan)",
         background: "var(--era-tint-violet)",
         borderRadius: 999,
         padding: "0.36rem 0.58rem",
@@ -157,7 +157,7 @@ export function ReferralScreen({ onBack }: ReferralScreenProps) {
         <p
           style={{
             margin: "0 0 0.35rem",
-            color: "var(--era-violet)",
+            color: "var(--era-cyan)",
             fontSize: "var(--era-text-xs)",
             fontWeight: 800,
             textTransform: "uppercase",
@@ -258,7 +258,7 @@ export function ReferralScreen({ onBack }: ReferralScreenProps) {
                   display: "grid",
                   placeItems: "center",
                   background: "var(--era-tint-violet)",
-                  color: "var(--era-violet)",
+                  color: "var(--era-cyan)",
                   fontWeight: 900,
                 }}
               >
@@ -292,7 +292,7 @@ export function ReferralScreen({ onBack }: ReferralScreenProps) {
                   display: "grid",
                   placeItems: "center",
                   background: "var(--era-tint-violet)",
-                  color: "var(--era-violet)",
+                  color: "var(--era-cyan)",
                   fontWeight: 900,
                 }}
               >

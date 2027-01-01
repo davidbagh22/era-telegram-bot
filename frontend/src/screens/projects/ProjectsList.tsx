@@ -3,6 +3,8 @@ import { createProject, describeActionError, fetchProjects } from "../../api/cli
 import { BottomSheet } from "../../components/BottomSheet";
 import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
+import { ProjectsIcon } from "../../components/icons";
+import { SkeletonList } from "../../components/Skeleton";
 import { TypographyFeedCard } from "../../components/TypographyFeedCard";
 import { useAsync } from "../../hooks/useAsync";
 import type { ProjectScope } from "../../types/project";
@@ -16,6 +18,13 @@ const SCOPES: { value: ProjectScope; label: string }[] = [
   { value: "proposals", label: "Предложения" },
   { value: "completed", label: "Завершённые" },
 ];
+
+const EMPTY: Record<ProjectScope, { title: string; text: string }> = {
+  mine: { title: "Своих проектов пока нет", text: "Опиши идею выше одним предложением, остальное подскажет конструктор." },
+  open: { title: "Открытых наборов сейчас нет", text: "Когда проекту понадобится команда, он появится здесь." },
+  proposals: { title: "Предложений пока нет", text: "Здесь появятся идеи, которые ждут решения." },
+  completed: { title: "Завершённых проектов пока нет", text: "Здесь останутся результаты команд." },
+};
 
 interface ProjectsListProps {
   onSelect: (projectId: number) => void;
@@ -100,9 +109,9 @@ export function ProjectsList({ onSelect }: ProjectsListProps) {
         </Card>
       )}
 
-      {state.status === "loading" && <p style={{ color: "var(--era-text-muted)" }}>Загрузка…</p>}
+      {state.status === "loading" && <SkeletonList count={3} />}
       {state.status === "error" && <EmptyState text="Не удалось загрузить проекты." actionLabel="Повторить" onAction={state.reload} />}
-      {state.status === "ready" && state.data.length === 0 && <EmptyState text="Проектов в этом разделе пока нет." />}
+      {state.status === "ready" && state.data.length === 0 && <EmptyState icon={<ProjectsIcon />} {...EMPTY[scope]} />}
       {state.status === "ready" && state.data.map((project) => (
           <TypographyFeedCard
             key={project.id}

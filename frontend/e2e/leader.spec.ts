@@ -5,7 +5,7 @@ const LEADER_TELEGRAM_ID = 900002;
 async function enterLeaderWorkspace(page: import("@playwright/test").Page) {
   await page.goto(`/app/?devTelegramId=${LEADER_TELEGRAM_ID}`);
   await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("button", { name: "Я", exact: true }).click();
-  await page.getByRole("button", { name: /Панель.*Рабочая панель зоны.*Открыть/ }).click();
+  await page.getByRole("button", { name: /Панель.*Рабочая панель зоны/ }).click();
   await expect(page.getByRole("heading", { name: "Панель" })).toBeVisible();
 }
 

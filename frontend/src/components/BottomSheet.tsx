@@ -40,7 +40,7 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
   const latest = useRef({ open, onClose });
   latest.current = { open, onClose };
 
-  const backdropRef = useRef<HTMLDivElement>(null);
+  const dimRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const offset = useRef<number | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -55,7 +55,8 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
     // No transform at rest: it would re-anchor fixed children.
     sheet.style.transform = y === 0 ? "" : `translate3d(0, ${y}px, 0)`;
     const progress = Math.min(1, Math.max(0, 1 - y / (sheet.offsetHeight || 1)));
-    backdropRef.current?.style.setProperty("--era-sheet-progress", String(progress));
+    // Its own layer: a variable on the backdrop would restyle the whole sheet per frame.
+    if (dimRef.current) dimRef.current.style.opacity = String(progress);
   };
 
   const settle = (target: number, velocity: number, onRest?: () => void) => {
@@ -172,12 +173,12 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
   // Rendered at <body> so no ancestor transform/filter can re-anchor `position: fixed`.
   return createPortal(
     <div
-      ref={backdropRef}
       className="era-overlay-backdrop era-sheet-backdrop"
       onClick={open ? () => dismiss() : undefined}
       aria-hidden={open ? undefined : true}
       style={{ display: "flex", alignItems: "flex-end", justifyContent: "center", pointerEvents: open ? undefined : "none" }}
     >
+      <div ref={dimRef} className="era-sheet-dim" aria-hidden="true" />
       <div
         ref={sheetRef}
         className="era-bottom-sheet"
