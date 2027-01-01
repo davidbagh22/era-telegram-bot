@@ -24,6 +24,8 @@ services:
           type: keyvalue
           name: era-redis-persistent
           property: connectionString
+      - key: FSM_STORAGE_MODE
+        value: database
       - key: OPENAI_MODEL
         value: gpt-5.5
       - key: ERA_CHANNEL_ID

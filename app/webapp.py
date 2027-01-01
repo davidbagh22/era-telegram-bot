@@ -415,6 +415,10 @@ async def lifespan(app: FastAPI):
     app.state.bot = bot
     app.state.dispatcher = dispatcher
 
+    from app.services.fsm_database_storage import DatabaseStorage
+    if isinstance(dispatcher.storage, DatabaseStorage):
+        await dispatcher.storage.prepare(settings.redis_url)
+
     from app.services.registration_reset_service import apply_registration_reset
     reset_status = await apply_registration_reset(settings, session_factory, dispatcher.storage, bot.id)
     if reset_status != "disabled":
@@ -430,7 +434,7 @@ async def lifespan(app: FastAPI):
     )
     logger.info("General chat direct Mini App menu enforced: ok=%s", menu_ok)
 
-    # FSM is durable user data. Never clear Redis during application startup.
+    # FSM is durable user data. Never clear it during application startup.
 
     app.state.ai_service = AIService(settings)
     # E2E exercises real user/API flows on a throwaway SQLite database.
