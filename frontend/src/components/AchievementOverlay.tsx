@@ -69,7 +69,7 @@ export function AchievementOverlay({ open, onClose, kicker, title, description, 
 
       <div style={{ position: "relative", zIndex: 1, display: "flex", flexDirection: "column", gap: "0.85rem", maxWidth: "22rem" }}>
         {kicker && (
-          <span className="era-mono-label" style={{ color: "var(--era-violet)", justifyContent: "center" }}>
+          <span className="era-mono-label" style={{ color: "var(--era-cyan)", justifyContent: "center" }}>
             {kicker}
           </span>
         )}

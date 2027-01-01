@@ -92,7 +92,7 @@ export function DevelopmentScreen({
     );
   }
   if (error || !home) {
-    return <StatusBanner title="Не удалось открыть «Мой вектор»" description="Проверь соединение и попробуй снова." />;
+    return <StatusBanner title="Не удалось открыть «Мой вектор»" description="Проверь соединение и попробуй снова." actionLabel="Повторить" onAction={() => void refresh()} />;
   }
   if (home.consent_required) {
     return (

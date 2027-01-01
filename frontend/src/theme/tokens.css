@@ -157,6 +157,11 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* One endless word (a link, a typo) must wrap, not push the text off the card.
+   Buttons keep whole words: `anywhere` would let flex rows squeeze them. */
+body, button { overflow-wrap: break-word; }
+p, .era-wrap-anywhere { overflow-wrap: anywhere; }
+
 html {
   overscroll-behavior-y: none;
   background: var(--era-bg);
@@ -210,6 +215,11 @@ button {
   background: var(--era-surface);
   color: var(--era-text);
   cursor: pointer;
+  /* Native feel: no double-tap zoom delay, no text selection on a long press. */
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   transition:
     transform var(--era-motion-tap),
     box-shadow var(--era-motion-fast),
@@ -359,8 +369,10 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--er
    for every `position: fixed` descendant (sheets, backdrops, sticky bars),
    which then anchor to the page box instead of the viewport. The keyframes
    `to` state equals the resting state, so nothing needs to be held. */
+/* Tabs are switched dozens of times a day: a short fade, no travel. */
+@keyframes era-screen-in { from { opacity: 0; } to { opacity: 1; } }
 .era-page {
-  animation: era-page-in var(--era-motion-screen) backwards;
+  animation: era-screen-in 160ms ease-out backwards;
   min-width: 0;
   max-width: var(--era-content-max);
   margin: 0 auto;
@@ -381,36 +393,27 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--er
 .era-stagger > *:nth-child(4) { animation-delay: 90ms; }
 .era-stagger > *:nth-child(n+5) { animation: none; }
 
-@keyframes era-ambient {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-}
-.era-premium-ambient {
-  background-size: 180% 180% !important;
-  animation: era-ambient 14s ease-in-out infinite;
-}
-
-@keyframes era-shimmer {
-  0% { background-position: -120% 0; }
-  100% { background-position: 120% 0; }
-}
+/* Opacity only: a moving gradient would repaint every placeholder each frame. */
+@keyframes era-skeleton-pulse { from { opacity: 1; } to { opacity: 0.45; } }
 .era-skeleton {
-  background: linear-gradient(90deg, #1e1b5e 25%, #302c94 50%, #1e1b5e 75%);
-  background-size: 200% 100%;
-  animation: era-shimmer 1.35s ease-in-out infinite;
+  background: #302c94;
+  animation: era-skeleton-pulse 900ms ease-in-out infinite alternate;
   border-radius: var(--era-radius-sm);
 }
 
 @keyframes era-overlay-in { from { opacity: 0; } to { opacity: 1; } }
 .era-overlay-backdrop { position: fixed; inset: 0; background: rgba(11, 10, 46, 0.72); animation: era-overlay-in var(--era-motion-fast); z-index: 40; }
 /* The sheet's own position and the dimming are driven by BottomSheet.tsx. */
-.era-sheet-backdrop { animation: none; background: rgba(11, 10, 46, calc(0.72 * var(--era-sheet-progress, 1))); }
+.era-sheet-backdrop { animation: none; background: none; }
+.era-sheet-dim { position: absolute; inset: 0; will-change: opacity; background: rgba(11, 10, 46, 0.72); }
 .era-sheet-header { margin: 0 -1.25rem; padding: 0.6rem 1.25rem 0.75rem; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
 .era-sheet-grabber { width: 36px; height: 5px; margin: 0 auto 0.9rem; border-radius: var(--era-radius-pill); background: var(--era-border-strong); }
 @keyframes era-modal-in { from { opacity: 0; transform: translateY(8px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .era-modal { animation: era-modal-in var(--era-motion-fast); }
 @keyframes era-toast-in { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
-.era-toast { animation: era-toast-in var(--era-motion-fast); }
+.era-toast { animation: era-toast-in var(--era-motion-fast); transition: opacity 160ms ease-out, transform 160ms ease-out; }
+/* Leaves the way it came. Removal is timed in Toast.tsx. */
+.era-toast[data-leaving="true"] { animation: none; opacity: 0; transform: translateY(-10px); pointer-events: none !important; }
 
 @keyframes era-success-pop {
   0% { transform: scale(.96); opacity: .75; }
@@ -603,8 +606,20 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--er
   font-weight: 800;
   line-height: 1.05;
   letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  hyphenate-limit-chars: 10 4 4;
   text-wrap: balance;
+}
+/* The wide display font turns a long title into a wall: step it down and cap it. */
+.era-typography-feed-card__title[data-long="true"] {
+  font-size: clamp(1.15rem, 5.4vw, 1.5rem);
+  line-height: 1.15;
+  text-wrap: wrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
 }
 .era-typography-feed-card__date {
   margin: 0;
@@ -663,4 +678,17 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--er
 .era-cal-tile { flex: none; width: 60px; height: 66px; border-radius: 18px; background: #ffffff; color: #0b0a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.6); }
 .era-cal-tile__day { font-family: var(--era-font-display); font-weight: 700; font-size: 22px; line-height: 1; color: var(--era-primary); }
 .era-cal-tile__month { margin-top: 3px; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; }
-.era-typography-feed-card--cal .era-typography-feed-card__title { font-size: clamp(1.05rem, 4.8vw, 1.3rem); overflow-wrap: break-word; hyphens: auto; }
+.era-typography-feed-card--cal .era-typography-feed-card__title { font-size: clamp(1.05rem, 4.8vw, 1.3rem); }
+.era-typography-feed-card--cal .era-typography-feed-card__title[data-long="true"] { font-size: clamp(0.95rem, 4.3vw, 1.1rem); }
+
+/* Empty place on a screen: what will be here and what to do next. */
+.era-empty { display: grid; gap: 0.45rem; color: var(--era-text-muted); font-size: 0.875rem; line-height: 1.5; }
+.era-empty--panel { justify-items: center; text-align: center; padding: 1.5rem 1.25rem 1.4rem; border: 1px dashed var(--era-border-strong); border-radius: var(--era-radius-card); text-wrap: balance; }
+.era-empty__icon { width: 48px; height: 48px; margin-bottom: 0.25rem; display: grid; place-items: center; border-radius: 16px; background: #ffffff; color: var(--era-primary); }
+
+/* One white pill that slides under the chosen tab. */
+.era-pill-tabs { position: relative; display: grid; grid-template-columns: repeat(var(--tab-count), minmax(0, 1fr)); padding: 0.3rem; border-radius: var(--era-radius-pill); background: var(--era-surface-2); border: 1px solid var(--era-border); }
+.era-pill-tabs__indicator { position: absolute; top: 0.3rem; bottom: 0.3rem; left: 0.3rem; width: calc((100% - 0.6rem) / var(--tab-count)); border-radius: var(--era-radius-pill); background: #ffffff; transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+.era-pill-tabs button { position: relative; min-width: 0; padding: 0.5rem 0.15rem; border: 0; background: transparent; box-shadow: none; border-radius: var(--era-radius-pill); font-size: 0.75rem; font-weight: 700; color: var(--era-text-secondary); transition: color 120ms ease-out; }
+.era-pill-tabs button[aria-selected="true"] { color: var(--era-primary); }
+@media (hover: hover) and (pointer: fine) { .era-pill-tabs button:hover:not(:disabled) { background: transparent; } }

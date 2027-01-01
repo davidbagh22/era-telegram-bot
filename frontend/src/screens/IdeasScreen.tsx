@@ -74,7 +74,7 @@ export function IdeasScreen({ onOpenProject, onBack }: IdeasScreenProps) {
       <section style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
         <MonoLabel>Черновики</MonoLabel>
         {state.status === "loading" && <SkeletonList count={2} />}
-        {state.status === "error" && <EmptyState text="Не удалось загрузить черновики." />}
+        {state.status === "error" && <EmptyState text="Не удалось загрузить черновики." actionLabel="Повторить" onAction={state.reload} />}
         {state.status === "ready" && drafts.length === 0 && (
           <EmptyState text="Черновиков пока нет — можно начать с одной мысли выше." />
         )}

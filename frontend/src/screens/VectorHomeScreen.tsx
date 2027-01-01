@@ -67,7 +67,7 @@ export function VectorHomeScreen({
     return <div className="era-page" style={{ padding: "1.2rem", display: "grid", gap: "0.8rem" }}>{onBack && <button type="button" onClick={onBack}>← Назад</button>}<SkeletonCard /><SkeletonCard /><SkeletonCard /></div>;
   }
   if (growth.status === "error" || error || !development) {
-    return <StatusBanner title="Не удалось открыть «Мой вектор»" description="Попробуйте открыть раздел ещё раз." />;
+    return <StatusBanner title="Не удалось открыть «Мой вектор»" description="Проверь соединение и попробуй снова." actionLabel="Повторить" onAction={() => { growth.reload(); void loadDevelopment(); }} />;
   }
 
   if (development.consent_required) {
@@ -159,7 +159,7 @@ export function VectorHomeScreen({
 
       <section style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: "0.7rem", alignItems: "center" }}><MonoLabel>Мои цели</MonoLabel><button type="button" className="era-btn-ghost" onClick={() => onNavigate("goals")}>Все →</button></div>
-        {development.current_goal ? <Card onClick={() => onNavigate("goals")}><strong>{development.current_goal.title}</strong><p style={{ margin: "0.3rem 0 0", color: "var(--era-text-secondary)", fontSize: "0.82rem" }}>{development.current_goal.experiment || "Текущий фокус месяца"}</p><span style={{ display: "block", marginTop: "0.45rem", color: "var(--era-violet)", fontWeight: 800, fontSize: "0.8rem" }}>Открыть цель →</span></Card> : <Card onClick={() => onNavigate("goals")}><strong>Выбери один фокус на месяц</strong><p style={{ margin: "0.3rem 0 0", color: "var(--era-text-muted)", fontSize: "0.82rem" }}>Не список обещаний — один реальный эксперимент.</p></Card>}
+        {development.current_goal ? <Card onClick={() => onNavigate("goals")}><strong>{development.current_goal.title}</strong><p style={{ margin: "0.3rem 0 0", color: "var(--era-text-secondary)", fontSize: "0.82rem" }}>{development.current_goal.experiment || "Текущий фокус месяца"}</p><span style={{ display: "block", marginTop: "0.45rem", color: "var(--era-cyan)", fontWeight: 800, fontSize: "0.8rem" }}>Открыть цель →</span></Card> : <Card onClick={() => onNavigate("goals")}><strong>Выбери один фокус на месяц</strong><p style={{ margin: "0.3rem 0 0", color: "var(--era-text-muted)", fontSize: "0.82rem" }}>Не список обещаний — один реальный эксперимент.</p></Card>}
       </section>
 
       <section style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
@@ -170,7 +170,7 @@ export function VectorHomeScreen({
           <Metric label="Результаты в портфолио" value={data.activity.portfolio_items} />
           <Metric label="Баллы за месяц" value={data.points_month} />
         </div>
-        <Card onClick={() => onNavigate("assessments")}><strong>Навыки и исследования</strong><p style={{ margin: "0.3rem 0 0", color: "var(--era-text-muted)", fontSize: "0.82rem" }}>Инструменты, которые помогают увидеть устойчивые особенности и сильные стороны.</p><span style={{ display: "block", marginTop: "0.45rem", color: "var(--era-violet)", fontWeight: 800, fontSize: "0.8rem" }}>Открыть исследования →</span></Card>
+        <Card onClick={() => onNavigate("assessments")}><strong>Навыки и исследования</strong><p style={{ margin: "0.3rem 0 0", color: "var(--era-text-muted)", fontSize: "0.82rem" }}>Инструменты, которые помогают увидеть устойчивые особенности и сильные стороны.</p><span style={{ display: "block", marginTop: "0.45rem", color: "var(--era-cyan)", fontWeight: 800, fontSize: "0.8rem" }}>Открыть исследования →</span></Card>
       </section>
 
       <section style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
@@ -186,7 +186,7 @@ export function VectorHomeScreen({
           else if (nextAction.kind === "task" && nextAction.entity_id) window.location.hash = `#/tasks/${nextAction.entity_id}`;
           else if (nextAction.kind === "opportunity" && nextAction.entity_id) window.location.hash = `#/opportunities/${nextAction.entity_id}`;
           else if (nextAction.kind === "growth") { window.location.hash = "#/progress"; }
-        }}><strong>{nextAction.title}</strong><p style={{ margin: "0.3rem 0 0", color: "var(--era-text-secondary)", fontSize: "0.82rem" }}>{nextAction.description}</p><span style={{ display: "block", marginTop: "0.45rem", color: "var(--era-violet)", fontWeight: 800, fontSize: "0.8rem" }}>Перейти к действию →</span></Card> : <EmptyState text="Сейчас система не видит срочного следующего шага. Выбери одну цель и продолжай подтверждённую активность." />}
+        }}><strong>{nextAction.title}</strong><p style={{ margin: "0.3rem 0 0", color: "var(--era-text-secondary)", fontSize: "0.82rem" }}>{nextAction.description}</p><span style={{ display: "block", marginTop: "0.45rem", color: "var(--era-cyan)", fontWeight: 800, fontSize: "0.8rem" }}>Перейти к действию →</span></Card> : <EmptyState text="Сейчас система не видит срочного следующего шага. Выбери одну цель и продолжай подтверждённую активность." />}
       </section>
 
       <button type="button" onClick={() => onNavigate("privacy")}>Данные и приватность</button>

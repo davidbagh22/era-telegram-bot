@@ -345,7 +345,7 @@ export function ProjectDetail({ projectId, onBack, initialShowWorkspace = false 
 
             {currentHint && (
               <Card style={{ background: "linear-gradient(135deg, rgba(var(--era-accent-rgb), .12), rgba(var(--era-accent-text-rgb), .05)), var(--era-surface)", borderColor: "var(--era-border)" }}>
-                <p style={{ margin: "0 0 0.45rem", color: "var(--era-violet)", fontSize: "var(--era-text-xs)", fontWeight: 850, textTransform: "uppercase" }}>Теория шага</p>
+                <p style={{ margin: "0 0 0.45rem", color: "var(--era-cyan)", fontSize: "var(--era-text-xs)", fontWeight: 850, textTransform: "uppercase" }}>Теория шага</p>
                 <strong style={{ display: "block", lineHeight: 1.45 }}>{currentHint.what}</strong>
                 <p style={{ margin: "0.55rem 0 0", color: "var(--era-text-muted)", lineHeight: 1.55 }}>{currentHint.why}</p>
                 <div style={{ marginTop: "0.75rem", paddingTop: "0.7rem", borderTop: "1px solid var(--era-border)" }}>

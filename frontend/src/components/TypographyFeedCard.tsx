@@ -9,6 +9,8 @@ interface TypographyFeedCardProps {
   style?: CSSProperties;
 }
 
+const LONG_TITLE = 48;
+
 const MONTHS = ["ЯНВ", "ФЕВ", "МАР", "АПР", "МАЙ", "ИЮН", "ИЮЛ", "АВГ", "СЕН", "ОКТ", "НОЯ", "ДЕК"];
 
 function calendarParts(date?: string | null): { day: string; month: string } | null {
@@ -39,7 +41,7 @@ export function TypographyFeedCard({ title, dateLine, date, onClick, style }: Ty
         </span>
       )}
       <span className="era-typography-feed-card__body">
-        <h3 className="era-typography-feed-card__title">{title}</h3>
+        <h3 className="era-typography-feed-card__title" data-long={title.length > LONG_TITLE ? "true" : undefined}>{title}</h3>
         <p className="era-typography-feed-card__date">{dateLine}</p>
       </span>
     </button>

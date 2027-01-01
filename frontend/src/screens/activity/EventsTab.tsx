@@ -14,6 +14,7 @@ import { BottomSheet } from "../../components/BottomSheet";
 import { pluralRu } from "../../utils/plural";
 import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
+import { EventIcon } from "../../components/icons";
 import { MediaRequestButton } from "../../components/MediaRequestButton";
 import { SkeletonList } from "../../components/Skeleton";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -513,7 +514,7 @@ function EventDetail({ event, openSignup, pending, actionError, onRegister, onCa
 
   return (
     <div
-      className="era-page"
+      className="era-page era-wrap-anywhere"
       style={{
         display: "flex",
         flexDirection: "column",
@@ -530,7 +531,7 @@ function EventDetail({ event, openSignup, pending, actionError, onRegister, onCa
             <StatusBadge label={headerBadgeLabel} tone={headerBadgeTone} />
           </div>
         )}
-        <h2 style={{ fontSize: "clamp(1.65rem, 7vw, 2.35rem)", lineHeight: 1.05, margin: 0, overflowWrap: "anywhere", textWrap: "balance" }}>{event.title}</h2>
+        <h2 style={{ fontSize: event.title.length > 48 ? "clamp(1.25rem, 5.6vw, 1.6rem)" : "clamp(1.5rem, 7vw, 2.35rem)", lineHeight: 1.1, margin: 0, overflowWrap: "break-word", hyphens: "auto", textWrap: "balance" }}>{event.title}</h2>
       </div>
 
       <Card style={{ padding: "0.95rem" }}>
@@ -572,8 +573,8 @@ function EventDetail({ event, openSignup, pending, actionError, onRegister, onCa
             {event.program.map((item, index) => (
               <Card key={`${item.title ?? "activity"}-${index}`} style={{ padding: "0.8rem 0.9rem" }}>
                 <div style={{ display: "flex", gap: "0.75rem", alignItems: "flex-start" }}>
-                  {item.time && <strong style={{ minWidth: 48 }}>{item.time}</strong>}
-                  <div>
+                  {item.time && <strong style={{ minWidth: 48, flexShrink: 0 }}>{item.time}</strong>}
+                  <div style={{ minWidth: 0 }}>
                     <strong>{item.title || `Активность ${index + 1}`}</strong>
                     {item.description && <p style={{ margin: "0.25rem 0 0", color: "var(--era-text-muted)", fontSize: "0.86rem" }}>{item.description}</p>}
                     {item.responsible && <p style={{ margin: "0.25rem 0 0", fontSize: "0.8rem" }}>Ведёт: {item.responsible}</p>}
@@ -1009,7 +1010,12 @@ export function EventsTab({ initialItemId, initialScope, canEdit }: EventsTabPro
 
   if (selectedId !== null) {
     if (state.status === "loading") return <SkeletonList count={3} />;
-    if (state.status === "error") return <EmptyState text="Не удалось открыть мероприятие. Проверьте соединение и попробуйте снова." />;
+    if (state.status === "error") return (
+      <div className="era-page" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+        <button type="button" onClick={closeEvent} style={{ alignSelf: "flex-start" }}>← К событиям</button>
+        <EmptyState icon={<EventIcon />} title="Не удалось открыть мероприятие" text="Проверь соединение и попробуй снова." actionLabel="Повторить" onAction={refresh} />
+      </div>
+    );
     if (!selected && (scope !== "all" || deepLinkFallbackTried)) {
       return (
         <div className="era-page" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
@@ -1079,19 +1085,20 @@ export function EventsTab({ initialItemId, initialScope, canEdit }: EventsTabPro
 
       {state.status === "loading" && <SkeletonList count={3} />}
       {state.status === "error" && (
-        <>
-          <EmptyState text="Не удалось загрузить события." />
-          <button type="button" onClick={refresh}>Повторить загрузку</button>
-        </>
+        <EmptyState text="Не удалось загрузить события." actionLabel="Повторить загрузку" onAction={refresh} />
       )}
       {state.status === "ready" && state.data.length === 0 && (
         <EmptyState
+          icon={<EventIcon />}
+          title={scope === "mine" ? "Записей пока нет" : scope === "past" ? "Прошедших пока нет" : "Афиша пока пуста"}
+          actionLabel={scope === "mine" ? "Смотреть всю афишу" : undefined}
+          onAction={() => setScope("all")}
           text={
             scope === "mine"
-              ? "Пока нет ваших записей. Запишитесь на событие в афише — оно появится здесь, в том числе из листа ожидания."
+              ? "Запишись на событие, и оно появится здесь, в том числе из листа ожидания."
               : scope === "past"
-                ? "Прошедших мероприятий пока нет."
-                : "Пока нет событий в этом разделе. Как только появится новое мероприятие, оно будет здесь."
+                ? "Здесь останутся события, которые уже прошли."
+                : "Как только появится новое мероприятие, оно будет здесь."
           }
         />
       )}

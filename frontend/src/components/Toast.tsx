@@ -9,6 +9,7 @@ interface ToastItem {
   id: number;
   tone: NotificationTone;
   message: string;
+  leaving?: boolean;
 }
 
 interface ToastContextValue {
@@ -18,10 +19,10 @@ interface ToastContextValue {
 const ToastContext = createContext<ToastContextValue | null>(null);
 
 const TONE_COLORS: Record<NotificationTone, string> = {
-  signal: "var(--era-violet)",
+  signal: "var(--era-cyan)",
   attention: "var(--era-signal-red)",
   success: "var(--era-success)",
-  system: "var(--era-blue)",
+  system: "var(--era-text-secondary)",
 };
 
 const TONE_LABELS: Record<NotificationTone, string> = {
@@ -32,6 +33,9 @@ const TONE_LABELS: Record<NotificationTone, string> = {
 };
 
 const AUTO_DISMISS_MS = 3500;
+/** Matches the `.era-toast` transition in tokens.css. */
+const LEAVE_MS = 160;
+const MAX_VISIBLE = 3;
 
 export function normalizeToastTone(tone: ToastTone): NotificationTone {
   // Compatibility aliases keep existing call sites safe while the visual
@@ -49,14 +53,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const nextId = useRef(0);
   const timers = useRef(new Map<number, number>());
+  const visible = useRef<number[]>([]);
 
   const dismiss = useCallback((id: number) => {
+    visible.current = visible.current.filter((item) => item !== id);
     const timer = timers.current.get(id);
-    if (timer != null) {
-      window.clearTimeout(timer);
+    if (timer != null) window.clearTimeout(timer);
+    setToasts((current) => current.map((toast) => (toast.id === id ? { ...toast, leaving: true } : toast)));
+    timers.current.set(id, window.setTimeout(() => {
       timers.current.delete(id);
-    }
-    setToasts((current) => current.filter((toast) => toast.id !== id));
+      setToasts((current) => current.filter((toast) => toast.id !== id));
+    }, LEAVE_MS));
   }, []);
 
   const show = useCallback((message: string, tone: ToastTone = "system") => {
@@ -64,6 +71,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToasts((current) => [...current, { id, tone: normalizeToastTone(tone), message }]);
     const timer = window.setTimeout(() => dismiss(id), AUTO_DISMISS_MS);
     timers.current.set(id, timer);
+    visible.current = [...visible.current, id].slice(-MAX_VISIBLE - 1);
+    if (visible.current.length > MAX_VISIBLE) dismiss(visible.current.shift()!);
   }, [dismiss]);
 
   useEffect(() => () => {
@@ -95,6 +104,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={toast.id}
             className="era-toast"
+            data-leaving={toast.leaving ? "true" : undefined}
             role={toast.tone === "attention" ? "alert" : "status"}
             aria-label={`${TONE_LABELS[toast.tone]}: ${toast.message}`}
             style={{

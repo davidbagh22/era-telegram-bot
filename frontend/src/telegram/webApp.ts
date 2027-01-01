@@ -56,6 +56,12 @@ export function getTelegramWebApp(): TelegramWebApp | null {
   return window.Telegram?.WebApp ?? null;
 }
 
+/** Telegram for Android reports its own performance class in the User-Agent:
+ * `Telegram-Android/11.3.3 (Motorola moto g(7); Android 10; SDK 29; LOW)`. */
+export function isLowEndAndroid(userAgent: string = navigator.userAgent): boolean {
+  return /Telegram-Android\/.*;\s*LOW\)/i.test(userAgent);
+}
+
 export function getInitData(): string {
   return getTelegramWebApp()?.initData ?? "";
 }

@@ -81,8 +81,8 @@ export function CertificatesPanel() {
           const pending = pendingLabel === item.label;
           return (
             <Card key={item.label} style={{ padding: "0.85rem" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", alignItems: "flex-start" }}>
-                <div style={{ minWidth: 0 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: "0.75rem", alignItems: "flex-start" }}>
+                <div style={{ flex: "1 1 10rem", minWidth: 0 }}>
                   <strong style={{ display: "block" }}>{item.label}</strong>
                   <span style={{ display: "block", marginTop: 3, color: "var(--era-text-muted)", fontSize: "0.78rem" }}>
                     {item.issuer} · порог {item.points.toLocaleString("ru-RU")} баллов

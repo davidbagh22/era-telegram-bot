@@ -1,5 +1,6 @@
 import { fetchTeams } from "../api/client";
 import { EmptyState } from "../components/EmptyState";
+import { PeopleIcon } from "../components/icons";
 import { MonoLabel } from "../components/MonoLabel";
 import { TypographyFeedCard } from "../components/TypographyFeedCard";
 import { SkeletonList } from "../components/Skeleton";
@@ -45,7 +46,13 @@ export function TeamsScreen({ onOpenProject, onBack }: TeamsScreenProps) {
         <section style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
           <MonoLabel>Мои</MonoLabel>
           {mine.data.length === 0 ? (
-            <EmptyState text="Пока нет своих команд. Можно вступить в открытый набор или предложить идею." />
+            <EmptyState
+              icon={<PeopleIcon />}
+              title="Своей команды пока нет"
+              text="Вступи в открытый набор ниже или собери команду вокруг своей идеи."
+              actionLabel="Предложить идею"
+              onAction={() => { window.location.hash = "#/ideas"; }}
+            />
           ) : (
             mine.data.map((project) => (
               <TypographyFeedCard
