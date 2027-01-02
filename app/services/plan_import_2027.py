@@ -6,14 +6,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, time
+from hashlib import sha256
+from typing import BinaryIO
 
 from openpyxl import load_workbook
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import Task, User
-from app.services.goals_2027_plan import YEREVAN
-from app.services.leader_space import UNITS, create_task, holders, mark, route
+from app.services.goals_2027_plan import POSITIONS, YEREVAN
+from app.services.leader_space import UNITS, create_task, holders, lead_of, mark, name_of, route
 
 SHEET = "Задачи"
 COLUMNS = ("№", "Кому", "Тип", "Задача", "Что сделать", "Предлагаю", "Баллы", "Человек")
@@ -69,7 +71,7 @@ def parse(values: dict) -> Row:
     return Row(int(values["№"]), unit, seat, title, body, end, points, None if seat else places)
 
 
-def read_plan(path: str, now: datetime) -> list[Row]:
+def read_plan(path: str | BinaryIO, now: datetime) -> list[Row]:
     book = load_workbook(path, read_only=True, data_only=True)
     try:
         lines = list(book[SHEET].iter_rows(values_only=True))
@@ -99,14 +101,8 @@ def read_plan(path: str, now: datetime) -> list[Row]:
     return rows
 
 
-async def load_plan(session: AsyncSession, actor: User, people: dict[int, list[str]], now: datetime,
-                    plan: str, rows: list[Row]) -> tuple[list[Row], int]:
-    """Add the missing rows. Returns them and how many tasks reached a person. The caller commits."""
-    if "chair" not in people.get(actor.id, []):
-        raise PlanError("План загружает председатель.")
-    if session.get_bind().dialect.name == "postgresql":
-        await session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": LOCK})
-    # Cancelled and finished tasks count too: a repeated run must not bring them back.
+async def missing(session: AsyncSession, plan: str, rows: list[Row]) -> list[Row]:
+    """Rows that are not loaded yet. Cancelled and finished tasks count too: a repeat must not bring them back."""
     done = {(task.audience_filter_json or {}).get("row") for task in await session.scalars(
         select(Task).where(PLAN == plan))}
     added = [row for row in rows if row.number not in done]
@@ -114,6 +110,46 @@ async def load_plan(session: AsyncSession, actor: User, people: dict[int, list[s
             PLAN.is_(None), Task.audience_filter_json["unit"].as_string().is_not(None),
             Task.title.in_([row.title for row in added])))).all()):
         raise PlanError(f"Такие задачи уже поставлены вручную: {', '.join(sorted(set(same)))}")
+    return added
+
+
+async def preview(session: AsyncSession, people: dict[int, list[str]], plan: str, rows: list[Row]) -> tuple[str, str | None]:
+    """Who gets what if the plan is loaded now, and a stamp of exactly this picture. Writes nothing."""
+    added, seats = await missing(session, plan, rows), holders(people)
+    if not added:
+        return "Этот план уже загружен целиком. Добавлять нечего.", None
+    groups: dict[tuple[int | None, str], list[Row]] = {}
+    for row in added:
+        uid = seats.get(row.seat) if row.seat else lead_of(row.unit, seats)
+        groups.setdefault((uid, "" if uid else row.seat or UNITS[row.unit].seats[0]), []).append(row)
+    names = {user.id: name_of(user) for user in await session.scalars(
+        select(User).where(User.id.in_([uid for uid, _ in groups if uid])))}
+    told, own, waiting = [], [], []
+    for (uid, seat), items in groups.items():
+        count = f"{len(items)}, первый срок {min(row.deadline for row in items):%d.%m}"
+        if not uid:
+            waiting.append(f"• {POSITIONS[seat][0]}: {count}")
+        elif uid == seats.get("chair"):
+            own.append(f"Ваши задачи, без сообщения: {count}")
+        else:
+            told.append(f"• {names.get(uid)}: {count}")
+    parts = [f"План на полугодие, новых задач: {len(added)}. Пока ничего не загружено и не отправлено.",
+             "\n".join(["Сразу получат одно сообщение со списком:", *told]) if told else "Сейчас сообщение не получит никто.",
+             *own, *(["\n".join(["Ждут назначения, человек получит их вместе с должностью:", *waiting])] if waiting else [])]
+    stamp = sha256(repr([(key, items) for key, items in groups.items()]).encode()).hexdigest()[:12]
+    return "\n\n".join(parts), stamp
+
+
+async def load_plan(session: AsyncSession, actor: User, people: dict[int, list[str]], now: datetime,
+                    plan: str, rows: list[Row], stamp: str | None = None) -> tuple[list[Row], int]:
+    """Add the missing rows. Returns them and how many tasks reached a person. The caller commits."""
+    if "chair" not in people.get(actor.id, []):
+        raise PlanError("План загружает председатель.")
+    if session.get_bind().dialect.name == "postgresql":
+        await session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": LOCK})
+    if stamp and (await preview(session, people, plan, rows))[1] != stamp:
+        raise PlanError("С момента показа что-то изменилось. Пришлите файл ещё раз, я покажу свежий список.")
+    added = await missing(session, plan, rows)
     # Only the chair is known here, so nobody gets a message per task: route() below sends one per person.
     alone = {actor.id: people[actor.id]}
     for row in added:

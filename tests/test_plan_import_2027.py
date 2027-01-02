@@ -1,12 +1,18 @@
 """Plan load over isolated SQLite: all-or-nothing check, no repeats, one message per leader."""
 import tempfile
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+from aiogram.dispatcher.event.bases import SkipHandler
 
 from openpyxl import Workbook
 from sqlalchemy import select
 
 from app.database.models import Task, User
+from app.handlers.leader import plan_import
 from app.services.goals_2027 import roster
 from app.services.leader_space import act
 from app.services.plan_import_2027 import COLUMNS, PlanError, load_plan, read_plan
@@ -54,6 +60,43 @@ class PlanTests(base.SpaceTests):
         extra = (5, "Пресс-служба", "Общая", "Афиша", "Сделать", datetime(2027, 2, 1), 40, 1)
         self.assertEqual(await self.load(ROWS), (0, 0))
         self.assertEqual(await self.load([*ROWS, extra]), (1, 1))
+
+    async def test_chair_sees_recipients_before_loading_with_a_button(self):
+        book = Workbook()
+        book.active.title = "Задачи"
+        for line in (COLUMNS, *ROWS):
+            book.active.append(line)
+        buffer = BytesIO()
+        book.save(buffer)
+        bot = SimpleNamespace(download=AsyncMock(side_effect=lambda _: BytesIO(buffer.getvalue())))
+        source = SimpleNamespace(document=SimpleNamespace(file_size=9000), reply=AsyncMock())
+        call = SimpleNamespace(answer=AsyncMock(), data="", message=SimpleNamespace(
+            reply_to_message=source, answer=AsyncMock(), edit_reply_markup=AsyncMock()))
+        chair, other = [await self.db.get(User, uid) for uid in (base.CHAIR, base.DEPUTY)]
+        with patch.object(plan_import, "datetime", SimpleNamespace(now=lambda _: self.now)):
+            with self.assertRaises(SkipHandler):
+                await plan_import.show_plan(source, other, self.db, self.cfg, bot)
+            await plan_import.show_plan(source, chair, self.db, self.cfg, bot)
+            text, markup = source.reply.await_args.args[0], source.reply.await_args.kwargs["reply_markup"]
+            self.assertIn("• Человек 3: 2, первый срок 22.01", text)
+            self.assertIn("Ваши задачи, без сообщения: 1", text)
+            self.assertIn("• Заместитель руководителя департамента проектной деятельности: 1", text)
+            self.assertEqual(list(await self.db.scalars(select(Task))), [])
+
+            call.data = "plan27:go:" + "0" * 12
+            await plan_import.decide(call, chair, self.db, self.cfg, bot)
+            self.assertIn("что-то изменилось", call.message.answer.await_args.args[0])
+            self.assertEqual(list(await self.db.scalars(select(Task))), [])
+            chair, other = [await self.db.get(User, uid) for uid in (base.CHAIR, base.DEPUTY)]
+
+            call.data = markup.inline_keyboard[0][0].callback_data
+            await plan_import.decide(call, other, self.db, self.cfg, bot)
+            self.assertEqual(list(await self.db.scalars(select(Task))), [])
+            await plan_import.decide(call, chair, self.db, self.cfg, bot)
+            self.assertIn("Загружено задач: 4. Уже у людей: 2", call.message.answer.await_args.args[0])
+            self.assertEqual(len(await self.notes(base.PROJECTS)), 1)
+            await plan_import.show_plan(source, chair, self.db, self.cfg, bot)
+            self.assertIn("уже загружен", source.reply.await_args.args[0])
 
     async def test_one_wrong_row_stops_the_whole_plan(self):
         wrong = [(5, "Спорт", *ROWS[2][2:]), (6, *ROWS[0][1:6], 50, 1), (7, *ROWS[2][1:5], datetime(2027, 1, 1), 0, 1),
