@@ -15,7 +15,7 @@ import { useAsync } from "../hooks/useAsync";
 import { useEntranceClass } from "../motion/useEntrance";
 import { CareerPortfolioScreen } from "./CareerPortfolioScreen";
 import { ReferralScreen } from "./ReferralScreen";
-import { formatNumber } from "../utils/number";
+import { CountUp } from "../components/CountUp";
 import { pluralRu } from "../utils/plural";
 import type { PortfolioEntry } from "../types/profile";
 import { EditorBlocks } from "../components/EditorBlocks";
@@ -170,7 +170,7 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
           </div>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.6rem", marginTop: "1rem" }}>
-          <div><strong style={{ display: "block", fontSize: "1.3rem" }}>{formatNumber(data.stats.points ?? 0)}</strong><span style={{ color: "var(--era-text-muted)", fontSize: "0.75rem" }}>баллов</span></div>
+          <div><strong style={{ display: "block", fontSize: "1.3rem" }}><CountUp value={data.stats.points ?? 0} seenKey="era.points.seen" /></strong><span style={{ color: "var(--era-text-muted)", fontSize: "0.75rem" }}>баллов</span></div>
           <div><strong style={{ display: "block", fontSize: "1.3rem" }}>{totalResults}</strong><span style={{ color: "var(--era-text-muted)", fontSize: "0.75rem" }}>{pluralRu(totalResults, "запись", "записи", "записей")} в обзоре</span></div>
         </div>
       </Card>

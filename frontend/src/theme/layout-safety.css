@@ -167,7 +167,9 @@ svg {
   gap: .45rem;
   touch-action: pan-y;
 }
-.era-events-feed .era-typography-feed-card__title {
+.era-events-feed .era-typography-feed-card--event { padding-right: 8rem; min-height: 124px; }
+@media (max-width: 350px) { .era-events-feed .era-typography-feed-card--event { padding-right: 6.4rem; } }
+.era-events-feed .era-typography-feed-card:not(.era-typography-feed-card--event) .era-typography-feed-card__title {
   font-size: clamp(1.25rem, 5.2vw, 1.65rem);
   line-height: 1.12;
   overflow-wrap: break-word;
