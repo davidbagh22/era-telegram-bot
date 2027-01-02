@@ -139,7 +139,7 @@ for (const width of WIDTHS) {
       await expect(page.getByRole("button", { name: /Настройки/ })).toBeVisible();
       await check(page, `profile ${width}/${scale}`);
 
-      await page.getByRole("button", { name: /Моя история/ }).click();
+      await page.getByRole("button", { name: /Мой вклад и история/ }).click();
       await check(page, `profile history ${width}/${scale}`);
       await page.getByRole("button", { name: "← Назад" }).click();
       await page.getByRole("button", { name: /Настройки/ }).click();

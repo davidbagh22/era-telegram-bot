@@ -76,8 +76,15 @@ class VectorTestInviteTests(unittest.IsolatedAsyncioTestCase):
         user = await self.add_user(age=13)
         self.assertEqual(assessments.core_tests_for(user), ["WHO5_RU", "GSE_RU"])
 
-    async def test_mass_invitation_is_off_by_default(self) -> None:
-        self.assertEqual(Settings.model_fields["vector_test_invite_limit"].default, 0)
+    async def test_interests_point_to_contributions_only_when_they_stand_out(self) -> None:
+        fits = assessments.fitting_contributions
+        self.assertEqual(fits({"riasec": {"R": 20, "I": 70, "A": 30, "S": 90, "E": 40, "C": 10}}), ["volunteer", "projects"])
+        self.assertEqual(fits({"riasec": dict.fromkeys("RIASEC", 75)}), [])
+        self.assertEqual(fits({"riasec": {"R": 30, "I": 5, "A": 5, "S": 5, "E": 5, "C": 5}}), [])
+        self.assertEqual(fits(None), [])
+
+    async def test_zero_switches_the_invitation_off(self) -> None:
+        self.assertEqual(Settings.model_fields["vector_test_invite_limit"].default, 4)
         await self.add_user()
         off = SimpleNamespace(vector_test_invite_limit=0, effective_miniapp_url="https://era.test/app/")
         self.assertEqual((await self.run_invites(settings=off)).await_count, 0)

@@ -7,6 +7,7 @@ import {
 import { BottomSheet } from "./BottomSheet";
 import { Card } from "./Card";
 import { MonoLabel } from "./MonoLabel";
+import { useToast } from "./Toast";
 
 const MODE_LABELS: Record<ParticipationState["participation_mode"], string> = {
   ACTIVE: "Обычный",
@@ -17,6 +18,7 @@ const MODE_LABELS: Record<ParticipationState["participation_mode"], string> = {
 };
 
 export function ParticipationModeControl() {
+  const toast = useToast();
   const [state, setState] = useState<ParticipationState | null>(null);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -46,6 +48,8 @@ export function ParticipationModeControl() {
       setState(next);
       setConfirmExit(false);
       setOpen(false);
+    } catch {
+      toast.show("Не удалось сохранить темп. Попробуй ещё раз.", "error");
     } finally {
       setSaving(false);
     }

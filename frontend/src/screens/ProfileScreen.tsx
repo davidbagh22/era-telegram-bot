@@ -18,6 +18,8 @@ import { addToHomeScreen, watchHomeScreenOffer } from "../telegram/webApp";
 import { useEntranceClass } from "../motion/useEntrance";
 import { CareerPortfolioScreen } from "./CareerPortfolioScreen";
 import { PARTICIPANT_CERTIFICATE_POINTS } from "./opportunities/CertificatesPanel";
+import { fetchTestPath } from "../api/development";
+import type { ContributionKind, TestPath } from "../types/development";
 import { ReferralScreen } from "./ReferralScreen";
 import { CountUp } from "../components/CountUp";
 import { pluralRu } from "../utils/plural";
@@ -55,6 +57,16 @@ function PortfolioSection({ title, entries }: { title: string; entries: Portfoli
     </section>
   );
 }
+
+/** Where an empty contribution cell leads: the place to make the first record. */
+const FIRST_STEP: Record<DashboardCell, { label: string; hash: string }> = {
+  projects: { label: "Найти проект", hash: "#/projects" },
+  events: { label: "Выбрать событие", hash: "#/events" },
+  tasks: { label: "Взять задачу", hash: "#/tasks" },
+  volunteer: { label: "Помочь на событии", hash: "#/events" },
+  leadership: { label: "Собрать команду", hash: "#/teams" },
+  achievements: { label: "Мой сертификат", hash: "#/opportunities" },
+};
 
 function SubPage({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
   return (
@@ -100,8 +112,19 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
     [toast],
   );
 
+  const [testPath, setTestPath] = useState<TestPath | null>(null);
+  const [testsFailed, setTestsFailed] = useState(false);
+  const [earnedPoints, setEarnedPoints] = useState(0);
   const vectorEnabled = me.status === "ready" && me.data.features.vector;
   const referralsEnabled = me.status === "ready" && me.data.features.referrals;
+
+  useEffect(() => {
+    if (!vectorEnabled) return;
+    let active = true;
+    // The tests are an extra here: if they cannot load, the rest of «Я» stays usable.
+    void fetchTestPath().then((value) => { if (active) setTestPath(value); }).catch(() => { if (active) setTestsFailed(true); });
+    return () => { active = false; };
+  }, [vectorEnabled]);
 
   // Each inner page starts at its top, not at the scroll of the previous one.
   useEffect(() => { window.scrollTo(0, 0); }, [view, activeCell]);
@@ -159,11 +182,20 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
   // Backend already limits tasks/volunteer to approved submissions; keep a
   // defensive match for both Russian labels and raw English codes.
   const confirmedResult = /выполн|подтвержд|заверш|одобрен|принят|approved|completed|verified|leader_approved/i;
-  const timeline = Object.entries(resultEntries)
-    .flatMap(([group, entries]) => entries.map((entry) => ({ ...entry, group })))
+  const finishedTests = (testPath?.tests ?? []).filter((item) => item.done && item.finished_at).map((item) => ({
+    title: `Тест «${item.title}»`,
+    status: "Пройден",
+    date_label: new Date(item.finished_at!).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" }),
+    group: "tests",
+  }));
+  const fits = new Set<string>(testPath?.fits ?? []);
+  const timeline = [
+    ...Object.entries(resultEntries).flatMap(([group, entries]) => entries.map((entry) => ({ ...entry, group }))),
+    ...finishedTests,
+  ]
     .filter((entry) => Boolean(entry.date_label))
     .filter((entry) => {
-      if (entry.group === "events") return true;
+      if (entry.group === "events" || entry.group === "tests") return true;
       if (entry.group === "tasks" || entry.group === "volunteer") return confirmedResult.test(entry.status);
       if (entry.group === "achievements" || entry.group === "leadership") return true;
       if (entry.group === "projects") return /подтвержд|заверш|вклад|completed|verified/i.test(entry.status);
@@ -184,19 +216,23 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
 
   if (view === "history") {
     return (
-      <SubPage title="Моя история" onBack={() => setView("main")}>
+      <SubPage title="Мой вклад и история" onBack={() => setView("main")}>
       <section>
         <h2 style={{ margin: "0 0 0.7rem", fontSize: "var(--era-text-xl)" }}>Мой вклад и опыт</h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.6rem" }}>
           {DASHBOARD_CELLS.map((cell) => (
-            <button key={cell.key} type="button" onClick={() => setActiveCell(cell.key)} style={{ minHeight: 72, minWidth: 0, textAlign: "left", overflowWrap: "break-word", hyphens: "auto", padding: "0.8rem", borderRadius: "var(--era-radius-md)", background: "var(--era-surface)", border: "1px solid var(--era-border)" }}>
+            <button key={cell.key} type="button" onClick={() => { if (resultEntries[cell.key].length === 0) window.location.hash = FIRST_STEP[cell.key].hash; else setActiveCell(cell.key); }} style={{ minHeight: 72, minWidth: 0, textAlign: "left", overflowWrap: "break-word", hyphens: "auto", padding: "0.8rem", borderRadius: "var(--era-radius-md)", background: "var(--era-surface)", border: fits.has(cell.key) ? "1.5px solid var(--era-primary)" : "1px solid var(--era-border)" }}>
               <strong style={{ display: "block", fontSize: "clamp(0.875rem, 4.1vw, 1rem)" }}>{cell.label}</strong>
               <span style={{ display: "block", marginTop: "0.22rem", color: "var(--era-text-muted)", fontSize: "0.78rem" }}>{resultEntries[cell.key].length === 0
-                ? "Пока нет"
+                ? `${FIRST_STEP[cell.key].label} →`
                 : `${resultEntries[cell.key].length} ${pluralRu(resultEntries[cell.key].length, "запись", "записи", "записей")}`}</span>
+              {fits.has(cell.key) && <span style={{ display: "block", marginTop: "0.35rem", color: "var(--era-cyan)", fontSize: "0.75rem", fontWeight: 700 }}>Тебе подходит</span>}
             </button>
           ))}
         </div>
+        {vectorEnabled && testPath && fits.size === 0 && testPath.next && (
+          <p style={{ margin: "0.7rem 0 0", color: "var(--era-text-muted)", fontSize: "var(--era-text-sm)" }}>Пройди тест «Что мне действительно интересно?», и здесь будет видно, какой вклад тебе ближе.</p>
+        )}
       </section>
 
       <section>
@@ -277,11 +313,11 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
     );
   }
 
-  const points = data.stats.points ?? 0;
+  const points = (data.stats.points ?? 0) + earnedPoints;
   const pointsLeft = PARTICIPANT_CERTIFICATE_POINTS - points;
   const certificateProgress = Math.min(100, Math.max(0, Math.round((points / PARTICIPANT_CERTIFICATE_POINTS) * 100)));
   const menu: { title: string; value?: string; onClick: () => void }[] = [
-    { title: "Моя история", value: totalResults > 0 ? `${totalResults} ${pluralRu(totalResults, "запись", "записи", "записей")}` : undefined, onClick: () => setView("history") },
+    { title: "Мой вклад и история", value: totalResults > 0 ? `${totalResults} ${pluralRu(totalResults, "запись", "записи", "записей")}` : undefined, onClick: () => setView("history") },
     ...(vectorEnabled ? [{ title: "Мой вектор", onClick: () => { window.location.hash = "#/development"; } }] : []),
     { title: "Моё портфолио", onClick: () => setShowPortfolio(true) },
     // The «Открытия» tab was removed (2026-12); its kept entries live here.
@@ -327,7 +363,15 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
         />
       )}
 
-      {vectorEnabled && <VectorTestsCard onOpenVector={() => { window.location.hash = "#/development"; }} />}
+      {vectorEnabled && !testsFailed && (
+        <VectorTestsCard
+          path={testPath}
+          onPath={setTestPath}
+          onPoints={(value) => setEarnedPoints((current) => current + value)}
+          onOpenVector={() => { window.location.hash = "#/development"; }}
+          onOpenContribution={(kind: ContributionKind) => { window.location.hash = FIRST_STEP[kind].hash; }}
+        />
+      )}
 
       {registrations.length > 0 && (
         <section>

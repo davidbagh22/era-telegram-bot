@@ -239,7 +239,7 @@ function AssessmentDetail({
       )}
 
       <details style={{ color: "var(--era-text-muted)", fontSize: "var(--era-text-sm)" }}>
-        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer" }}>О методике и данных</summary>
+        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", gap: "0.4rem", cursor: "pointer", color: "var(--era-cyan)", fontWeight: 700 }}>О методике и данных <span aria-hidden="true">↓</span></summary>
         <p>{item.methodology}</p>
         <p>Источник: {item.source}{item.version ? ` · версия ${item.version}` : ""}</p>
         {item.validation_note ? <p>{item.validation_note}</p> : null}

@@ -5,7 +5,7 @@ from datetime import date, datetime, timezone
 from statistics import mean
 from typing import Any
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.development_models import (
@@ -458,21 +458,49 @@ def core_tests_for(user: User) -> list[str]:
     ]
 
 
-async def completed_core_tests(session: AsyncSession, user_id: int) -> set[str]:
-    return set(
-        (
-            await session.scalars(
-                select(AssessmentDefinition.code)
-                .join(AssessmentVersion, AssessmentVersion.definition_id == AssessmentDefinition.id)
-                .join(AssessmentSession, AssessmentSession.version_id == AssessmentVersion.id)
-                .where(
-                    AssessmentSession.user_id == user_id,
-                    AssessmentSession.status == "completed",
-                    AssessmentDefinition.code.in_(CORE_TEST_CODES),
-                )
+async def completed_core_tests(session: AsyncSession, user_id: int) -> dict[str, datetime | None]:
+    """Finished core tests with the date of the latest attempt. Never carries scores."""
+    rows = (
+        await session.execute(
+            select(AssessmentDefinition.code, func.max(AssessmentSession.completed_at))
+            .join(AssessmentVersion, AssessmentVersion.definition_id == AssessmentDefinition.id)
+            .join(AssessmentSession, AssessmentSession.version_id == AssessmentVersion.id)
+            .where(
+                AssessmentSession.user_id == user_id,
+                AssessmentSession.status == "completed",
+                AssessmentDefinition.code.in_(CORE_TEST_CODES),
             )
-        ).all()
-    )
+            .group_by(AssessmentDefinition.code)
+        )
+    ).all()
+    return {code: finished for code, finished in rows}
+
+
+# Interest scale -> the kind of contribution it usually enjoys. A hint shown only
+# to the participant: it never filters, ranks or reaches organizers.
+CONTRIBUTION_BY_INTEREST = {
+    "R": "tasks",
+    "I": "projects",
+    "A": "events",
+    "S": "volunteer",
+    "E": "leadership",
+    "C": "tasks",
+}
+
+
+def fitting_contributions(interests: dict[str, Any] | None) -> list[str]:
+    """Up to two contribution kinds, or nothing when the interest profile is low or flat."""
+    scores = (interests or {}).get("riasec")
+    if not isinstance(scores, dict) or not scores:
+        return []
+    lowest = min(float(value) for value in scores.values())
+    ordered = sorted(scores.items(), key=lambda item: float(item[1]), reverse=True)
+    result: list[str] = []
+    for scale, value in ordered[:3]:
+        kind = CONTRIBUTION_BY_INTEREST.get(scale)
+        if kind and kind not in result and float(value) >= 50 and float(value) - lowest >= 10:
+            result.append(kind)
+    return result[:2]
 
 
 async def core_test_path(session: AsyncSession, user: User) -> dict[str, Any]:
@@ -483,7 +511,8 @@ async def core_test_path(session: AsyncSession, user: User) -> dict[str, Any]:
     completed = await completed_core_tests(session, user.id)
     codes = core_tests_for(user)
     tests = [
-        {"code": code, "title": ASSESSMENT_BY_CODE[code]["title"], "done": code in completed} for code in codes
+        {"code": code, "title": ASSESSMENT_BY_CODE[code]["title"], "done": code in completed, "finished_at": completed.get(code)}
+        for code in codes
     ]
     next_code = next((code for code in codes if code not in completed), None)
     payload: dict[str, Any] = {

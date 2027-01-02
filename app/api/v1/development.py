@@ -148,9 +148,12 @@ async def core_test_path(
     user: User = Depends(get_current_user), session: AsyncSession = Depends(get_session)
 ) -> dict[str, Any]:
     await assessments.ensure_catalog(session)
+    consented = await dev.has_consent(session, user.id)
+    profile = await session.get(UserVectorProfile, user.id) if consented else None
     return {
-        "consent_required": not await dev.has_consent(session, user.id),
+        "consent_required": not consented,
         **await assessments.core_test_path(session, user),
+        "fits": assessments.fitting_contributions(profile.interests_json if profile else None),
     }
 
 

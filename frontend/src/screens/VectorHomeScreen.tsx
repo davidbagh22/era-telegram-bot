@@ -5,6 +5,7 @@ import { MenuRow } from "../components/MenuRow";
 import { MonoLabel } from "../components/MonoLabel";
 import { SkeletonCard } from "../components/Skeleton";
 import { StatusBanner } from "../components/StatusBanner";
+import { useToast } from "../components/Toast";
 import { VectorRadar } from "../components/VectorRadar";
 import type { DevelopmentHome, VectorDimension } from "../types/development";
 
@@ -24,6 +25,7 @@ export function VectorHomeScreen({
   onBack?: () => void;
 }) {
   const [development, setDevelopment] = useState<DevelopmentHome | null>(null);
+  const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [consentBusy, setConsentBusy] = useState(false);
@@ -73,6 +75,8 @@ export function VectorHomeScreen({
             try {
               await acceptDevelopmentConsent(true);
               await loadDevelopment();
+            } catch {
+              toast.show("Не удалось сохранить согласие. Попробуй ещё раз.", "error");
             } finally {
               setConsentBusy(false);
             }

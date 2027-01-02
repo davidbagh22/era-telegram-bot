@@ -112,9 +112,9 @@ class Settings(BaseSettings):
     # Application PDFs go only to the chair's private chat and do not need member mailings switched on.
     recruitment_2027_chair_delivery_enabled: bool = True
     goals_2027_reminders_enabled: bool = False
-    # Bot invitations to finish the «Мой вектор» tests, at most one a week. A mass send, so the
-    # owner switches it on: 0 = off, 1 = a single message, N = up to N in a row without progress.
-    vector_test_invite_limit: int = Field(default=0, ge=0, le=8)
+    # Bot invitations to finish the «Мой вектор» tests, at most one a week. A mass send, 0 turns
+    # it off, 1 = a single message, N = up to N in a row without progress. Owner chose weekly, 2027-01-02.
+    vector_test_invite_limit: int = Field(default=4, ge=0, le=8)
     goals_2027_digest_hour: int = Field(default=10, ge=0, le=23)
     goals_2027_followup_hour: int = Field(default=17, ge=0, le=23)
     # Position key -> exact chair-approved UserOffice.id, never a Telegram id.
