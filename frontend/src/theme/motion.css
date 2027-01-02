@@ -137,3 +137,22 @@
   .era-orbit-navigator--enter .era-orbit-navigator__center, .era-orbit-navigator--enter .era-orbit-node,
   .era-bottom-nav [aria-current="page"] svg, .era-empty__icon { animation: none !important; }
 }
+
+/* ── «Мои тесты»: a planet per test ─────────────────────────────────────── */
+@keyframes era-test-orbit-turn { to { transform: rotate(360deg); } }
+@keyframes era-test-planet-land { from { opacity: 0; transform: translateY(70px) scale(3); } 70% { opacity: 1; transform: scale(1.5); } to { transform: none; } }
+@keyframes era-test-core-beat { 50% { transform: scale(1.12); } }
+.era-test-orbit { position: relative; width: 104px; height: 104px; flex: 0 0 104px; display: grid; place-items: center; }
+.era-test-orbit__ring { position: absolute; inset: 9px; border: 1.5px dashed var(--era-border-strong); border-radius: 50%; animation: era-test-orbit-turn 36s linear infinite; }
+.era-test-orbit[data-paused="true"] .era-test-orbit__ring { animation-play-state: paused; }
+.era-test-orbit__slot { position: absolute; top: 50%; left: 50%; width: 0; height: 0; }
+.era-test-orbit__planet { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: var(--era-bg); border: 1.5px solid var(--era-border-strong); }
+.era-test-orbit__planet[data-done="true"] { background: radial-gradient(circle at 32% 28%, #fff 0 12%, var(--era-primary) 55%); border-color: #fff; box-shadow: 0 0 12px rgba(var(--era-accent-rgb), 0.75); }
+.era-test-orbit__planet[data-landed="true"] { animation: era-test-planet-land 700ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.era-test-orbit__core { font-family: var(--era-font-display); font-size: 1.35rem; }
+.era-test-orbit__core small { font-size: 0.8rem; color: var(--era-text-muted); }
+.era-test-orbit[data-complete="true"] .era-test-orbit__core { animation: era-test-core-beat 600ms ease-in-out 500ms 2; }
+.era-test-question { animation: era-line-in var(--era-motion-card) backwards; }
+@media (prefers-reduced-motion: reduce) {
+  .era-test-orbit__ring, .era-test-orbit__planet, .era-test-orbit__core, .era-test-question { animation: none !important; }
+}

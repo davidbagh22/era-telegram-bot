@@ -209,27 +209,8 @@ function AssessmentDetail({
   return (
     <div className="era-page" style={{ padding: "1.2rem", display: "grid", gap: 10 }}>
       <Header title={item.title} onBack={onBack} />
-      <Card>
-        <strong>Что покажет</strong>
-        <p>{item.description}</p>
-        <strong>Методика</strong>
-        <p>{item.methodology}</p>
-        <small style={{ color: "var(--era-text-muted)" }}>
-          Источник: {item.source}
-          {item.version ? ` · версия ${item.version}` : ""}
-        </small>
-      </Card>
-
-      {item.validation_note ? (
-        <Card>
-          <strong>О точности</strong>
-          <p>{item.validation_note}</p>
-        </Card>
-      ) : null}
-
-      {item.notice ? (
-        <p style={{ color: "var(--era-text-muted)", margin: 0 }}>{item.notice}</p>
-      ) : null}
+      {item.description ? <p style={{ margin: 0, color: "var(--era-text-secondary)", lineHeight: 1.45 }}>{item.description}</p> : null}
+      {item.notice ? <p style={{ color: "var(--era-text-muted)", fontSize: "var(--era-text-sm)", margin: 0 }}>{item.notice}</p> : null}
 
       {isDerived ? (
         <Card>
@@ -257,12 +238,15 @@ function AssessmentDetail({
         </>
       )}
 
-      <Card>
-        <strong>Что будет с результатами</strong>
-        <p style={{ marginBottom: 0 }}>
+      <details style={{ color: "var(--era-text-muted)", fontSize: "var(--era-text-sm)" }}>
+        <summary style={{ minHeight: 44, display: "flex", alignItems: "center", cursor: "pointer" }}>О методике и данных</summary>
+        <p>{item.methodology}</p>
+        <p>Источник: {item.source}{item.version ? ` · версия ${item.version}` : ""}</p>
+        {item.validation_note ? <p>{item.validation_note}</p> : null}
+        <p>
           Ты видишь полный результат. Команда ЭРА получает только те итоговые показатели развития, которыми ты разрешил делиться. Сырые ответы и личные заметки не используются для рейтинга, отбора в проекты или назначения ролей.
         </p>
-      </Card>
+      </details>
     </div>
   );
 }

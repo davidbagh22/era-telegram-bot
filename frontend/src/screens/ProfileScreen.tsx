@@ -8,9 +8,11 @@ import { BottomSheet } from "../components/BottomSheet";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
 import { ParticipationModeControl } from "../components/ParticipationModeControl";
+import { MenuRow } from "../components/MenuRow";
 import { Skeleton, SkeletonCard } from "../components/Skeleton";
 import { StatusBanner } from "../components/StatusBanner";
 import { useToast } from "../components/Toast";
+import { VectorTestsCard } from "../components/VectorTestsCard";
 import { useAsync } from "../hooks/useAsync";
 import { addToHomeScreen, watchHomeScreenOffer } from "../telegram/webApp";
 import { useEntranceClass } from "../motion/useEntrance";
@@ -51,21 +53,6 @@ function PortfolioSection({ title, entries }: { title: string; entries: Portfoli
         </div>
       )}
     </section>
-  );
-}
-
-/** One line of the grouped menu: a label, an optional value and a chevron. */
-function MenuRow({ title, value, onClick, first = false }: { title: string; value?: string; onClick: () => void; first?: boolean }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{ width: "100%", minHeight: 52, padding: "0.7rem 1rem", display: "flex", alignItems: "center", gap: "0.75rem", textAlign: "left", border: 0, borderTop: first ? 0 : "1px solid var(--era-border)", borderRadius: 0, background: "transparent", boxShadow: "none" }}
-    >
-      <strong style={{ flex: 1, minWidth: 0, overflowWrap: "break-word" }}>{title}</strong>
-      {value && <span style={{ color: "var(--era-text-muted)", fontSize: "var(--era-text-sm)", fontWeight: 500 }}>{value}</span>}
-      <span aria-hidden="true" style={{ color: "var(--era-text-muted)" }}>→</span>
-    </button>
   );
 }
 
@@ -113,6 +100,7 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
     [toast],
   );
 
+  const vectorEnabled = me.status === "ready" && me.data.features.vector;
   const referralsEnabled = me.status === "ready" && me.data.features.referrals;
 
   // Each inner page starts at its top, not at the scroll of the previous one.
@@ -240,16 +228,10 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
       <SubPage title="Настройки" onBack={() => setView("main")}>
         <ParticipationModeControl />
         <AppearanceSettings />
-        <ActionCell title="Предложить в руководство" description="Расскажи, почему ты готов взять ответственность" onClick={() => setNominateOpen(true)} />
-      <section>
-        <h2 style={{ margin: "0 0 0.7rem", fontSize: "var(--era-text-xl)" }}>Данные и конфиденциальность</h2>
-        <Card>
-          <button type="button" disabled={deletionRequested} onClick={() => setDeletionOpen(true)} style={{ color: "var(--era-error)", minHeight: 44, textAlign: "left" }}>
-            {deletionRequested ? "Заявка на удаление отправлена" : "Запросить удаление аккаунта"}
-          </button>
+        <Card style={{ padding: 0, overflow: "hidden" }}>
+          <MenuRow first title="Предложить в руководство" onClick={() => setNominateOpen(true)} />
+          <MenuRow danger title={deletionRequested ? "Заявка на удаление отправлена" : "Запросить удаление аккаунта"} disabled={deletionRequested} onClick={() => setDeletionOpen(true)} />
         </Card>
-      </section>
-
       <BottomSheet open={deletionOpen} onClose={() => setDeletionOpen(false)} title="Запросить удаление аккаунта?">
         <p style={{ margin: "0 0 1rem", color: "var(--era-text-muted)" }}>После проверки личные данные будут обезличены, а аккаунт архивирован.</p>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
@@ -300,6 +282,7 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
   const certificateProgress = Math.min(100, Math.max(0, Math.round((points / PARTICIPANT_CERTIFICATE_POINTS) * 100)));
   const menu: { title: string; value?: string; onClick: () => void }[] = [
     { title: "Моя история", value: totalResults > 0 ? `${totalResults} ${pluralRu(totalResults, "запись", "записи", "записей")}` : undefined, onClick: () => setView("history") },
+    ...(vectorEnabled ? [{ title: "Мой вектор", onClick: () => { window.location.hash = "#/development"; } }] : []),
     { title: "Моё портфолио", onClick: () => setShowPortfolio(true) },
     // The «Открытия» tab was removed (2026-12); its kept entries live here.
     { title: "Рейтинг", onClick: () => { window.location.hash = "#/leaderboard"; } },
@@ -343,6 +326,8 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
           onClick={onEnterWorkspace}
         />
       )}
+
+      {vectorEnabled && <VectorTestsCard onOpenVector={() => { window.location.hash = "#/development"; }} />}
 
       {registrations.length > 0 && (
         <section>
