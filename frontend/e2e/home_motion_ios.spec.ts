@@ -5,6 +5,8 @@ const PARTICIPANT = 900001;
 
 async function openHome(page: Page, opts: { initialActive?: boolean } = {}) {
   await installTelegramStub(page, opts);
+  // These tests cover the CSS orbit; the 3D one is in orbit_3d.spec.ts.
+  await page.addInitScript(() => localStorage.setItem("era.orbit.3d", "off"));
   await page.goto(`/app/?devTelegramId=${PARTICIPANT}#/home`);
   await expect(page.getByRole("heading", { name: "Твоя орбита" })).toBeVisible();
   await page.waitForTimeout(350);

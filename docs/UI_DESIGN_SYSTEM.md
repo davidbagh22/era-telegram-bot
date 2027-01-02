@@ -118,6 +118,15 @@ Source: the `apple-design` skill; exceptions set by the owner are in `AGENTS.md`
 - **Numbers and dates:** `formatNumber` (`utils/number.ts`) and `formatFeedDateLine`, never a raw ISO date.
 - `UserLayout` clears the bottom nav; inside it `--era-page-bottom-safe` is a plain 1.25rem.
 
+## 3D look (2027-01)
+
+- «Орбита» is a real scene: `src/orbit3d` ray-traces five spheres in one fragment shader (no library). DOM keeps labels, focus and fixed hit areas; only `.era-orbit-node__content` follows the spheres. No WebGL2, a software renderer, weak Android or a lost context → the CSS orbit, so never delete it.
+- Node colours come from `--flow-node-rgb` (keep next to `--flow-node`), the core from `--era-accent-rgb`.
+- «Пауза» and reduced motion stop all idle motion and phone tilt; the scene stays as a still frame and still answers the finger.
+- Raised surfaces use the shadow tokens (`--era-shadow-soft/lift/key/white/red/dock`): lit edge, solid side (`--era-side`), contact and ambient shadow. Do not write one-off shadows. Flat text buttons need `box-shadow: none`.
+- `button.era-card` leans towards the finger (`src/motion/pressTilt.ts`).
+- To see the scene without a GPU: `localStorage["era.orbit.3d"] = "force"`; `"off"` keeps the CSS orbit (its motion tests use it).
+
 ## Brand direction
 
 ЭРА's own words: energy, movement, growth, a youth environment,

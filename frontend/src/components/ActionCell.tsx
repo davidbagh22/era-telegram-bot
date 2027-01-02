@@ -28,6 +28,7 @@ export function ActionCell({
   return (
     <button
       type="button"
+      className="era-card"
       onClick={onClick}
       aria-current={active ? "page" : undefined}
       style={{
@@ -61,7 +62,7 @@ export function ActionCell({
             justifyContent: "center",
             background: "#ffffff",
             color: "var(--era-primary)",
-            boxShadow: "0 8px 18px -10px rgba(0, 0, 0, 0.55)",
+            boxShadow: "var(--era-shadow-white)",
           }}
         >
           {leading}

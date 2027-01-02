@@ -79,6 +79,7 @@ svg {
   inset: 0.3rem auto 0.3rem 0.3rem;
   border-radius: 1.1rem;
   background: #ffffff;
+  box-shadow: inset 0 -3px 0 #dcd9f2, 0 2px 0 #a9a5d6, 0 6px 14px rgba(0, 0, 0, 0.45);
   pointer-events: none;
   transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -145,7 +146,7 @@ svg {
 .era-discover-copy { color:var(--era-text-secondary); font-size:15px; line-height:1.55; margin:10px 0 0; }
 .era-discover-arrow { display:block; margin-top:14px; color:var(--era-cyan); font-size:24px; }
 .era-discover-tabs { display:flex; gap:4px; padding:4px; border:1px solid var(--era-border); border-radius:999px; background:var(--era-glass); }
-.era-discover-tabs button { flex:1; min-width:0; border:0; border-radius:999px; background:transparent; font-size:12px; padding:10px 5px; }
+.era-discover-tabs button { flex:1; min-width:0; border:0; border-radius:999px; background:transparent; box-shadow:none; font-size:12px; padding:10px 5px; }
 .era-discover-tabs button[aria-pressed="true"] { color:var(--era-cyan); background:var(--era-selected); }
 .era-reader { background:var(--era-surface); padding:24px 20px; border:1px solid var(--era-border); border-radius:24px; }
 .era-reader h1 { font-size:28px; }

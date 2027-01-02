@@ -28,7 +28,7 @@ export function Avatar({ firstName, lastName, size = "md" }: AvatarProps) {
         width: px,
         height: px,
         borderRadius: "50%",
-        background: "var(--era-gradient-signal)",
+        background: "radial-gradient(circle at 32% 24%, rgba(255,255,255,0.75), transparent 26%), radial-gradient(circle at 40% 34%, transparent 45%, rgba(5,4,30,0.5) 100%), var(--era-gradient-signal)",
         boxShadow: `0 0 0 1px rgba(255,255,255,0.5) inset, 0 ${px * 0.12}px ${px * 0.32}px rgba(var(--era-accent-rgb), 0.35)`,
         display: "flex",
         alignItems: "center",

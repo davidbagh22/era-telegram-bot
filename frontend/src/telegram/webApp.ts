@@ -15,7 +15,16 @@ interface TelegramBackButton {
   offClick?: (callback: () => void) => void;
 }
 
+interface TelegramDeviceOrientation {
+  /** Radians. */
+  beta?: number | null;
+  gamma?: number | null;
+  start?: (params: { refresh_rate?: number; need_absolute?: boolean }) => void;
+  stop?: () => void;
+}
+
 interface TelegramWebApp {
+  DeviceOrientation?: TelegramDeviceOrientation;
   initData: string;
   ready: () => void;
   expand: () => void;
@@ -23,6 +32,7 @@ interface TelegramWebApp {
   themeParams: Record<string, string | undefined>;
   onEvent: (eventType: string, callback: () => void) => void;
   offEvent?: (eventType: string, callback: () => void) => void;
+  isVersionAtLeast?: (version: string) => boolean;
   isActive?: boolean;
   isExpanded?: boolean;
   viewportStableHeight?: number;

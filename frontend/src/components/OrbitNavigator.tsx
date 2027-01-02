@@ -1,4 +1,6 @@
+import { useRef } from "react";
 import { useMotionPreference } from "../motion/MotionPreference";
+import { useOrbit3d } from "../orbit3d/useOrbit3d";
 import { selectionHaptic } from "../telegram/webApp";
 import { OpportunitiesIcon, EventIcon, IdeaIcon, ProjectsIcon } from "./icons";
 
@@ -15,17 +17,24 @@ interface OrbitNavigatorProps {
   onSelect: (node: OrbitNodeKey) => void;
 }
 
-/** Interactive home orbit: centre ЭРА + four stable glass nodes. */
+/** Interactive home orbit: centre ЭРА + four nodes. Real 3D where the GPU allows
+ * it (src/orbit3d); the CSS orbit below is the fallback and keeps the same buttons. */
 export function OrbitNavigator({ onSelect }: OrbitNavigatorProps) {
   const { motionAllowed } = useMotionPreference();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const live3d = useOrbit3d(rootRef, canvasRef, motionAllowed);
 
   return (
     <div
+      ref={rootRef}
       className="era-orbit-navigator"
+      data-3d={live3d ? "true" : undefined}
       role="navigation"
       aria-label="Твоя орбита"
       data-paused={motionAllowed ? "false" : "true"}
     >
+      <canvas ref={canvasRef} className="era-orbit-canvas" aria-hidden="true" />
       <svg className="era-orbit-connections" viewBox="0 0 100 100" fill="none" aria-hidden="true">
         <defs><linearGradient id="orbit-light"><stop style={{ stopColor: "var(--era-cyan)" }} stopOpacity=".15" /><stop offset=".5" style={{ stopColor: "var(--era-cyan)" }} /><stop offset="1" style={{ stopColor: "var(--era-primary)" }} stopOpacity=".25" /></linearGradient></defs>
         <circle cx="50" cy="50" r="37" />

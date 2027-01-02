@@ -58,12 +58,18 @@
     #12103f;
   --era-scrim: rgba(11, 10, 46, 0.76);
 
-  --era-shadow-soft: 0 8px 28px rgba(0, 0, 0, 0.18);
-  --era-shadow-lift: 0 12px 36px rgba(0, 0, 0, 0.24);
-  --era-shadow-floating: 0 12px 36px rgba(0, 0, 0, 0.24);
-  --era-shadow-dock: 0 10px 32px rgba(0, 0, 0, 0.32);
-  --era-shadow-overlay: 0 -16px 48px rgba(0, 0, 0, 0.3);
-  --era-shadow-red: 0 8px 24px rgba(var(--era-accent-rgb), 0.22);
+  /* Depth: every raised surface is a slab lit from above. Order: lit top edge,
+   * shaded bottom edge, solid side, contact shadow, ambient shadow. */
+  --era-side: #2f2a8c;
+  --era-shadow-soft: inset 0 1px 0 rgba(214, 211, 255, 0.24), inset 0 -10px 18px -12px rgba(0, 0, 0, 0.5), 0 4px 0 var(--era-side), 0 6px 8px rgba(0, 0, 0, 0.32), 0 18px 30px -10px rgba(0, 0, 0, 0.55);
+  --era-shadow-lift: inset 0 1px 0 rgba(214, 211, 255, 0.3), inset 0 -12px 20px -12px rgba(0, 0, 0, 0.5), 0 6px 0 var(--era-side), 0 9px 12px rgba(0, 0, 0, 0.36), 0 28px 44px -12px rgba(0, 0, 0, 0.65);
+  --era-shadow-floating: var(--era-shadow-lift);
+  --era-shadow-dock: inset 0 1px 0 rgba(214, 211, 255, 0.34), inset 0 -10px 16px -10px rgba(0, 0, 0, 0.55), 0 5px 0 #070520, 0 18px 34px rgba(0, 0, 0, 0.6);
+  --era-shadow-overlay: inset 0 1px 0 rgba(214, 211, 255, 0.34), 0 -18px 50px rgba(0, 0, 0, 0.5);
+  --era-shadow-key: inset 0 1px 0 rgba(214, 211, 255, 0.26), 0 3px 0 var(--era-side), 0 6px 12px rgba(0, 0, 0, 0.34);
+  --era-shadow-key-down: inset 0 2px 5px rgba(0, 0, 0, 0.45), 0 1px 0 var(--era-side);
+  --era-shadow-white: inset 0 -3px 0 #dcd9f2, 0 3px 0 #a9a5d6, 0 6px 12px rgba(0, 0, 0, 0.4);
+  --era-shadow-red: inset 0 1px 0 rgba(255, 255, 255, 0.5), inset 0 -8px 14px -8px rgba(0, 0, 0, 0.35), 0 4px 0 color-mix(in srgb, var(--era-primary) 52%, #000000), 0 12px 24px -4px rgba(var(--era-accent-rgb), 0.42);
 
   --era-glow-violet: 0 0 0 1px rgba(var(--era-accent-text-rgb), 0.16);
   --era-glow-hot: 0 0 0 1px rgba(142, 136, 255, 0.16);
@@ -239,7 +245,7 @@ button:focus-visible { outline: 2px solid var(--era-focus); outline-offset: 2px;
     background: var(--era-surface-2);
   }
   .era-btn-primary:hover:not(:disabled) {
-    box-shadow: 0 10px 24px rgba(var(--era-accent-rgb), 0.28);
+    box-shadow: var(--era-shadow-red);
   }
   .era-card[role="button"]:hover,
   button.era-card:hover {
@@ -502,7 +508,7 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--er
   max-height: 400px;
   bottom: 4%;
   left: -18%;
-  background: radial-gradient(circle, rgba(255, 105, 45, 0.4) 0%, rgba(255, 105, 45, 0.14) 44%, transparent 72%);
+  background: radial-gradient(circle, rgba(108, 99, 255, 0.4) 0%, rgba(108, 99, 255, 0.14) 44%, transparent 72%);
   animation-name: era-orbit-drift-alt;
   animation-duration: 15s;
   animation-timing-function: ease-in-out;
@@ -652,10 +658,10 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--er
   }
 }
 
-.era-orbit-node--people { --flow-node: #6c63ff; }
-.era-orbit-node--events { --flow-node: #4f46e5; }
-.era-orbit-node--ideas { --flow-node: #8e88ff; }
-.era-orbit-node--teams { --flow-node: #3d36c9; }
+.era-orbit-node--people { --flow-node: #6c63ff; --flow-node-rgb: 108,99,255; }
+.era-orbit-node--events { --flow-node: #4f46e5; --flow-node-rgb: 79,70,229; }
+.era-orbit-node--ideas { --flow-node: #8e88ff; --flow-node-rgb: 142,136,255; }
+.era-orbit-node--teams { --flow-node: #3d36c9; --flow-node-rgb: 61,54,201; }
 .era-orbit-node__shell { background: radial-gradient(ellipse at 22% 12%, color-mix(in srgb, var(--flow-node, #6c63ff) 64%, transparent), transparent 64%), radial-gradient(ellipse at 90% 90%, #2a25a0, transparent 68%), #1e1b5e; }
 .era-typography-feed-card { background: radial-gradient(ellipse at 100% 0%, #8c1629, transparent 58%), linear-gradient(125deg, #1e1b5e, #12103f 65%, #2a25a0); }
 
@@ -670,12 +676,16 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--er
   --era-surface: #f2f1fb;
   --era-surface-2: #e8e7f5;
   --era-ring-track: #e8e7f5;
+  --era-side: #a9a5d6;
+  --era-shadow-soft: inset 0 1px 0 #ffffff, 0 3px 0 #c9c6e6, 0 6px 10px rgba(11, 10, 46, 0.14);
+  --era-shadow-lift: inset 0 -5px 0 #e3e1f6, 0 6px 0 #a9a5d6, 0 9px 12px rgba(0, 0, 0, 0.36), 0 28px 44px -12px rgba(0, 0, 0, 0.65);
+  --era-shadow-key: inset 0 1px 0 #ffffff, 0 3px 0 #b9b5df, 0 5px 10px rgba(11, 10, 46, 0.16);
   color: #0b0a2e;
 }
 /* Calendar tile on feed cards: white "tear-off" date. */
 .era-typography-feed-card--cal { flex-direction: row; align-items: center; justify-content: flex-start; gap: 0.9rem; min-height: 0; }
 .era-typography-feed-card__body { display: flex; flex-direction: column; gap: 0.45rem; min-width: 0; flex: 1; }
-.era-cal-tile { flex: none; width: 60px; height: 66px; border-radius: 18px; background: #ffffff; color: #0b0a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.6); }
+.era-cal-tile { flex: none; width: 60px; height: 66px; border-radius: 18px; background: #ffffff; color: #0b0a2e; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: var(--era-shadow-white); }
 .era-cal-tile__day { font-family: var(--era-font-display); font-weight: 700; font-size: 22px; line-height: 1; color: var(--era-primary); }
 .era-cal-tile__month { margin-top: 3px; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; }
 .era-typography-feed-card--cal .era-typography-feed-card__title { font-size: clamp(1.05rem, 4.8vw, 1.3rem); }
@@ -684,11 +694,49 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--er
 /* Empty place on a screen: what will be here and what to do next. */
 .era-empty { display: grid; gap: 0.45rem; color: var(--era-text-muted); font-size: 0.875rem; line-height: 1.5; }
 .era-empty--panel { justify-items: center; text-align: center; padding: 1.5rem 1.25rem 1.4rem; border: 1px dashed var(--era-border-strong); border-radius: var(--era-radius-card); text-wrap: balance; }
-.era-empty__icon { width: 48px; height: 48px; margin-bottom: 0.25rem; display: grid; place-items: center; border-radius: 16px; background: #ffffff; color: var(--era-primary); }
+.era-empty__icon { width: 48px; height: 48px; margin-bottom: 0.25rem; display: grid; place-items: center; border-radius: 16px; background: #ffffff; color: var(--era-primary); box-shadow: var(--era-shadow-white); }
 
 /* One white pill that slides under the chosen tab. */
 .era-pill-tabs { position: relative; display: grid; grid-template-columns: repeat(var(--tab-count), minmax(0, 1fr)); padding: 0.3rem; border-radius: var(--era-radius-pill); background: var(--era-surface-2); border: 1px solid var(--era-border); }
-.era-pill-tabs__indicator { position: absolute; top: 0.3rem; bottom: 0.3rem; left: 0.3rem; width: calc((100% - 0.6rem) / var(--tab-count)); border-radius: var(--era-radius-pill); background: #ffffff; transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+.era-pill-tabs__indicator { position: absolute; top: 0.3rem; bottom: 0.3rem; left: 0.3rem; width: calc((100% - 0.6rem) / var(--tab-count)); border-radius: var(--era-radius-pill); background: #ffffff; box-shadow: inset 0 -2px 0 #dcd9f2, 0 2px 0 #a9a5d6, 0 5px 10px rgba(0, 0, 0, 0.4); transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1); }
 .era-pill-tabs button { position: relative; min-width: 0; padding: 0.5rem 0.15rem; border: 0; background: transparent; box-shadow: none; border-radius: var(--era-radius-pill); font-size: 0.75rem; font-weight: 700; color: var(--era-text-secondary); transition: color 120ms ease-out; }
 .era-pill-tabs button[aria-selected="true"] { color: var(--era-primary); }
 @media (hover: hover) and (pointer: fine) { .era-pill-tabs button:hover:not(:disabled) { background: transparent; } }
+
+/* Real 3D orbit (src/orbit3d): the canvas paints the volume, the DOM keeps text and hit areas. */
+.era-orbit-canvas { position: absolute; left: -1.15rem; top: -1.5rem; width: calc(100% + 2.3rem); height: calc(100% + 3rem); max-width: none; z-index: 1; pointer-events: none; opacity: 0; }
+.era-orbit-navigator[data-3d="true"] { touch-action: pan-y; }
+.era-orbit-navigator[data-3d="true"] .era-orbit-canvas { opacity: 1; animation: era-screen-in 320ms ease-out; }
+.era-orbit-navigator[data-3d="true"] :is(.era-orbit-connections, .era-orbit-navigator__ring, .era-orbit-node__shell) { visibility: hidden; animation: none; }
+.era-orbit-navigator[data-3d="true"] .era-orbit-navigator__center { background: none; border: 0; box-shadow: none; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55), 0 0 14px rgba(0, 0, 0, 0.45); }
+.era-orbit-navigator[data-3d="true"] .era-orbit-navigator__center::after { display: none; }
+.era-orbit-navigator[data-3d="true"] .era-orbit-node { touch-action: pan-y; }
+.era-orbit-navigator[data-3d="true"] .era-orbit-node__content { animation: none; transition: none; scale: none; text-shadow: 0 1px 2px rgba(5, 4, 30, 0.7), 0 0 12px rgba(5, 4, 30, 0.55); }
+.era-orbit-navigator[data-3d="true"] .era-orbit-node__hint { color: #ffffff; max-width: 10em; }
+.era-orbit-navigator[data-3d="true"] .era-orbit-node:focus-visible { outline-offset: -4px; }
+
+/* Depth for controls. A press pushes the key down into its side. */
+button { box-shadow: var(--era-shadow-key); }
+button:is([style*="background: transparent"], [style*="background: none"]) { box-shadow: none; }
+button:active:not(:disabled) { transform: translateY(2px) scale(0.98); }
+/* :where keeps this weaker than any class that flattens its button. */
+button:where(:active:not(:disabled):not([style*="background: transparent"]):not([style*="background: none"])) { box-shadow: var(--era-shadow-key-down); }
+.era-btn-primary { box-shadow: var(--era-shadow-red); }
+.era-btn-primary:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.35), 0 1px 0 color-mix(in srgb, var(--era-primary) 52%, #000000); }
+.era-btn-secondary { box-shadow: var(--era-shadow-key); }
+/* A link styled as the main button centres its text like a real button. */
+a.era-btn-primary { display: inline-flex; align-items: center; justify-content: center; text-align: center; text-decoration: none; }
+
+/* Cards lean towards the finger (src/motion/pressTilt.ts). */
+.era-card[data-tilt] { transform: perspective(620px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateZ(-14px) !important; }
+
+/* A small planet rises behind the corner of every feed card. */
+.era-typography-feed-card { position: relative; overflow: hidden; isolation: isolate; }
+.era-typography-feed-card::before { content: ""; position: absolute; z-index: -1; right: -34px; top: -40px; width: 124px; height: 124px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 32% 62%, rgba(255, 255, 255, 0.2), transparent 20%), radial-gradient(circle at 36% 66%, color-mix(in srgb, var(--era-primary) 72%, #12103f), color-mix(in srgb, var(--era-primary) 26%, #0b0a2e) 62%, #0b0a2e 100%); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5); }
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .era-typography-feed-card { animation: era-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 90%; }
+  }
+}
+@keyframes era-rise { from { scale: 0.9; translate: 0 22px; } to { scale: 1; translate: 0 0; } }
