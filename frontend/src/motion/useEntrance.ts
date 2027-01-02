@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
-const ENTRANCE_MS = 520;
+// Longest delay (5 × 45 ms) + the 420 ms rise of `era-card-in`, with a margin.
+const ENTRANCE_MS = 720;
 
 /**
  * Class list for a screen root that plays its staggered entrance exactly once.

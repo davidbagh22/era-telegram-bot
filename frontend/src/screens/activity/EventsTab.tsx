@@ -18,6 +18,8 @@ import { EventIcon } from "../../components/icons";
 import { MediaRequestButton } from "../../components/MediaRequestButton";
 import { SkeletonList } from "../../components/Skeleton";
 import { StatusBadge } from "../../components/StatusBadge";
+import { Celebration } from "../../components/Celebration";
+import { EventObject } from "../../components/EventObject";
 import { TypographyFeedCard } from "../../components/TypographyFeedCard";
 import { useToast } from "../../components/Toast";
 import { useAsync } from "../../hooks/useAsync";
@@ -435,16 +437,15 @@ export function EventPoster({ event, compact = false }: { event: EventItem; comp
       style={{
         height,
         borderRadius: compact ? "0.85rem" : "1.25rem",
-        background: "radial-gradient(circle at 80% 20%, rgba(255,255,255,.16), transparent 32%), var(--era-gradient-signal)",
-        display: "flex",
-        alignItems: "flex-end",
-        padding: compact ? "1rem" : "1.25rem",
+        background: "radial-gradient(60% 70% at 50% 46%, rgba(108,99,255,.5), transparent 72%), linear-gradient(120deg, #17135a, #0c0a33)",
+        display: "grid",
+        placeItems: "center",
         boxSizing: "border-box",
         overflow: "hidden",
-        border: "1px solid rgba(255,255,255,.14)",
+        border: "1px solid #3a33a0",
       }}
     >
-      <span style={{ fontSize: compact ? "2rem" : "3rem", fontWeight: 900, opacity: 0.95, color: "var(--era-on-primary)" }}>ЭРА</span>
+      <div style={{ width: compact ? 150 : 215 }}><EventObject title={event.title} /></div>
     </div>
   );
 }
@@ -979,6 +980,7 @@ export function EventsTab({ initialItemId, initialScope, canEdit }: EventsTabPro
       <BottomSheet open={registrationSuccess !== null} onClose={() => setRegistrationSuccess(null)} title="Место за вами">
         {registrationSuccess && (
           <div className="era-success-state" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+            <Celebration title={registrationSuccess.title} />
             <div style={{ display: "flex", flexDirection: "column", gap: ".25rem" }}>
               <strong style={{ fontSize: "var(--era-text-lg)" }}>{registrationSuccess.title}</strong>
               <span style={{ color: "var(--era-text-muted)" }}>{formatDate(registrationSuccess.event_date)} · {registrationSuccess.event_time}</span>

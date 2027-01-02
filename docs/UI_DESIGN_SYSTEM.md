@@ -118,6 +118,12 @@ Source: the `apple-design` skill; exceptions set by the owner are in `AGENTS.md`
 - **Numbers and dates:** `formatNumber` (`utils/number.ts`) and `formatFeedDateLine`, never a raw ISO date.
 - `UserLayout` clears the bottom nav; inside it `--era-page-bottom-safe` is a plain 1.25rem.
 
+## Event objects and motion (2027-01)
+
+- Афиша, Home and the event page show a metallic 3D object chosen by the event title (`components/EventObject.tsx`, pre-rendered WebP in `assets/event3d`, about 10 KB each). Other feed cards stay without one. The owner rejected planets and thick «slab» cards: keep surfaces flat, volume belongs to objects.
+- Idle loops run only under `:root[data-motion="on"]` (set by `MotionPreference`), so «Пауза», a hidden app and weak Android stop them. Every new animation also needs the reduced-motion rule at the end of `motion.css`.
+- Entrances: `.era-stagger` for lists, the orbit fly-out once per launch, `CountUp` for points, `Celebration` only for a booked place.
+
 ## Brand direction
 
 ЭРА's own words: energy, movement, growth, a youth environment,

@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useMotionPreference } from "../motion/MotionPreference";
 import { selectionHaptic } from "../telegram/webApp";
 import { OpportunitiesIcon, EventIcon, IdeaIcon, ProjectsIcon } from "./icons";
@@ -11,6 +12,9 @@ const NODES: { key: OrbitNodeKey; label: string; hint: string; className: string
   { key: "teams", label: "Команды", hint: "Проекты", className: "era-orbit-node--teams" },
 ];
 
+/** The fly-out from the centre plays once per launch, not on every return to Home. */
+let introduced = false;
+
 interface OrbitNavigatorProps {
   onSelect: (node: OrbitNodeKey) => void;
 }
@@ -18,10 +22,12 @@ interface OrbitNavigatorProps {
 /** Interactive home orbit: centre ЭРА + four stable glass nodes. */
 export function OrbitNavigator({ onSelect }: OrbitNavigatorProps) {
   const { motionAllowed } = useMotionPreference();
+  const [entering] = useState(!introduced);
+  useEffect(() => { introduced = true; }, []);
 
   return (
     <div
-      className="era-orbit-navigator"
+      className={entering ? "era-orbit-navigator era-orbit-navigator--enter" : "era-orbit-navigator"}
       role="navigation"
       aria-label="Твоя орбита"
       data-paused={motionAllowed ? "false" : "true"}

@@ -155,6 +155,11 @@ export function MotionPreferenceProvider({ children }: { children: ReactNode }) 
   }, []);
 
   const motionAllowed = liveBackground && !reducedMotion && documentVisible && telegramActive;
+
+  // Lets CSS run idle loops (3D objects) only while motion is allowed.
+  useEffect(() => {
+    document.documentElement.dataset.motion = motionAllowed ? "on" : "off";
+  }, [motionAllowed]);
   const pauseReason: MotionPauseReason = reducedMotion
     ? "reduced-motion"
     : !liveBackground
