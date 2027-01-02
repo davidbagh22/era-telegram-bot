@@ -639,7 +639,8 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
             RecruitmentDelivery.user_id == CHAIR).order_by(RecruitmentDelivery.id))
         self.assertIn("я" * 1900, full.text)
         self.assertNotIn("file", full.payload)
-        self.assertEqual(attached.payload, {"file": {"type": "document", "id": "d"}})
+        # The file keeps the task and its sender: if Telegram refuses it, the sender is told.
+        self.assertEqual(attached.payload, {"file": {"type": "document", "id": "d"}, "task": tid, "from": PRESS})
         self.assertEqual(len((await self.db.get(Task, tid)).audience_filter_json["answer"]), 1900)
 
     async def test_only_a_leader_is_taken_from_tasks_to_the_space(self):

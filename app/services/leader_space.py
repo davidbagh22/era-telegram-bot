@@ -169,7 +169,8 @@ async def tell(session: AsyncSession, uid: int | None, key: str, text: str, acto
         if len(text) > CAPTION:
             # Telegram allows 1024 characters under an attachment: a long text goes first, the file follows.
             queue_message(session, key, user, "space", text, payload=payload)
-            key, text, payload = f"{key}:file", "Файл к сообщению выше", {}
+            key, text, payload = f"{key}:file", "Файл к сообщению выше", {
+                k: payload[k] for k in ("task", "from") if k in payload}
         payload = {**payload, **attached}
     queue_message(session, key, user, "space", text, payload=payload)
 

@@ -97,12 +97,18 @@ def reminder_time(deadline: datetime | None, now: datetime) -> datetime | None:
     return next((due - gap for gap in (timedelta(days=1), timedelta(hours=3)) if due - gap > now), None)
 
 
-async def _in_leaders_digest(session: AsyncSession, settings: Settings | None, person: User) -> bool:
+async def _in_leaders_digest(session: AsyncSession, settings: Settings | None, person: User,
+                             deadline: datetime | None) -> bool:
     """Seat holders of 2027 already get a day-before notice, see goals_2027_reminders."""
-    if settings is None or not getattr(settings, "goals_2027_reminders_enabled", False):
+    if settings is None or deadline is None or not getattr(settings, "goals_2027_reminders_enabled", False):
         return False
+    from app.services.feature_flags import Feature, feature_enabled
     from app.services.goals_2027 import roster
-    from app.services.goals_2027_plan import YEREVAN
+    from app.services.goals_2027_plan import END, START, YEREVAN
+    due = deadline if deadline.tzinfo else deadline.replace(tzinfo=timezone.utc)
+    if (not START <= due.astimezone(YEREVAN).date() <= END
+            or not feature_enabled(settings, Feature.GOALS_2027, person.telegram_id)):
+        return False
     return person.id in await roster(session, settings, datetime.now(YEREVAN).date())
 
 
@@ -419,7 +425,7 @@ async def create_assigned_task(
         creator_id=creator.id,
         deadline=deadline,
         points=points,
-        remind_at=None if await _in_leaders_digest(session, settings, assignee)
+        remind_at=None if await _in_leaders_digest(session, settings, assignee, deadline)
         else reminder_time(deadline, datetime.now(timezone.utc)),
     )
     session.add(task)

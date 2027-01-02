@@ -26,6 +26,18 @@ def test_author_decides_on_an_application_in_the_chat():
         "leader:taskapp:accept:7:2", "leader:taskapp:reject:7:2"]
 
 
+def test_digest_replaces_the_ordinary_reminder_only_where_it_really_comes():
+    def covered(deadline, feature="ALL"):
+        cfg = SimpleNamespace(goals_2027_reminders_enabled=True, feature_goals_2027=feature, feature_tester_ids="")
+        with patch("app.services.goals_2027.roster", new=AsyncMock(return_value={2: ["press"]})), \
+                patch("app.services.feature_flags.feature_enabled", return_value=feature == "ALL"):
+            return asyncio.run(service._in_leaders_digest(None, cfg, person(2), deadline))
+    assert covered(NOW)
+    assert not covered(datetime(2027, 7, 5, tzinfo=timezone.utc))
+    assert not covered(NOW, "TESTERS")
+    assert not covered(None)
+
+
 def test_group_button_is_an_ordinary_link():
     button = service.group_task_button(SimpleNamespace(bot_username="era_bot"), 7).inline_keyboard[0][0]
     assert button.web_app is None and button.url == "https://t.me/era_bot?startapp=task_7"
