@@ -71,13 +71,16 @@ ACTION = {"done": "done", "say": "comment"}
 CANCEL = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Не сейчас", callback_data="space:stop")]])
 
 
-async def answerable(session: AsyncSession, settings: Settings, user: User | None, task_id: int, action: str):
+async def answerable(session: AsyncSession, settings: Settings, user: User | None, task_id: int, action: str,
+                     album: bool = False):
     """The task and the current roster, if this person may answer now. People outside the roster answer their own task."""
     if not user or user.is_blocked or user.is_archived or settings.feature_goals_2027 == "OFF":
         return None, {}
     people = await roster(session, settings, datetime.now(YEREVAN).date())
     task = await session.scalar(select(Task).where(Task.id == task_id, space.UNIT.is_not(None)))
-    allowed = task and space.visible(task, user.id, people) and action in space.actions(task, user.id, people)
+    allowed = task and space.visible(task, user.id, people) and (
+        action in space.actions(task, user.id, people)
+        or album and space.adds_to_result(task, user.id, datetime.now(YEREVAN)))
     return (task if allowed else None), people
 
 
@@ -93,8 +96,8 @@ async def start_reply(call: CallbackQuery, user: User | None, session: AsyncSess
     await state.set_data({"task_id": task.id, "action": ACTION[kind]})
     await call.answer()
     await call.message.answer(
-        f"{task.title}\n\n" + ("Напишите одним сообщением, что сделано. Можно добавить ссылку на результат."
-                               if kind == "done" else "Напишите одним сообщением, что передать."),
+        f"{task.title}\n\n" + ("Пришлите результат одним сообщением: текст, фото, файл или ссылку."
+                               if kind == "done" else "Напишите сообщение. Можно приложить фото или файл."),
         reply_markup=CANCEL, parse_mode=None)
 
 
@@ -120,30 +123,75 @@ async def leave_reply(message: Message, state: FSMContext) -> None:
     raise SkipHandler
 
 
+def attachment(message: Message) -> dict | None:
+    if message.photo:
+        return {"type": "photo", "id": message.photo[-1].file_id, "name": "Фото"}
+    # An animation also arrives as a document, but Telegram does not let it be resent as one.
+    if message.document and not message.animation:
+        return {"type": "document", "id": message.document.file_id, "name": (message.document.file_name or "Файл")[-80:]}
+    return None
+
+
 @router.message(StateFilter(SpaceReplyStates.text), F.chat.type == "private", lambda m: not navigation(m))
 async def send_reply(message: Message, user: User | None, session: AsyncSession, settings: Settings,
                      state: FSMContext) -> None:
-    text = (message.text or "").strip()
-    if not text:
-        await message.answer("Здесь принимаю только текст. Файл или фото загрузите, например, в облако "
-                             "и пришлите ссылку.", reply_markup=CANCEL)
+    data = await state.get_data()
+    group = message.media_group_id
+    rest = bool(data.get("group"))
+    if group and data.get("refused") == group:
+        return  # The album was refused as a whole, the person has been told to send the answer again.
+    if rest and data["group"] != group:
+        # The album is over and this is an ordinary message: it belongs to the rest of the bot.
+        await state.clear()
+        raise SkipHandler
+    text, file = (message.text or message.caption or "").strip(), attachment(message)
+    if group and not rest and (not file or len(text) > LIMIT):
+        await state.update_data(refused=group)
+    if not file and not (message.text or "").strip():
+        await message.answer("Могу принять текст, фото или файл. Видео отправьте как файл или пришлите ссылку.",
+                             reply_markup=CANCEL)
         return
     if len(text) > LIMIT:
         await message.answer(f"Слишком длинно: {len(text)} знаков, можно до {LIMIT}. Сократите, пожалуйста.",
                              reply_markup=CANCEL)
         return
-    data = await state.get_data()
-    await state.clear()
-    task, people = await answerable(session, settings, user, int(data["task_id"]), data["action"])
+    action = data["action"]
+    if group:
+        # Several photos come as separate messages: the first is the answer, the others are added to it.
+        await state.set_data({"task_id": data["task_id"], "action": "comment", "group": group})
+    else:
+        await state.clear()
+    task, people = await answerable(session, settings, user, int(data["task_id"]), action, rest)
+    if task is None and group and action == "done":
+        # Another photo of the same album has just handed in the result.
+        rest, action = True, "comment"
+        task, people = await answerable(session, settings, user, int(data["task_id"]), action, rest)
     if task is None:
-        await message.answer(CLOSED)
+        if not rest:
+            await state.clear()
+            await message.answer(CLOSED)
         return
+    uid, task_id = user.id, task.id
     try:
-        task = await space.act(session, task.id, data["action"], user, people, datetime.now(YEREVAN), text=text)
+        try:
+            task = await space.act(session, task_id, action, user, people, datetime.now(YEREVAN), text=text, file=file,
+                                   album=rest)
+        except space.SpaceDenied:
+            if not group or action != "done":
+                raise
+            # Two photos of one album came at the same moment and the other one was first.
+            await session.rollback()
+            rest, user = True, await session.get(User, uid)
+            await space.act(session, task_id, "comment", user, people, datetime.now(YEREVAN), text=text, file=file,
+                            album=True)
     except (space.SpaceDenied, space.SpaceError) as exc:
         await session.rollback()
-        await message.answer(str(exc))
+        if not rest:
+            await state.clear()
+            await message.answer(str(exc))
         return
     await session.commit()
-    await message.answer("✓ Сообщение отправлено" if data["action"] == "comment" else
+    if rest:
+        return
+    await message.answer("✓ Сообщение отправлено" if action == "comment" else
                          "✓ Результат отправлен на проверку" if task.status == TaskStatus.REVIEW else "✓ Готово, задание закрыто")

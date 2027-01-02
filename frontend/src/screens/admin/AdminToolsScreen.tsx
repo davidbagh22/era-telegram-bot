@@ -57,7 +57,7 @@ export function AdminToolsScreen({
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
               {SECTIONS.filter((item) => item.group === group).map((item) => (
-                <ActionCell key={item.value} title={item.label} description={item.description} leading={item.icon} onClick={() => setSection(item.value)} />
+                <ActionCell key={item.value} title={item.label} description={item.description} onClick={() => setSection(item.value)} />
               ))}
             </div>
           </section>

@@ -386,8 +386,8 @@ export function AdminScreen({ goalsEnabled = false, onTask, space = null }: {
 
             {group === "team" && (
               <AdminTeamHub
-                space={goalsEnabled ? (fallback) => (
-                  <LeaderSpace onTask={onTask} start={start} onStarted={started} onAppoint={() => openTool("offices")} fallback={fallback} />
+                space={goalsEnabled ? (fallback, more) => (
+                  <LeaderSpace onTask={onTask} start={start} onStarted={started} onAppoint={() => openTool("offices")} fallback={fallback} more={more} />
                 ) : undefined}
                 onOpen={(key) => openTool(key)}
                 onCreateLeaderTask={() => openTool("tasks-leaders", { openCreate: true })}

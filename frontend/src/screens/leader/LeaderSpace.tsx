@@ -8,7 +8,7 @@ import type { Space, SpaceLeader, SpaceProject, SpaceTask } from "../../types/le
 import { selectionHaptic } from "../../telegram/webApp";
 import { pluralRu } from "../../utils/plural";
 import { GiveTask } from "./GiveTask";
-import { DECIDE, TaskRow, TaskSheet } from "./TaskSheet";
+import { TaskRow, TaskSheet, waits } from "./TaskSheet";
 import { field, picker, useStep, when } from "./spaceShared";
 import "../goals2027.css";
 import "./leaderSpace.css";
@@ -92,7 +92,7 @@ function ProjectCard({ project, space, refresh, cards }: { project: SpaceProject
   </details>;
 }
 
-type Tab = "mine" | "people" | "feed" | "projects";
+type Tab = "tasks" | "people" | "projects";
 type Cards = (tasks: SpaceTask[]) => ReactNode;
 const tasksText = (n: number) => `${n} ${pluralRu(n, "задача", "задачи", "задач")}`;
 
@@ -153,64 +153,48 @@ function Window({ leader, space, cards, onBack, onGive }: {
   </div>;
 }
 
-function Mine({ space, waiting, cards }: { space: Space; waiting: SpaceTask[]; cards: Cards }) {
-  const rest = space.tasks.filter(t => t.open && !waiting.includes(t));
-  const mine = rest.filter(t => t.for_me);
-  const others = rest.filter(t => !t.for_me);
-  const sent = others.filter(t => t.from_me);
-  return <>
-    <section className="era-desk-group"><h4>Делаю я · {mine.length}</h4>
-      {mine.length ? cards(mine) : <p>Новых задач для вас нет.</p>}</section>
-    {space.units.filter(u => u.mine).map(u => {
-      const area = others.filter(t => t.unit === u.key && !t.from_me);
-      return area.length > 0 && <details key={u.key}><summary>{u.title} <b>{area.length}</b></summary>{cards(area)}</details>;
-    })}
-    {sent.length > 0 && <details><summary>Поручено мной <b>{sent.length}</b></summary>{cards(sent)}</details>}
-  </>;
-}
-
 const yerevanDay = (shift = 0) => picker(new Date(Date.now() + shift * 86_400_000).toISOString()).slice(0, 10);
 const LENSES = {
-  all: { label: "Все", test: () => true },
-  late: { label: "Просрочено", test: (t: SpaceTask) => t.late },
-  review: { label: "Ждут проверки", test: (t: SpaceTask) => t.status === "Ждёт проверки" },
+  all: { label: "Все", test: (t: SpaceTask) => !t.position || t.for_me },
+  mine: { label: "Мои", test: (t: SpaceTask) => t.for_me },
+  given: { label: "Поручил(а) я", test: (t: SpaceTask) => t.from_me && !t.for_me },
+  area: { label: "Моя зона", test: (t: SpaceTask, areas: string[]) => !t.position && !!t.unit && areas.includes(t.unit) },
+  late: { label: "Просрочено", test: (t: SpaceTask) => t.late && (!t.position || t.for_me) },
   free: { label: "Без исполнителя", test: (t: SpaceTask) => !t.who_id },
 } as const;
 type Lens = keyof typeof LENSES;
 
-/** Everything the leaders are doing, in the order in which it is due. */
-function Feed({ space, cards }: { space: Space; cards: Cards }) {
-  const [unit, setUnit] = useState("");
-  const [lens, setLens] = useState<Lens>("all");
-  const feed = space.tasks.filter(t => !t.position && (!unit || t.unit === unit));
-  const open = feed.filter(t => t.open), closed = feed.filter(t => !t.open);
+/** All the work on one list: what waits for this person, then everything in the order in which it is due. */
+function Tasks({ space, cards }: { space: Space; cards: Cards }) {
+  const head = space.can.personal;
+  const [lens, setLens] = useState<Lens>(head ? "all" : "mine");
+  // Heads see every area in «Все», so a separate filter would only repeat it.
+  const areas = head ? [] : space.units.filter(u => u.mine).map(u => u.key);
+  const pass = (t: SpaceTask, key: Lens) => LENSES[key].test(t, areas);
+  const open = space.tasks.filter(t => t.open), closed = space.tasks.filter(t => !t.open && pass(t, lens));
   const today = yerevanDay(), week = yerevanDay(7);
   const group = (t: SpaceTask) => {
     const day = t.due && picker(t.due).slice(0, 10);
-    return t.late ? "Просрочено" : t.status === "Ждёт проверки" ? "Ждут проверки" : !day ? "Без срока"
+    return waits(t) ? "Ждут вашего решения" : t.late ? "Просрочено" : t.status === "Ждёт проверки" ? "На проверке" : !day ? "Без срока"
       : day <= today ? "Сегодня" : day <= week ? "Ближайшие 7 дней" : "Позже";
   };
-  const shown = open.filter(LENSES[lens].test).sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9"));
-  const units = space.units.filter(u => space.tasks.some(t => t.unit === u.key && !t.position));
+  // A decision is never hidden by the filter: somebody is waiting.
+  const shown = open.filter(t => pass(t, lens) || waits(t)).sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9"));
   return <>
     <div className="era-feed-chips" role="group" aria-label="Что показать">
       {(Object.keys(LENSES) as Lens[]).map(key => {
-        const count = open.filter(LENSES[key].test).length;
+        const count = open.filter(t => pass(t, key)).length;
         return (key === "all" || key === lens || count > 0) && <button type="button" key={key} aria-pressed={lens === key}
           onClick={() => { selectionHaptic(); setLens(key); }}>{LENSES[key].label} <b>{count}</b></button>;
       })}
     </div>
-    {units.length > 1 && <select aria-label="Подразделение" value={unit} onChange={e => setUnit(e.target.value)}>
-      <option value="">Все подразделения</option>
-      {units.map(u => <option key={u.key} value={u.key}>{u.title}</option>)}
-    </select>}
-    {["Просрочено", "Сегодня", "Ждут проверки", "Ближайшие 7 дней", "Позже", "Без срока"].map(title => {
+    {["Ждут вашего решения", "Просрочено", "Сегодня", "Ближайшие 7 дней", "Позже", "Без срока", "На проверке"].map(title => {
       const tasks = shown.filter(t => group(t) === title);
       return tasks.length > 0 && <section key={title} className="era-desk-group" data-tone={title === "Просрочено" ? "late" : undefined}>
         <h4>{title} · {tasks.length}</h4>{cards(tasks)}</section>;
     })}
-    {!shown.length && <p>{lens === "all" && !unit ? "Открытых заданий нет." : "Здесь пусто. Выберите другой фильтр."}</p>}
-    {closed.length > 0 && <details><summary>Недавно закрытые и открытые для участников <b>{closed.length}</b></summary>{cards(closed)}</details>}
+    {!shown.length && <p>{lens === "all" ? "Открытых заданий нет." : lens === "mine" ? "Новых заданий для вас нет." : "Здесь пусто. Выберите другой фильтр."}</p>}
+    {closed.length > 0 && <details><summary>Недавно закрытые <b>{closed.length}</b></summary>{cards(closed)}</details>}
   </>;
 }
 
@@ -223,10 +207,12 @@ type Props = {
   onAppoint?: () => void;
   /** Shown to people without a 2027 appointment. */
   fallback?: ReactNode;
+  /** Other tools of this screen, below the space. */
+  more?: ReactNode;
 };
 
 /** One working space for every leader. The position decides what is inside. */
-export function LeaderSpace({ onTask, start = null, onStarted, onAppoint, fallback = null }: Props) {
+export function LeaderSpace({ onTask, start = null, onStarted, onAppoint, fallback = null, more = null }: Props) {
   const { data, refresh, failed, denied } = useGoals2027(spaceApi.board);
   const [chosen, setTab] = useState<Tab | null>(null);
   const [person, setPerson] = useState<number | null>(null);
@@ -236,20 +222,19 @@ export function LeaderSpace({ onTask, start = null, onStarted, onAppoint, fallba
   // The link was sent to somebody whose appointment has ended: the task itself is still theirs.
   useEffect(() => { if (denied && focus) onTask?.(focus); }, [denied, focus, onTask]);
   if (denied) return <>{fallback}</>;
-  if (!data) return failed ? <button type="button" onClick={refresh}>Повторить загрузку задач</button>
+  if (!data) return failed ? <><button type="button" onClick={refresh}>Повторить загрузку задач</button>{more}</>
     : <div role="status" aria-label="Загружаем пространство"><SkeletonList count={3} /></div>;
 
   const me = data.leaders.find(p => p.me);
   const title = (key: string | null) => data.units.find(u => u.key === key)?.title;
   const cards: Cards = tasks => tasks.length > 0 && <div className="era-desk-list">
     {tasks.map(t => <TaskRow key={t.id} task={t} unit={title(t.unit)} onOpen={() => { selectionHaptic(); setFocus(t.id); }} />)}</div>;
-  const waiting = data.tasks.filter(t => t.actions.some(a => DECIDE.includes(a)));
   const opened = data.leaders.find(p => p.id === person);
   const linked = focus ? data.tasks.find(t => t.id === focus) : undefined;
-  const tab = chosen ?? (data.can.personal ? "people" : "mine");
+  const tab = chosen ?? "tasks";
   const give = (to: number[] = []) => setGiving({ open: true, to });
 
-  return <section aria-label="Пространство руководителей" className="h1era era-desk">
+  return <><section aria-label="Пространство руководителей" className="h1era era-desk">
     {opened ? <Window leader={opened} space={data} cards={cards} onBack={() => setPerson(null)} onGive={() => give([opened.id])} /> : <>
       <header className="era-desk-hero">
         {me && <div className="era-desk-person"><Face leader={me} />
@@ -259,19 +244,14 @@ export function LeaderSpace({ onTask, start = null, onStarted, onAppoint, fallba
 
       {focus && !linked && <p role="status">Это задание уже закрыто или вам больше не доступно.</p>}
 
-        {waiting.length > 0 && <section className="era-desk-group" data-tone="decide">
-          <h4>Ждут вашего решения · {waiting.length}</h4>{cards(waiting)}</section>}
         <SegmentedTabs<Tab> active={tab} onChange={setTab} options={[
-          ...(data.can.personal ? [{ value: "people" as const, label: "Люди" }, { value: "mine" as const, label: "Моё" }]
-            : [{ value: "mine" as const, label: "Моё" }, { value: "people" as const, label: "Люди" }]),
-          { value: "feed", label: "Лента" }, { value: "projects", label: "Проекты" }]} />
+          { value: "tasks", label: "Задания" }, { value: "people", label: "Люди" }, { value: "projects", label: "Проекты" }]} />
         <div key={tab} className="era-desk-tab">
-          {tab === "people" && <People space={data} onOpen={setPerson} onAppoint={onAppoint} />}
-          {tab === "mine" && <>
-            <Mine space={data} waiting={waiting} cards={cards} />
+          {tab === "tasks" && <Tasks space={data} cards={cards} />}
+          {tab === "people" && <>
+            <People space={data} onOpen={setPerson} onAppoint={onAppoint} />
             {me && <details><summary>Что мне доступно</summary><ul>{me.rights.map(r => <li key={r}>{r}</li>)}</ul></details>}
           </>}
-          {tab === "feed" && <Feed space={data} cards={cards} />}
           {tab === "projects" && <>
             {data.projects.length ? data.projects.map(p => <ProjectCard key={p.id} project={p} space={data} refresh={refresh} cards={cards} />)
               : <p>Проектов пока нет.</p>}
@@ -282,5 +262,5 @@ export function LeaderSpace({ onTask, start = null, onStarted, onAppoint, fallba
     </>}
     <TaskSheet task={linked} unit={linked && title(linked.unit)} refresh={refresh} onClose={() => setFocus(null)} onTask={onTask} />
     <GiveTask space={data} open={giving.open} to={giving.to} onClose={() => setGiving(g => ({ ...g, open: false }))} refresh={refresh} />
-  </section>;
+  </section>{more}</>;
 }

@@ -79,14 +79,14 @@ export function ActivitySubmissionsPanel({ eventId = null }: { eventId?: number 
                 disabled={busyId === submission.id}
                 onClick={() => handleDecide(submission.id, "approve")}
               >
-                ✅ Принять и начислить
+                Принять и начислить
               </button>
               <button
                 type="button"
                 disabled={busyId === submission.id}
                 onClick={() => handleDecide(submission.id, "reject")}
               >
-                ❌ Отклонить
+                Отклонить
               </button>
             </div>
           </Card>

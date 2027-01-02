@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -10,7 +11,7 @@ from app.api.deps import get_current_user, get_session, get_settings
 from app.config import Settings
 from app.database.community_models import CommunityMissionTemplate, TaskSquad, TaskSubtask
 from app.database.models import Task, TaskParticipant, User
-from app.services import task_service
+from app.services import leader_space, task_service
 from app.services.activity_service import TaskScope, list_tasks
 from app.services.community_mission_service import (
     assign_subtask,
@@ -20,6 +21,9 @@ from app.services.community_mission_service import (
     launched_template_ids,
     list_mission_templates,
 )
+from app.services.feature_flags import Feature, feature_enabled
+from app.services.goals_2027 import roster
+from app.services.goals_2027_plan import YEREVAN
 from app.services.task_presentation_service import (
     TaskContext,
     resolve_task_contexts,
@@ -55,6 +59,8 @@ class TaskOut(BaseModel):
     deliverable: str | None = None
     squad_size: int = 0
     squad_status: str | None = None
+    # Only in the detail answer: this leader answers the task in the leadership space.
+    in_space: bool = False
 
 
 class MissionTemplateOut(BaseModel):
@@ -394,7 +400,13 @@ async def read_task(
     task = await session.get(Task, task_id)
     if task is None or not await task_service.can_view(session, task, user, settings):
         raise HTTPException(status_code=404, detail="task_not_found")
-    return await _to_task_out(session, task, user, settings)
+    out = await _to_task_out(session, task, user, settings)
+    if (task.audience_filter_json or {}).get("unit") and user.role in PRIVILEGED_ROLES and feature_enabled(
+            settings, Feature.GOALS_2027, user.telegram_id):
+        now = datetime.now(YEREVAN)
+        people = await roster(session, settings, now.date())
+        out.in_space = user.id in people and leader_space.visible(task, user.id, people) and leader_space.on_board(task, now)
+    return out
 
 
 @router.post("/{task_id}/claim", response_model=TaskOut)

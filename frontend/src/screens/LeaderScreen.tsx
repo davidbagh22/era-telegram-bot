@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import {
   fetchLeaderActivities,
   fetchLeaderOpenTasks,
@@ -13,6 +13,7 @@ import { OpenTasksTab } from "./leader/OpenTasksTab";
 import { OverviewTab } from "./leader/OverviewTab";
 import { GoalsBoard } from "./leader/GoalsBoard";
 import { LeaderSpace } from "./leader/LeaderSpace";
+import "./panels.css";
 import { WeeklyPulseTab } from "./leader/WeeklyPulseTab";
 
 type LeaderSection = "overview" | "weekly-pulse" | "open-tasks" | "activities" | "media-request" | "goals";
@@ -188,12 +189,12 @@ export function LeaderScreen({ goalsEnabled = false, onTask, space = null }: {
 
   // Home (2026-12): one clear action, then only what needs attention now.
   const metricsReady = !homeLoading || overview !== null;
-  const todo: { key: string; title: string; description: string; count: number; leading: string; open: LeaderSection }[] = [
-    { key: "review", title: "Проверить результаты", description: "Личные задачи ждут вашего решения", count: today.inReview, leading: "✓", open: "overview" },
-    { key: "overdue", title: "Просроченные задачи", description: "Срок прошёл — уточните статус или перенесите", count: today.overdue, leading: "!", open: "overview" },
-    { key: "applications", title: "Заявки на задания", description: "Участники откликнулись на открытое задание", count: today.pendingApplications, leading: "✋", open: "open-tasks" },
-    { key: "activities", title: "Сдачи по событиям", description: "Предпроверка перед начислением баллов", count: today.pendingActivities, leading: "✦", open: "activities" },
-  ].filter((item) => item.count > 0) as { key: string; title: string; description: string; count: number; leading: string; open: LeaderSection }[];
+  const todo: { key: string; title: string; description: string; count: number; open: LeaderSection }[] = [
+    { key: "review", title: "Проверить результаты", description: "Личные задачи ждут вашего решения", count: today.inReview, open: "overview" },
+    { key: "overdue", title: "Просроченные задачи", description: "Срок прошёл — уточните статус или перенесите", count: today.overdue, open: "overview" },
+    { key: "applications", title: "Заявки на задания", description: "Участники откликнулись на открытое задание", count: today.pendingApplications, open: "open-tasks" },
+    { key: "activities", title: "Сдачи по событиям", description: "Предпроверка перед начислением баллов", count: today.pendingActivities, open: "activities" },
+  ].filter((item) => item.count > 0) as { key: string; title: string; description: string; count: number; open: LeaderSection }[];
 
   // People without a 2027 appointment keep the ordinary panel header.
   const classic = (
@@ -247,13 +248,23 @@ export function LeaderScreen({ goalsEnabled = false, onTask, space = null }: {
     </>
   );
 
-  return (
-    <div className="era-page" style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
-      {goalsEnabled
-        ? <LeaderSpace onTask={onTask} start={start} onStarted={started} fallback={classic} />
-        : classic}
+  const tools = <>
+        {SECTIONS.map((item) => (
+          <ActionCell
+            key={item.value}
+            title={item.label}
+            description={item.description}
+            onClick={() => openSection(item.value)}
+          />
+        ))}
+        <ActionCell
+          title="Медиа-запрос"
+          description="Пакет (фото / рилс / полный) и срок для команды Медиа"
+          onClick={() => openSection("media-request")}
+        />
+  </>;
 
-      <Card style={{ display: "grid", gap: "0.65rem" }} aria-label="Нужно сделать">
+  const todoCard = (!goalsEnabled || homeFailed || todo.length > 0) && <Card style={{ display: "grid", gap: "0.65rem" }} aria-label="Нужно сделать">
         <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", alignItems: "center" }}>
           <strong style={{ fontSize: "1.05rem" }}>{goalsEnabled ? "Участники и события" : "Нужно сделать"}</strong>
           {homeFailed && (
@@ -278,35 +289,33 @@ export function LeaderScreen({ goalsEnabled = false, onTask, space = null }: {
             key={item.key}
             title={item.title}
             description={item.description}
-            leading={item.leading}
             badge={item.count}
             onClick={() => openSection(item.open)}
           />
         ))}
-      </Card>
-
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", minWidth: 0 }}>
-        {goalsEnabled && (
-          <ActionCell
-            title="Цели и отчёт"
-            description="Цели полугодия, моя эффективность, протоколы Совета"
-            onClick={() => openSection("goals")}
-          />
-        )}
-        {SECTIONS.map((item) => (
-          <ActionCell
-            key={item.value}
-            title={item.label}
-            description={item.description}
-            onClick={() => openSection(item.value)}
-          />
-        ))}
+      </Card>;
+  const below = (items: ReactNode) => <>
+    {todoCard}
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", minWidth: 0 }}>
+      {goalsEnabled && (
         <ActionCell
-          title="Медиа-запрос"
-          description="Пакет (фото / рилс / полный) и срок для команды Медиа"
-          onClick={() => openSection("media-request")}
+          title="Цели и отчёт"
+          description="Цели полугодия, моя эффективность, протоколы Совета"
+          onClick={() => openSection("goals")}
         />
-      </div>
+      )}
+      {items}
+    </div>
+  </>;
+  // Without a 2027 appointment the tools are the whole panel, so they stay open.
+  const flat = <>{classic}{below(tools)}</>;
+
+  return (
+    <div className="era-page" style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
+      {goalsEnabled
+        ? <LeaderSpace onTask={onTask} start={start} onStarted={started} fallback={flat}
+            more={below(<details className="era-more"><summary>Участники, события и медиа</summary>{tools}</details>)} />
+        : flat}
     </div>
   );
 }

@@ -3,9 +3,9 @@ import { ActionCell } from "../../components/ActionCell";
 import { AdminGroup, AdminSectionHeader } from "../../components/AdminSection";
 import type { AdminToolKey } from "./AdminAllToolsScreen";
 
-type HubItem = { key: AdminToolKey; title: string; description: string; leading: string };
+type HubItem = { key: AdminToolKey; title: string; description: string };
 
-type HubGroup = { id: string; title: string; description: string; leading: string; items: HubItem[] };
+type HubGroup = { id: string; title: string; description: string; items: HubItem[] };
 type HubEntry = HubItem | HubGroup;
 
 const isGroup = (entry: HubEntry): entry is HubGroup => "items" in entry;
@@ -16,24 +16,23 @@ const PARTNERS: HubGroup = {
   id: "partners",
   title: "Партнёры и награды",
   description: "Организации, возможности, сертификаты и аукционы",
-  leading: "🎁",
   items: [
-    { key: "team-contacts", title: "Организации", description: "Партнёры и рабочие контакты", leading: "◇" },
-    { key: "offers", title: "Возможности и награды", description: "Партнёры, сертификаты, награды и аукционы", leading: "🎁" },
+    { key: "team-contacts", title: "Организации", description: "Партнёры и рабочие контакты" },
+    { key: "offers", title: "Возможности и награды", description: "Партнёры, сертификаты, награды и аукционы" },
   ],
 };
 
 const PRIMARY: HubEntry[] = [
-  { key: "participants", title: "Участники", description: "Поиск, профиль, роль, баллы и награды", leading: "👥" },
-  { key: "applications", title: "Заявки", description: "Новые регистрации и решения по ним", leading: "✓" },
-  { key: "projects", title: "Проекты", description: "Создание, модерация, команды и обложки проектов", leading: "◆" },
+  { key: "participants", title: "Участники", description: "Поиск, профиль, роль, баллы и награды" },
+  { key: "applications", title: "Заявки", description: "Новые регистрации и решения по ним" },
+  { key: "projects", title: "Проекты", description: "Создание, модерация, команды и обложки проектов" },
 ];
 
 const MORE: HubEntry[] = [
   PARTNERS,
-  { key: "development", title: "Состояние и развитие", description: "Ежемесячные отметки «Мой вектор»", leading: "↗" },
-  { key: "verification", title: "Проверка состава", description: "Кампании проверки и ручные решения", leading: "◌" },
-  { key: "data-rights", title: "Данные и права", description: "Запросы на удаление персональных данных", leading: "⚿" },
+  { key: "development", title: "Состояние и развитие", description: "Ежемесячные отметки «Мой вектор»" },
+  { key: "verification", title: "Проверка состава", description: "Кампании проверки и ручные решения" },
+  { key: "data-rights", title: "Данные и права", description: "Запросы на удаление персональных данных" },
 ];
 
 export function AdminPeopleHub({
@@ -52,7 +51,6 @@ export function AdminPeopleHub({
           key={item.key}
           title={item.title}
           description={item.description}
-          leading={item.leading}
           badge={item.key === "applications" ? pendingApplications : null}
           onClick={() => onOpen(item.key)}
         />
@@ -65,7 +63,6 @@ export function AdminPeopleHub({
         <ActionCell
           title={group.title}
           description={group.description}
-          leading={group.leading}
           onClick={() => setOpenGroup(expanded ? null : group.id)}
         />
         {expanded && (
@@ -75,7 +72,6 @@ export function AdminPeopleHub({
                 key={tool.key}
                 title={tool.title}
                 description={tool.description}
-                leading={tool.leading}
                 onClick={() => onOpen(tool.key)}
               />
             ))}

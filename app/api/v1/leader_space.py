@@ -1,11 +1,16 @@
 """Leadership space: feed, tasks and requests, projects by direction. Seat holders only."""
+from io import BytesIO
+from pathlib import PurePath
 from datetime import date, datetime, time as clock_time
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from aiogram import Bot
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
+from aiogram.types import BufferedInputFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from app.api.deps import get_current_user
+from app.api.deps import get_bot, get_current_user
 from app.api.feature_gate import require_feature
 from app.api.rate_limit import enforce_rate_limit
 from app.api.v1.goals_2027 import Actor, Config, Now, PositiveId, Roster, Session
@@ -135,6 +140,89 @@ async def step(task_id: PositiveId, body: Step, session: Session, actor: Actor, 
     task = await guarded(space.act(session, task_id, body.action, actor, people, now, text=body.text,
                                    deadline=body.deadline, person_id=body.person_id))
     return {"id": task.id, "status": task.status}
+
+
+MAX_FILE = 10 * 1024 * 1024
+IMAGES = {"image/jpeg": b"\xff\xd8\xff", "image/png": b"\x89PNG\r\n\x1a\n", "image/webp": b"RIFF"}
+NO_TELEGRAM = "Telegram сейчас не принимает файл. Попробуйте ещё раз или отправьте его в чате бота."
+
+
+def image_type(content: bytes) -> str | None:
+    """By the bytes, not by the name or the declared type."""
+    kind = next((mime for mime, head in IMAGES.items() if content.startswith(head)), None)
+    return None if kind == "image/webp" and content[8:12] != b"WEBP" else kind
+
+
+async def keep(bot: Bot | None, user: User, content: bytes, name: str, title: str) -> dict:
+    """The sender gets a copy in the bot chat, and Telegram keeps the file. Nothing is stored in the database."""
+    if bot is None:
+        raise HTTPException(409, NO_TELEGRAM)
+    caption = f"Файл к заданию: {title[:200]}"
+    try:
+        if image_type(content):
+            try:
+                sent = await bot.send_photo(user.telegram_id, BufferedInputFile(content, name), caption=caption, parse_mode=None)
+                return {"type": "photo", "id": sent.photo[-1].file_id, "name": name}
+            except TelegramBadRequest:
+                pass  # too large or too narrow for a photo: goes as a document
+        sent = await bot.send_document(user.telegram_id, BufferedInputFile(content, name), caption=caption, parse_mode=None,
+                                       disable_content_type_detection=True)
+        return {"type": "document", "id": sent.document.file_id, "name": name}
+    except (TelegramAPIError, AttributeError) as exc:
+        raise HTTPException(409, NO_TELEGRAM) from exc
+
+
+@router.post("/tasks/{task_id}/file", dependencies=Limited)
+async def reply_with_file(task_id: PositiveId, session: Session, actor: Actor, people: Roster, now: Now,
+                          action: Annotated[Literal["comment", "done", "return"], Form()],
+                          upload: Annotated[UploadFile, File()], text: Annotated[str, Form(max_length=2000)] = "",
+                          bot: Bot | None = Depends(get_bot)) -> dict:
+    task = await guarded(space.check(session, task_id, action, actor, people))
+    content = await upload.read(MAX_FILE + 1)
+    if not content:
+        raise HTTPException(409, "Файл пустой.")
+    if len(content) > MAX_FILE:
+        raise HTTPException(409, "Файл больше 10 МБ. Отправьте его в чате бота или пришлите ссылку.")
+    name = "".join(c for c in PurePath((upload.filename or "").replace("\\", "/")).name if c.isprintable())[-80:] or "file"
+    file = await keep(bot, actor, content, name, task.title)
+    task = await guarded(space.act(session, task_id, action, actor, people, now, text=text, file=file))
+    return {"id": task.id, "status": task.status}
+
+
+@router.get("/tasks/{task_id}/file/{key}")
+async def picture(task_id: PositiveId, key: str, session: Session, actor: Actor, people: Roster,
+                  bot: Bot | None = Depends(get_bot)) -> Response:
+    """Only pictures are shown on the screen. Every other file is sent to the chat."""
+    file = await guarded(space.find_file(session, task_id, key, actor, people))
+    if bot is None or file["type"] != "photo":
+        raise HTTPException(404, "not_a_picture")
+    buffer = BytesIO()
+    try:
+        await bot.download(file["id"], destination=buffer)
+    except (TelegramAPIError, OSError) as exc:
+        raise HTTPException(502, "telegram_unavailable") from exc
+    mime = image_type(buffer.getvalue())
+    if mime is None:
+        raise HTTPException(404, "not_a_picture")
+    return Response(buffer.getvalue(), media_type=mime, headers={
+        "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"})
+
+
+@router.post("/tasks/{task_id}/file/{key}", dependencies=Limited)
+async def send_to_chat(task_id: PositiveId, key: str, session: Session, actor: Actor, people: Roster,
+                       bot: Bot | None = Depends(get_bot)) -> dict:
+    file = await guarded(space.find_file(session, task_id, key, actor, people))
+    if bot is None:
+        raise HTTPException(409, NO_TELEGRAM)
+    first, second = (bot.send_photo, bot.send_document) if file["type"] == "photo" else (bot.send_document, bot.send_photo)
+    try:
+        try:
+            await first(actor.telegram_id, file["id"])
+        except TelegramBadRequest:
+            await second(actor.telegram_id, file["id"])  # old results do not say which kind the file is
+    except TelegramAPIError as exc:
+        raise HTTPException(409, NO_TELEGRAM) from exc
+    return {"ok": True}
 
 
 async def store(body: ProjectBody, session, actor, people, now, project_id=None) -> dict:

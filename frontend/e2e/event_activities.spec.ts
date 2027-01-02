@@ -27,7 +27,7 @@ test("leader pre-approves an activity submission, then the admin does the final 
     const leaderCard = leaderPage.locator(".era-card", { hasText: ACTIVITY_TITLE });
     await expect(leaderCard).toBeVisible();
     await expect(leaderCard.getByText(SUBMITTER_NAME)).toBeVisible();
-    await leaderCard.getByRole("button", { name: "✅ Принять" }).click();
+    await leaderCard.getByRole("button", { name: "Принять", exact: true }).click();
     await expect(leaderPage.locator(".era-card", { hasText: ACTIVITY_TITLE })).toHaveCount(0);
 
     await enterWorkspace(adminPage, ADMIN_TELEGRAM_ID);
@@ -40,7 +40,7 @@ test("leader pre-approves an activity submission, then the admin does the final 
     const adminCard = adminPage.locator(".era-card", { hasText: ACTIVITY_TITLE });
     await expect(adminCard).toBeVisible();
     await expect(adminCard.getByText("проверено лидером")).toBeVisible();
-    await adminCard.getByRole("button", { name: "✅ Принять и начислить" }).click();
+    await adminCard.getByRole("button", { name: "Принять и начислить" }).click();
     await expect(adminPage.locator(".era-card", { hasText: ACTIVITY_TITLE })).toHaveCount(0);
   } finally {
     await leaderContext.close();
