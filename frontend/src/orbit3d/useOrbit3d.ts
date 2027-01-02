@@ -80,8 +80,10 @@ export function useOrbit3d(rootRef: RefObject<HTMLDivElement>, canvasRef: RefObj
       tints = [accent, ...nodes.map((node) => readRgb(node, "--flow-node-rgb", [0.35, 0.32, 0.9]))].map(underWhiteText);
     };
 
-    const tiltX: Spring = { x: 0, v: 0 };
-    const tiltY: Spring = { x: 0, v: 0 };
+    // Reduced motion: one fixed pose, no response to the finger beyond the normal tap.
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    const tiltX: Spring = { x: 0.04, v: 0 };
+    const tiltY: Spring = { x: -0.06, v: 0 };
     const press: Spring[] = Array.from({ length: 5 }, () => ({ x: 0, v: 0 }));
     const pressed = [0, 0, 0, 0, 0];
     const device = { x: 0, y: 0 };
@@ -150,7 +152,7 @@ export function useOrbit3d(rootRef: RefObject<HTMLDivElement>, canvasRef: RefObj
 
     const drop = () => { drag = null; pressed.fill(0); request(); };
     const onDown = (event: PointerEvent) => {
-      if (drag || event.button !== 0) return;
+      if (drag || event.button !== 0 || reduced?.matches) return;
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dy: 0 };
       const index = nodes.findIndex((node) => node.contains(event.target as Node));
       if (index >= 0) pressed[index + 1] = 1;

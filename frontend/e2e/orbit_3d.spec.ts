@@ -49,6 +49,24 @@ test.describe("3D look", () => {
     await expect.poll(pose).not.toBe(still);
   });
 
+  test("reduced motion keeps one fixed pose even under a drag", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openHome(page);
+    const webgl = await page.evaluate(() => Boolean(document.createElement("canvas").getContext("webgl2")));
+    if (!webgl) return;
+    await expect(page.locator(".era-orbit-navigator")).toHaveAttribute("data-3d", "true");
+    const node = page.locator(".era-orbit-node--events");
+    const pose = () => node.locator(".era-orbit-node__content").evaluate((el: HTMLElement) => el.style.transform);
+    const first = await pose();
+    const box = (await node.boundingBox())!;
+    await page.mouse.move(box.x + 60, box.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(box.x - 20, box.y + 70, { steps: 4 });
+    await page.waitForTimeout(300);
+    expect(await pose()).toBe(first);
+    await page.mouse.up();
+  });
+
   test("a pressed card leans towards the finger and returns", async ({ page }) => {
     await installTelegramStub(page);
     await page.goto("/app/?devTelegramId=900001#/events");
