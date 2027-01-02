@@ -106,6 +106,11 @@ def add_system_jobs(
         scheduler.add_job(report_undelivered, "interval", minutes=5, args=(bot, settings, session_factory),
                           id="recruitment-2027-undelivered", replace_existing=True, max_instances=1, coalesce=True,
                           next_run_time=now, misfire_grace_time=300)
+    if os.getenv("RENDER_SERVICE_ID") == "srv-d91r1j7avr4c73fs8h00" and now.date() == date(2027, 1, 2):
+        from app.services.new_year_2027 import queue_greeting
+        scheduler.add_job(queue_greeting, "interval", minutes=2, args=(settings, session_factory),
+                          id="new-year-2027", replace_existing=True, max_instances=1, coalesce=True,
+                          next_run_time=now, misfire_grace_time=300)
     # Campaign sends stay dormant until ANNIVERSARY_2026_CAMPAIGN / activation gate opens.
     scheduler.add_job(run_campaign, "interval", minutes=1, args=(bot, settings, session_factory), id="anniversary-2026", replace_existing=True, max_instances=1, coalesce=True, next_run_time=now)
     if os.getenv("RENDER_SERVICE_ID") == "srv-d91r1j7avr4c73fs8h00" and date(2026, 11, 19) <= now.date() < date(2026, 11, 23):
