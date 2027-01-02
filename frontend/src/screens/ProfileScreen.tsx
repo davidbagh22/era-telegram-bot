@@ -23,6 +23,7 @@ import { fetchTestPath } from "../api/development";
 import type { ContributionKind, TestPath } from "../types/development";
 import { ReferralScreen } from "./ReferralScreen";
 import { CountUp } from "../components/CountUp";
+import { yerevanTodayIso } from "../utils/feedDate";
 import { plainTitle } from "../utils/plainTitle";
 import { pluralRu } from "../utils/plural";
 import type { PortfolioEntry } from "../types/profile";
@@ -181,7 +182,7 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
     achievements: [...(me.status === "ready" && me.data.features.badges ? data.badges : []), ...data.certificates, ...data.recommendations],
   } satisfies Record<DashboardCell, PortfolioEntry[]>;
   // Only what is still ahead: a past event leaves the list by itself.
-  const startOfToday = new Date().setHours(0, 0, 0, 0);
+  const startOfToday = dateOrder(yerevanTodayIso().split("-").reverse().join("."));
   const upcoming = (data.registrations ?? [])
     .filter((entry) => dateOrder(entry.date_label) >= startOfToday)
     .sort((a, b) => dateOrder(a.date_label) - dateOrder(b.date_label))

@@ -166,8 +166,8 @@
 .era-mascot__eyes { transform-box: fill-box; transform-origin: 50% 50%; }
 :root[data-motion="on"] .era-mascot__body { animation: era-mascot-sway 3.4s ease-in-out infinite; }
 :root[data-motion="on"] .era-mascot__eyes { animation: era-mascot-blink 4.6s linear infinite; }
-.era-mascot[data-mood="joy"] .era-mascot__body, :root[data-motion="on"] .era-mascot[data-mood="joy"] .era-mascot__body { animation: era-mascot-hop 620ms ease-out 2; }
-.era-mascot[data-mood="joy"] .era-mascot__eyes, :root[data-motion="on"] .era-mascot[data-mood="joy"] .era-mascot__eyes { animation: none; }
+:root[data-motion="on"] .era-mascot[data-mood="joy"] .era-mascot__body { animation: era-mascot-hop 620ms ease-out 2; }
+:root[data-motion="on"] .era-mascot[data-mood="joy"] .era-mascot__eyes { animation: none; }
 .era-mascot-line { animation: era-line-in var(--era-motion-card) backwards; }
 
 /* ── Кнопки на «Я» ──────────────────────────────────────────────────────── */

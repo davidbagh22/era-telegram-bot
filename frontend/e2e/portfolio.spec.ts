@@ -114,10 +114,8 @@ test("the Я screen stays one short menu; rare things live in settings", async (
 });
 
 test("only upcoming registrations stay on Я, without emoji; the mascot answers a tap", async ({ page }) => {
-  const label = (days: number) => {
-    const date = new Date(Date.now() + days * 86_400_000);
-    return [date.getDate(), date.getMonth() + 1, date.getFullYear()].map((part) => String(part).padStart(2, "0")).join(".");
-  };
+  // Event dates are Yerevan dates (UTC+4, no DST), wherever the phone is.
+  const label = (days: number) => new Date(Date.now() + days * 86_400_000 + 4 * 3_600_000).toISOString().slice(0, 10).split("-").reverse().join(".");
   const entry = (title: string, days: number) => ({ title, description: "", status: "Зарегистрирован", date_label: label(days), category: "", url: null });
   await page.route("**/api/v1/profile", async (route) => {
     const response = await route.fetch();
