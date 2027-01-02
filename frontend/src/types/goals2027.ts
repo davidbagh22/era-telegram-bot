@@ -16,6 +16,12 @@ export type TeamMember = {
   report: { start: string; result: string | null; next: string[]; help: string | null } | null;
   stats: LeaderRow;
 };
+/** Common goals above the leaders' task feed. */
+export interface GoalsSummary {
+  progress: number; until: string;
+  goals: Board["goals"];
+  mine: Board["positions"];
+}
 export interface Board {
   as_of: string;
   roles: string[];

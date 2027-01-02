@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.database.models import Event, User
+from app.keyboards.participant import open_page_button
 from app.keyboards.bot_shell import ADMIN_HUB_BUTTON
 from app.services.anniversary_registration_service import MENU_BUTTON as ANNIVERSARY_MENU_BUTTON
 from app.services.anniversary_registration_service import MENU_TICKET_BUTTON as ANNIVERSARY_TICKET_BUTTON
@@ -361,4 +362,5 @@ async def finish_event(message: Message, user: User, state: FSMContext, session:
     await audit(session, actor_id=user.id, action="event.submitted.block6", entity_type="event", entity_id=event.id)
     await state.clear()
     await message.answer("Мероприятие отправлено админу на утверждение. Рассылка не уйдёт без двойного подтверждения админа.")
-    await notify_admins(bot, settings, f"📅 Мероприятие на утверждении\n\n#{event.id} {event.title}\n\nДата: {event.event_date:%d.%m.%Y} {event.event_time:%H:%M}\nМесто: {event.location}")
+    await notify_admins(bot, settings, f"📅 Мероприятие на утверждении\n\n#{event.id} {event.title}\n\nДата: {event.event_date:%d.%m.%Y} {event.event_time:%H:%M}\nМесто: {event.location}",
+        reply_markup=open_page_button(settings.effective_miniapp_url, f"admin/events/{event.id}", "Открыть мероприятие"))

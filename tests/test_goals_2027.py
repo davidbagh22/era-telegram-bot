@@ -19,6 +19,7 @@ from app.database.models import (
     AuditLog, Department, Office, PortfolioItem, Project, ProjectMember, Task, TaskDelivery, TaskSubmission, User, UserOffice,
 )
 from app.database.partners import Partner, PartnerInitiative
+from app.database.system_models import NotificationDelivery
 from app.services import department_chats as chats
 from app.services import goals_2027_reminders as reminders
 from app.services.goals_2027 import evaluate, team_progress
@@ -251,6 +252,32 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any("выполнено задач — 1" in text and "Прогресс команды" in text
                             for uid, _, text in messages if uid == 703))
         self.assertFalse(any("эффективность" in text for _, _, text in messages))
+
+    async def test_common_goals_and_own_part_for_the_feed(self):
+        data = (await self.api.get("summary")).json()
+        self.assertEqual(len(data["goals"]), 10)
+        self.assertEqual([m["key"] for m in data["mine"]], ["press"])
+        self.assertTrue(data["mine"][0]["goals"])
+        self.actor = self.users[5]
+        self.assertEqual((await self.api.get("summary")).status_code, 403)
+
+    async def test_digest_survives_a_restart_and_goes_once(self):
+        monday = datetime(2027, 2, 8, 10, tzinfo=YEREVAN)
+        early = {key for _, key, _ in await reminders.due(self.db, self.cfg, monday)}
+        late = {key for _, key, _ in await reminders.due(self.db, self.cfg, monday + timedelta(hours=2, minutes=40))}
+        self.assertTrue(early)
+        self.assertEqual(early, late)
+        self.assertEqual(await reminders.due(self.db, self.cfg, monday + timedelta(hours=3, minutes=1)), [])
+        self.cfg.goals_2027_reminders_enabled, self.cfg.dev_auth_enabled = True, False
+        key = "goals-2027:" + min(early)
+        self.db.add(NotificationDelivery(delivery_key=key, chat_id=703, notification_type="leadership_h1",
+                                         status="sent", payload_hash="old text"))
+        await self.db.commit()
+        with patch.object(reminders, "safe_send_once", new_callable=AsyncMock,
+                          side_effect=RuntimeError("one broken message")) as send:
+            await reminders.send_due(self.bot, self.cfg, async_sessionmaker(self.engine), now=monday)
+        self.assertEqual({c.kwargs["delivery_key"] for c in send.await_args_list},
+                         {"goals-2027:" + k for k in early} - {key})
 
     async def test_private_links_and_final_day_overdue(self):
         self.cfg.miniapp_url = "https://example.invalid/app/"

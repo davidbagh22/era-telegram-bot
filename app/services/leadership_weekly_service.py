@@ -33,6 +33,7 @@ from app.database.models import (
     UserDirection,
     UserOffice,
 )
+from app.utils.deep_links import miniapp_path_url
 from app.services.audit_service import audit
 from app.services.leaders_topics_service import delivery_topic
 from app.services.bot_notification_service import PrimaryAction, send_bot_notification
@@ -762,9 +763,7 @@ async def open_weekly_pulses_job(
             if view.report.submitted_at is not None:
                 continue
             action = (
-                PrimaryAction(label="Заполнить Пульс", url=f"https://t.me/{(await bot.get_me()).username}?start=pulse_connect")
-                if settings.effective_miniapp_url
-                else None
+                await pulse_action(bot, settings) if settings.effective_miniapp_url else None
             )
             await send_bot_notification(
                 bot,
@@ -820,6 +819,15 @@ async def check_weekly_pulses_job(bot: Bot, settings: Settings, session_factory)
         await _check_weekly_cycle(bot,settings,session_factory,cycle_id)
 
 
+async def pulse_action(bot: Bot, settings: Settings) -> PrimaryAction:
+    """In a private chat one tap opens the weekly report itself; without an https address the bot link stays."""
+    url = settings.effective_miniapp_url or ""
+    if url.startswith("https://"):
+        return PrimaryAction(label="Заполнить Пульс", web_app_url=miniapp_path_url(url, "pulse"))
+    return PrimaryAction(label="Заполнить Пульс",
+                         url=f"https://t.me/{(await bot.get_me()).username}?start=pulse_connect")
+
+
 async def _send_cycle_reminder(session, bot, settings, *, user, cycle, stage, body, action):
     import json
     from sqlalchemy.exc import IntegrityError
@@ -835,7 +843,8 @@ async def _send_cycle_reminder(session, bot, settings, *, user, cycle, stage, bo
     row=await session.scalar(select(AppSetting).where(AppSetting.key==setting_key))
     if row is None:
         payload={'body':body,'title':'Пульс недели · ваш отчёт','emoji':'⏳',
-                 'action_url':action.url if action else None}
+                 'action_url':action.url if action else None,
+                 'app_url':action.web_app_url if action else None}
         if receipt:
             from app.services.notification_service import _payload_hash
             text='\n\n'.join(['⏳ Пульс недели · ваш отчёт',body.strip()])
@@ -853,7 +862,8 @@ async def _send_cycle_reminder(session, bot, settings, *, user, cycle, stage, bo
         await session.commit()
     data=json.loads(row.value) if isinstance(row.value,str) else row.value
     return await send_bot_notification(bot,user.telegram_id,title=data['title'],body=data['body'],emoji=data['emoji'],
-        action=PrimaryAction(label='Заполнить Пульс',url=data['action_url']) if data.get('action_url') else None,
+        action=PrimaryAction(label='Заполнить Пульс',url=data.get('action_url'),web_app_url=data.get('app_url'))
+            if data.get('action_url') or data.get('app_url') else None,
         settings=settings,delivery_key=key,notification_type='leadership_weekly_pulse_due')
 
 
@@ -916,8 +926,7 @@ async def _check_weekly_cycle(
                     await _send_cycle_reminder(session,bot,settings,user=user,cycle=cycle,stage=stage,
                         body=(f"Период: {period_start:%d.%m}–{period_end:%d.%m}\n"
                               f"Отправить до {cycle_deadline:%d.%m, %H:%M} ({timezone_label})."),
-                        action=PrimaryAction(label='Заполнить Пульс',
-                            url=f"https://t.me/{(await bot.get_me()).username}?start=pulse_connect"))
+                        action=await pulse_action(bot, settings))
             await session.commit()
             return
 
@@ -940,7 +949,7 @@ async def _check_weekly_cycle(
             if user is None:
                 continue
             action = (
-                PrimaryAction(label="Заполнить еженедельный опрос", web_app_url=settings.effective_miniapp_url)
+                PrimaryAction(label="Заполнить еженедельный опрос", web_app_url=miniapp_path_url(settings.effective_miniapp_url, "pulse"))
                 if settings.effective_miniapp_url
                 else None
             )

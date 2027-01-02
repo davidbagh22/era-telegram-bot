@@ -227,4 +227,6 @@ async def application_finish(
         settings,
         f"Новая заявка в департамент: {department.name}. "
         f"Участник: {user.first_name} {user.last_name or ''}.",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
+            text="Рассмотреть заявки", callback_data="admin:departments")]]),
     )

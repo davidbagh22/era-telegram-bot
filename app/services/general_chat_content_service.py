@@ -39,6 +39,7 @@ from app.database.autocontent_models import (
     GeneralCustomContent,
 )
 from app.database.models import AppSetting
+from app.keyboards.participant import open_page_button
 from app.services.chat_registry_service import list_chat_registry
 from app.services.notification_service import notify_admins
 
@@ -546,7 +547,8 @@ async def _alert_delivery_failure(
         "⚠️ Автоконтент ЭРА не отправлен.\n"
         f"Причина: {code}\n"
         f"Материал: {content_id}\n"
-        "Проверьте Admin Mode → Связь → Автоконтент.",
+        "Проверьте раздел «Автоконтент».",
+        reply_markup=open_page_button(settings.effective_miniapp_url, "admin?comms-autocontent", "Открыть автоконтент"),
     )
 
 

@@ -21,7 +21,7 @@ from app.database.models import (
     User,
 )
 from app.keyboards.common import back_keyboard
-from app.keyboards.participant import rewards_keyboard
+from app.keyboards.participant import open_page_button, rewards_keyboard
 from app.services.notification_service import notify_admins
 from app.services.points_service import total_points
 from app.states.growth import (
@@ -385,6 +385,7 @@ async def portfolio_upload_file(
         f"📎 Новое достижение на проверку #{item.id}\n\n"
         f"Участник: {user.first_name} {user.last_name or ''}\n"
         f"Название: {item.title}",
+        reply_markup=open_page_button(settings.effective_miniapp_url, "admin?career", "Проверить достижение"),
     )
 
 

@@ -35,7 +35,7 @@ class ActivitySubmissionCopyTests(IsolatedAsyncioTestCase):
             new_callable=AsyncMock,
         ) as notify:
             await event_activity_submit(
-                message, user, session, state, SimpleNamespace(), SimpleNamespace(),
+                message, user, session, state, SimpleNamespace(), SimpleNamespace(effective_miniapp_url=""),
             )
         message.answer.assert_awaited_once()
         reply = message.answer.await_args.args[0]

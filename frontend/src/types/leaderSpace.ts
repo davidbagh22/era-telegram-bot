@@ -10,13 +10,15 @@ export interface SpaceUnit {
 export interface SpaceLeader {
   id: number; name: string; me: boolean; posts: string[]; area: string; units: string[]; rights: string[]; can_give: boolean;
   open: number; late: number; review: number;
+  /** Telegram refused the latest message to this person. */
+  unreached?: boolean;
 }
 
 export interface SpaceTask {
   id: number; title: string; text: string; unit: string | null; kind: "task" | "request"; personal: boolean; position: boolean;
   /** Created here: it has actions and a conversation. Older department tasks are answered in «Задания». */
   native: boolean;
-  who: string | null; who_id: number | null; author: string | null; for_me: boolean; from_me: boolean;
+  who: string | null; who_id: number | null; author: string | null; for_me: boolean; from_me: boolean; unreached?: boolean;
   due: string | null; late: boolean; open: boolean; status: string; answer: string | null; points: number; places: number | null; team: { id: number; name: string | null }[]; project: number | null;
   move: { to: string; why: string } | null;
   /** Reminded every day from the start; the last «напомнить сейчас»; messages inside the task. */

@@ -2,12 +2,14 @@
 from collections import defaultdict
 from datetime import datetime, timedelta
 from html import escape
+import logging
 
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 from sqlalchemy import select
 
 from app.database.leadership_models import LeaderChatMembership
 from app.database.models import LeadershipReport, Task, TaskDelivery, User
+from app.database.system_models import NotificationDelivery
 from app.services.feature_flags import Feature, feature_enabled
 from app.services.appointments_2027 import checkpoint_notes
 from app.services.projects_2027 import overdue_reviews
@@ -18,6 +20,17 @@ from app.services.goals_2027_plan import END, START, YEREVAN
 from app.services.notification_service import safe_send_once
 from app.utils.constants import TaskStatus
 from app.utils.deep_links import miniapp_path_url
+
+
+logger = logging.getLogger(__name__)
+WINDOW = timedelta(hours=3)     # a restart or an outage in the morning must not lose the day
+JUST = timedelta(minutes=10)
+
+
+def open_slot(now, hour):
+    """True from the chosen hour until the window closes. The ledger key keeps it one message a day."""
+    start = now.replace(hour=hour, minute=0, second=0, microsecond=0)
+    return start <= now < start + WINDOW
 
 
 def shortcut(settings, key):
@@ -54,7 +67,7 @@ async def summaries(session, notes, now):
         period = "month" if day.day == 1 else "week"
         upcoming = [item for item in personal[period] if item.get("reminders")
                     and day < item["reminders"]["due"].date() <= END
-                    and not now - timedelta(minutes=10) < item["reminders"]["assignee"] <= now]
+                    and not now - WINDOW < item["reminders"]["assignee"] <= now]
         if upcoming:
             lines.append("Ближайшие задачи")
             for item in upcoming[:4]:
@@ -78,8 +91,9 @@ async def due(session, settings, now):
             LeaderChatMembership.leader_chat_id == settings.leaders_chat_id,
             LeaderChatMembership.is_weekly_pulse_eligible.is_(True),
         )))
-    morning = now.hour == settings.goals_2027_digest_hour and now.minute < 15
-    followup = now.hour == settings.goals_2027_followup_hour and now.minute < 15
+    morning = open_slot(now, settings.goals_2027_digest_hour)
+    followup = open_slot(now, settings.goals_2027_followup_hour)
+    slot = settings.goals_2027_digest_hour if morning else settings.goals_2027_followup_hour
     notes = defaultdict(list)
     result = []
     if morning:
@@ -103,7 +117,7 @@ async def due(session, settings, now):
             notes[uid].append("Отчёт недели ещё не отправлен. Заполните его в разделе «Мой отчёт».")
     deputies = [uid for uid, roles in people.items() if "deputy" in roles]
     rows = await session.execute(
-        select(Task.id, Task.assignee_id, Task.title, Task.deadline).where(
+        select(Task.id, Task.assignee_id, Task.title, Task.deadline, Task.created_at).where(
             # Leadership tasks have their own daily reminder, see space_reminders.
             Task.assignee_id.in_(list(people)), Task.deadline.is_not(None), UNIT.is_(None),
             Task.deadline.between(utc(now) - timedelta(days=2), utc(now) + timedelta(days=1)),
@@ -113,13 +127,19 @@ async def due(session, settings, now):
             ).exists(),
         ).order_by(Task.deadline, Task.id)
     )
-    for task_id, owner, title, deadline in rows:
+    for task_id, owner, title, deadline, created in rows:
         local = utc(deadline).astimezone(YEREVAN)
         if not START <= local.date() <= END:
             continue
-        if timedelta(hours=23, minutes=50) < local - now <= timedelta(hours=24):
+        left = local - now
+        # A late notice after an outage is better than none, but a task given less than a day before
+        # its deadline was announced a moment ago.
+        late = timedelta(hours=24) - WINDOW < left <= timedelta(hours=24) - JUST
+        if timedelta(hours=24) - JUST < left <= timedelta(hours=24) or (
+                late and local - utc(created) >= timedelta(hours=24)):
             key = f"24h:{task_id}:{owner}:{int(local.timestamp())}"
-            result.append((owner, key, f"До срока сутки · {title}\n{local:%d.%m в %H:%M} по Еревану"))
+            result.append((owner, key, f"До срока {'меньше суток' if late else 'сутки'} · {title}\n"
+                                       f"{local:%d.%m в %H:%M} по Еревану"))
         if morning and local.date() == day and local > now:
             notes[owner].append(f"Сегодня до {local:%H:%M} · {title}")
         if morning and local.date() == day - timedelta(days=1):
@@ -130,7 +150,7 @@ async def due(session, settings, now):
             text = "ЭРА · " + day.strftime("%d.%m") + "\n\n" + "\n".join(dict.fromkeys(lines))
             if len(text) > 3400:
                 text = text[:3350] + "…\nОстальные задачи — в панели руководства."
-            result.append((uid, f"digest:{day}:{now.hour}:{uid}", text))
+            result.append((uid, f"digest:{day}:{slot}:{uid}", text))
     return [(telegram[uid], key, text) for uid, key, text in result if uid in telegram
             and telegram[uid] > 0 and feature_enabled(settings, Feature.GOALS_2027, telegram[uid])]
 
@@ -145,9 +165,20 @@ async def send_due(bot, settings, session_factory, *, now: datetime | None = Non
         return
     async with session_factory() as session:
         recipients = await due(session, settings, local)
+        # The text changes during the window, so what was already tried is skipped here, before the ledger.
+        tried = set(await session.scalars(select(NotificationDelivery.delivery_key).where(
+            NotificationDelivery.delivery_key.in_(["goals-2027:" + key for _, key, _ in recipients]),
+            ~((NotificationDelivery.status == "failed")
+              & (NotificationDelivery.error_code == "telegram_retry_after")))))
     for telegram_id, key, text in recipients:
-        await safe_send_once(
-            bot, settings, telegram_id, escape(text), parse_mode="HTML", max_attempts=1,
-            notification_type="leadership_h1", delivery_key="goals-2027:" + key,
-            reply_markup=shortcut(settings, key),
-        )
+        if "goals-2027:" + key in tried:
+            continue
+        try:
+            # The next run repeats only what Telegram confirmed it did not accept, with fresh text.
+            await safe_send_once(
+                bot, settings, telegram_id, escape(text), parse_mode="HTML", max_attempts=1,
+                notification_type="leadership_h1", delivery_key="goals-2027:" + key,
+                reply_markup=shortcut(settings, key), refresh_failed_payload=True,
+            )
+        except Exception:  # noqa: BLE001 - one broken message must not stop the others
+            logger.exception("Leadership digest was not sent key=%s", key)

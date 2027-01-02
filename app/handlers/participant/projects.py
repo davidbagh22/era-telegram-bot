@@ -12,6 +12,7 @@ from app.config import Settings
 from app.database.models import Project, User
 from app.keyboards.admin import entity_actions
 from app.keyboards.participant import (
+    with_page,
     project_drafts_keyboard,
     project_menu_keyboard,
     project_question_keyboard,
@@ -316,7 +317,8 @@ async def project_submit(
         f"Формат\n{data.get('format', 'не указан')}\n\n"
         f"Партнёры\n{data.get('partners', 'не определены')}\n\n"
         f"Бюджет\n{data.get('budget', 'не определён')}",
-        reply_markup=entity_actions("project", project.id),
+        reply_markup=with_page(entity_actions("project", project.id), settings.effective_miniapp_url,
+                               f"admin/projects/{project.id}", "Открыть проект"),
     )
 
 

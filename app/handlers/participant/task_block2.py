@@ -8,11 +8,13 @@ from sqlalchemy import select
 
 from app.config import Settings
 from app.database.models import Task, TaskSubmission, User
-from app.keyboards.participant import open_app_button
-from app.services import task_presentation_service, task_service
+from app.keyboards.participant import open_page_button
+from app.services import leader_service, task_presentation_service, task_service
 from app.services.notification_service import (
+    admin_notification_recipients,
     notify_admins,
     safe_answer_media,
+    safe_send,
     safe_send_document,
     safe_send_photo,
     safe_send_video,
@@ -159,7 +161,7 @@ async def tasks_noop(call: CallbackQuery) -> None:
 
 
 @router.callback_query(F.data.startswith("task:join:"))
-async def task_join(call: CallbackQuery, user: User | None, session: AsyncSession) -> None:
+async def task_join(call: CallbackQuery, user: User | None, session: AsyncSession, bot: Bot) -> None:
     await call.answer()
     if not _approved(user):
         return
@@ -186,6 +188,7 @@ async def task_join(call: CallbackQuery, user: User | None, session: AsyncSessio
     if membership and membership.status == 'joined':
         await call.message.answer('✅ Задание в работе. Когда закончите, отправьте результат.', reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text='📤 Отправить результат', callback_data=f'task:result:{task.id}')]]))
         return
+    await leader_service.tell_application(session, bot, task, user)
     await call.message.answer(
         "Заявка отправлена лидеру 🙌\n\nЕсли лидер примет Вас в команду, задача появится как активная в личном кабинете.",
         reply_markup=back_keyboard,
@@ -306,8 +309,14 @@ async def task_result_confirm(call: CallbackQuery, user: User, session: AsyncSes
         bot,
         settings,
         f"📥 Новый результат задания\n\n{task.title}\nУчастник: {user.first_name} {user.last_name or ''}\nTelegram: {telegram}\n\n{submission.text or 'Материал прикреплён файлом'}\n\nПроверка — в приложении ЭРА.",
-        reply_markup=open_app_button(settings.effective_miniapp_url),
+        reply_markup=open_page_button(settings.effective_miniapp_url, "admin?tasks-review", "Проверить результат"),
     )
+    author = await session.get(User, task.creator_id)
+    if author and author.id != user.id and author.telegram_id not in await admin_notification_recipients(settings):
+        await safe_send(bot, author.telegram_id,
+                        f"По вашему заданию сдан результат\n\n{task.title}\n"
+                        f"Участник: {user.first_name} {user.last_name or ''}\n\n"
+                        f"{submission.text or 'Материал прикреплён файлом'}\n\nРешение принимает администратор.")
     file_id = submission.file_id
     if file_id:
         media_sent = media_failed = 0

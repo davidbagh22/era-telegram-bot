@@ -18,6 +18,7 @@ from app.database.models import (
     User,
     UserOffice,
 )
+from app.keyboards.participant import open_page_button
 from app.services.audit_service import audit
 from app.services.notification_service import notify_admins, safe_send
 from app.utils.constants import (
@@ -175,10 +176,11 @@ async def _escalate_blocker(
         owner = await session.get(User, owner_id)
         owner_name = f"{owner.first_name} {owner.last_name or ''}".strip() if owner else str(owner_id)
         text = f"🔴 {owner_name} отметил(а) в отчёте: нужна помощь.\n\n{note or ''}".strip()
+        markup = open_page_button(settings.effective_miniapp_url, "goals-2027", "Открыть цели и отчёты")
         if responsible is not None:
-            await safe_send(bot, responsible.telegram_id, text)
+            await safe_send(bot, responsible.telegram_id, text, markup)
         else:
-            await notify_admins(bot, settings, text)
+            await notify_admins(bot, settings, text, markup)
 
     return item
 

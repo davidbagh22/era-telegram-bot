@@ -61,7 +61,7 @@ class ActivitySubmissionEligibilityTests(IsolatedAsyncioTestCase):
                 ) as notify:
                     await event_activity_submit(
                         message, user, session, state,
-                        SimpleNamespace(), SimpleNamespace(),
+                        SimpleNamespace(), SimpleNamespace(effective_miniapp_url=""),
                     )
                 session.get.assert_not_awaited()
                 session.scalar.assert_not_awaited()
@@ -81,7 +81,7 @@ class ActivitySubmissionEligibilityTests(IsolatedAsyncioTestCase):
                 ) as notify:
                     await event_activity_submit(
                         message, _user(), session, state,
-                        SimpleNamespace(), SimpleNamespace(),
+                        SimpleNamespace(), SimpleNamespace(effective_miniapp_url=""),
                     )
                 session.get.assert_awaited_once()
                 session.scalar.assert_not_awaited()
@@ -109,7 +109,7 @@ class ActivitySubmissionEligibilityTests(IsolatedAsyncioTestCase):
                 ) as notify:
                     await event_activity_submit(
                         message, _user(), session, state,
-                        SimpleNamespace(), SimpleNamespace(),
+                        SimpleNamespace(), SimpleNamespace(effective_miniapp_url=""),
                     )
                 state.clear.assert_awaited_once()
                 if expired:
@@ -145,7 +145,7 @@ class ActivitySubmissionEligibilityTests(IsolatedAsyncioTestCase):
                 ) as notify:
                     await event_activity_submit(
                         message, _user(), session, state,
-                        SimpleNamespace(), SimpleNamespace(),
+                        SimpleNamespace(), SimpleNamespace(effective_miniapp_url=""),
                     )
                 state.clear.assert_awaited_once()
                 if expired:
@@ -167,7 +167,7 @@ class ActivitySubmissionEligibilityTests(IsolatedAsyncioTestCase):
         ) as notify:
             await event_activity_submit(
                 message, _user(), session, state,
-                SimpleNamespace(), SimpleNamespace(),
+                SimpleNamespace(), SimpleNamespace(effective_miniapp_url=""),
             )
         session.scalar.assert_awaited_once()
         session.add.assert_not_called()
@@ -184,7 +184,7 @@ class ActivitySubmissionEligibilityTests(IsolatedAsyncioTestCase):
         ) as notify:
             await event_activity_submit(
                 message, _user(), session, state,
-                SimpleNamespace(), SimpleNamespace(),
+                SimpleNamespace(), SimpleNamespace(effective_miniapp_url=""),
             )
         self.assertEqual(session.scalar.await_count, 2)
         session.add.assert_called_once()
