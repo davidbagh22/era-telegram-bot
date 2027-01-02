@@ -20,7 +20,7 @@ from app.database.models import (
 )
 from app.keyboards.common import options_keyboard
 from app.handlers.participant.directions_block7 import in_former_internal
-from app.keyboards.participant import departments_keyboard
+from app.keyboards.participant import departments_keyboard, open_page_button
 from app.services.audit_service import audit
 from app.services.notification_service import notify_admins
 from app.states.department import DepartmentApplicationStates
@@ -227,6 +227,5 @@ async def application_finish(
         settings,
         f"Новая заявка в департамент: {department.name}. "
         f"Участник: {user.first_name} {user.last_name or ''}.",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(
-            text="Рассмотреть заявки", callback_data="admin:departments")]]),
+        reply_markup=open_page_button(settings.effective_miniapp_url, "admin?participants", "Открыть участников"),
     )
