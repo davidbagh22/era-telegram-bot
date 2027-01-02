@@ -40,3 +40,21 @@ export interface Space {
   units: SpaceUnit[]; tasks: SpaceTask[]; projects: SpaceProject[];
   can: { project: boolean; personal: boolean; };
 }
+
+export interface PartnerContact {
+  id: number; name: string; position: string | null; phone: string | null; telegram: string | null; email: string | null;
+  note: string | null; can_remove: boolean;
+}
+
+export interface PartnerCard {
+  id: number; name: string; description: string; url: string | null;
+  /** Only leaders see the notes and the contacts. */
+  notes: string | null; contacts: PartnerContact[];
+  /** Members see the name, description and link of a public card. */
+  public: boolean;
+  /** Issues ERA certificates: the name and description are fixed. */
+  issuer: boolean;
+  can_rename: boolean; can_remove: boolean;
+}
+
+export interface PartnerBoard { partners: PartnerCard[]; can: { publish: boolean } }

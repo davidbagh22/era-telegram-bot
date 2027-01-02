@@ -7,7 +7,8 @@ import { localDate, useGoals2027 } from "../../hooks/useGoals2027";
 import type { Space, SpaceLeader, SpaceProject, SpaceTask } from "../../types/leaderSpace";
 import { selectionHaptic } from "../../telegram/webApp";
 import { pluralRu } from "../../utils/plural";
-import { GiveTask } from "./GiveTask";
+import { GiveTask, type Preset } from "./GiveTask";
+import { PartnersTab } from "./PartnersTab";
 import { TaskRow, TaskSheet, waits } from "./TaskSheet";
 import { field, picker, useStep, when } from "./spaceShared";
 import "../goals2027.css";
@@ -92,7 +93,7 @@ function ProjectCard({ project, space, refresh, cards }: { project: SpaceProject
   </details>;
 }
 
-type Tab = "tasks" | "people" | "projects";
+type Tab = "tasks" | "people" | "projects" | "partners";
 type Cards = (tasks: SpaceTask[]) => ReactNode;
 const tasksText = (n: number) => `${n} ${pluralRu(n, "задача", "задачи", "задач")}`;
 
@@ -216,7 +217,7 @@ export function LeaderSpace({ onTask, start = null, onStarted, onAppoint, fallba
   const { data, refresh, failed, denied } = useGoals2027(spaceApi.board);
   const [chosen, setTab] = useState<Tab | null>(null);
   const [person, setPerson] = useState<number | null>(null);
-  const [giving, setGiving] = useState<{ open: boolean; to: number[] }>({ open: start === "new", to: [] });
+  const [giving, setGiving] = useState<{ open: boolean; to: number[]; preset?: Preset }>({ open: start === "new", to: [] });
   const [focus, setFocus] = useState(typeof start === "number" ? start : null);
   useEffect(() => { if (start) onStarted?.(); }, [start, onStarted]);
   // The link was sent to somebody whose appointment has ended: the task itself is still theirs.
@@ -232,7 +233,7 @@ export function LeaderSpace({ onTask, start = null, onStarted, onAppoint, fallba
   const opened = data.leaders.find(p => p.id === person);
   const linked = focus ? data.tasks.find(t => t.id === focus) : undefined;
   const tab = chosen ?? "tasks";
-  const give = (to: number[] = []) => setGiving({ open: true, to });
+  const give = (to: number[] = [], preset?: Preset) => setGiving({ open: true, to, preset });
 
   return <><section aria-label="Пространство руководителей" className="h1era era-desk">
     {opened ? <Window leader={opened} space={data} cards={cards} onBack={() => setPerson(null)} onGive={() => give([opened.id])} /> : <>
@@ -245,7 +246,8 @@ export function LeaderSpace({ onTask, start = null, onStarted, onAppoint, fallba
       {focus && !linked && <p role="status">Это задание уже закрыто или вам больше не доступно.</p>}
 
         <SegmentedTabs<Tab> active={tab} onChange={setTab} options={[
-          { value: "tasks", label: "Задания" }, { value: "people", label: "Люди" }, { value: "projects", label: "Проекты" }]} />
+          { value: "tasks", label: "Задания" }, { value: "people", label: "Люди" }, { value: "projects", label: "Проекты" },
+          { value: "partners", label: "Партнёры" }]} />
         <div key={tab} className="era-desk-tab">
           {tab === "tasks" && <Tasks space={data} cards={cards} />}
           {tab === "people" && <>
@@ -258,9 +260,10 @@ export function LeaderSpace({ onTask, start = null, onStarted, onAppoint, fallba
             {data.can.project ? <details><summary>Новый проект</summary><ProjectForm space={data} refresh={refresh} /></details>
               : <small>Новый проект вносит руководитель проектной деятельности.</small>}
           </>}
+          {tab === "partners" && <PartnersTab onGive={preset => give([], preset)} />}
         </div>
     </>}
     <TaskSheet task={linked} unit={linked && title(linked.unit)} refresh={refresh} onClose={() => setFocus(null)} onTask={onTask} />
-    <GiveTask space={data} open={giving.open} to={giving.to} onClose={() => setGiving(g => ({ ...g, open: false }))} refresh={refresh} />
+    <GiveTask space={data} open={giving.open} to={giving.to} preset={giving.preset} onClose={() => setGiving(g => ({ ...g, open: false }))} refresh={refresh} />
   </section>{more}</>;
 }
