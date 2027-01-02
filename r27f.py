@@ -35,7 +35,9 @@ async def main():
             name = (a.snapshot or {}).get("name") or f"{u.first_name} {u.last_name or ''}".strip()
             print(f"APP {a.id} c{a.campaign_id} {a.position} | {a.status} | {name} u{u.id} | {when} | score={r.total(a.scores)}"
                   f" practice={'y' if a.practice else 'n'} interview={'y' if a.interview_at else 'n'}"
+                  f" due={a.practice_due and r.utc(a.practice_due).astimezone(YEREVAN).strftime('%d.%m %H:%M')}"
                   f" reserve={'y' if a.reserve_consent else 'n'} done={done} late={late}")
+        print("WITHDRAWN", sum(a.status == "withdrawn" for a, _ in apps))
         print("DRAFTS", dict(Counter(a.position for a, _ in apps if a.status == "draft")),
               "people", len({a.user_id for a, _ in apps if a.status == "draft"}))
     await engine.dispose()
