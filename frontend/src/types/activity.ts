@@ -94,6 +94,8 @@ export interface TaskItem {
   is_joined_or_assigned: boolean;
   can_submit: boolean;
   submit_deep_link: string | null;
+  /** The viewer is a leader and the task lives in the leadership space. Only in the detail answer. */
+  in_space?: boolean;
   // Community Mission / Task Squad metadata (DELTA ToR §11-12) -- null/0
   // for plain tasks that were never launched from a mission template.
   mission_code: string | null;

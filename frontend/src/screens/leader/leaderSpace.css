@@ -18,7 +18,7 @@
 /* Leader desk: people first, one action, details one tap deeper. */
 .h1era.era-desk { gap:1.1rem }
 .era-desk-hero { display:grid; gap:.9rem }
-.h1era.era-desk .era-btn-primary,.h1era.era-give .era-btn-primary { min-height:50px; border:1px solid transparent; border-radius:var(--era-radius-pill); background:var(--era-primary); color:var(--era-on-primary); font-size:1rem }
+.h1era.era-desk .era-btn-primary,.h1era.era-home-desk .era-btn-primary,.h1era.era-give .era-btn-primary { min-height:50px; border:1px solid transparent; border-radius:var(--era-radius-pill); background:var(--era-primary); color:var(--era-on-primary); font-size:1rem }
 .h1era.era-desk .era-space-actions .era-btn-primary { min-height:44px }
 .era-desk-person { display:flex; align-items:center; gap:.8rem; min-width:0 }
 .era-desk-person>div:last-child { min-width:0 }
@@ -30,9 +30,9 @@
 .era-desk-window { animation:era-desk-push 300ms cubic-bezier(.22,1,.36,1) backwards }
 .era-desk-tab { animation:era-desk-fade 180ms ease backwards }
 .era-desk-list { overflow:hidden; border:1px solid var(--era-border); border-radius:var(--era-radius-card); background:var(--era-surface) }
-.h1era.era-desk .era-desk-row { display:flex; align-items:center; gap:.8rem; width:100%; min-height:68px; padding:.7rem .9rem; border:0; border-radius:0; background:none; box-shadow:none; text-align:left }
-.h1era.era-desk .era-desk-row+.era-desk-row { border-top:1px solid var(--era-border) }
-.h1era.era-desk .era-desk-row:active:not(:disabled) { transform:none; background:var(--era-surface-2) }
+.h1era .era-desk-row { display:flex; align-items:center; gap:.8rem; width:100%; min-height:68px; padding:.7rem .9rem; border:0; border-radius:0; background:none; box-shadow:none; text-align:left }
+.h1era .era-desk-row+.era-desk-row { border-top:1px solid var(--era-border) }
+.h1era .era-desk-row:active:not(:disabled) { transform:none; background:var(--era-surface-2) }
 .era-desk-row>span:nth-child(2) { flex:1; min-width:0 }
 .era-desk-row b { display:block; line-height:1.25 }
 .era-desk-row small { font-weight:400; line-height:1.3 }
@@ -76,7 +76,7 @@
 .h1era .era-feed-chips button b { padding:0; color:inherit; opacity:.7 }
 .h1era .era-feed-chips button[aria-pressed=true] { border-color:#fff; background:#fff; color:var(--era-bg) }
 .era-desk-group[data-tone=late] h4::before { content:""; display:inline-block; width:.5rem; height:.5rem; margin-right:.45rem; border-radius:50%; background:var(--era-primary) }
-.h1era.era-desk .era-task-row { position:relative; align-items:flex-start }
+.h1era .era-task-row { position:relative; align-items:flex-start }
 .era-task-row::before { content:""; position:absolute; inset:0 auto 0 0; width:3px; background:transparent }
 .era-task-row[data-state=late]::before { background:var(--era-primary) }
 .era-task-row[data-state=decide]::before { background:#fff }
@@ -111,3 +111,30 @@
 @media (prefers-reduced-motion:reduce) { .era-talk li { animation:none } }
 .era-task-field[data-inline] { grid-template-columns:minmax(0,1fr) auto; align-items:end }
 .h1era.era-task .era-task-field[data-inline] .era-btn-primary { width:52px; height:52px; padding:0; border-radius:50%; font-size:1.3rem }
+.era-task-field[data-attach] { grid-template-columns:auto minmax(0,1fr); align-items:end }
+.era-task-field[data-attach][data-inline] { grid-template-columns:auto minmax(0,1fr) auto }
+.era-task-field[data-attach]:not([data-inline]) .era-btn-primary { grid-column:1/-1 }
+.h1era .era-task-clip { position:relative; display:grid; place-items:center; width:48px; height:52px; margin:0; color:var(--era-text-secondary) }
+.h1era .era-task-clip input { position:absolute; inset:0; width:100%; height:100%; min-height:0; padding:0; opacity:0 }
+.era-task-clip:has(input:focus-visible) { outline:2px solid #fff; border-radius:14px }
+.era-task-attached { display:flex; align-items:center; justify-content:space-between; gap:.6rem; min-width:0; padding:.2rem .2rem .2rem .9rem; border-radius:14px; background:var(--era-surface-2) }
+.era-task-attached span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.h1era .era-task-attached button { flex:none; width:44px; min-height:44px; padding:0; border:0; background:none; box-shadow:none }
+.h1era .era-talk .era-talk-photo { display:block; width:100%; margin:.1rem 0 .35rem; padding:0; overflow:hidden; border:0; border-radius:12px; background:none; box-shadow:none }
+.era-talk-photo img { display:block; max-width:100%; max-height:220px; margin:0 auto; border-radius:12px; object-fit:contain }
+.era-talk-photo[data-big] img { max-height:none }
+.era-talk-photo .era-skeleton { display:block; width:200px; height:140px }
+.h1era .era-talk .era-talk-file { display:block; width:100%; margin:.1rem 0 .35rem; padding:.6rem .8rem; border-radius:12px; background:transparent; color:inherit; border:1px solid currentColor; box-shadow:none; text-align:left }
+.era-talk-file b,.era-talk-file small { display:block; overflow-wrap:anywhere }
+
+/* First screen: the panel in one card. */
+.h1era.era-home-desk { display:grid; gap:.9rem }
+.era-home-desk h2+small { display:block; margin-top:.2rem }
+.h1era.era-home-desk button.era-home-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem; width:100%; min-height:0; padding:0; border:0; background:none; box-shadow:none; text-align:left }
+.era-home-stats span { display:block; min-width:0; padding:.7rem .6rem; border-radius:16px; background:var(--era-surface-2); color:var(--era-text-secondary); font-size:.72rem; font-weight:500; overflow-wrap:normal; line-height:1.25 }
+.h1era .era-home-stats b { display:block; margin-bottom:.15rem; padding:0; color:var(--era-text); font-family:var(--era-font-display); font-size:1.5rem; line-height:1.1 }
+.era-home-stats span[data-tone=decide] { background:#fff; color:#3a3768 }
+.h1era .era-home-stats span[data-tone=decide] b { color:var(--era-bg) }
+.era-home-stats span[data-tone=late] { background:var(--era-primary); color:#fff }
+.h1era .era-home-stats span[data-tone=late] b { color:#fff }
+.h1era.era-home-desk button.era-home-all { border:0; background:none; box-shadow:none; color:var(--era-text-secondary) }

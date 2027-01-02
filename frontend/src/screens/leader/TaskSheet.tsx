@@ -3,11 +3,13 @@ import { spaceApi } from "../../api/client";
 import { BottomSheet } from "../../components/BottomSheet";
 import { InitialsAvatar } from "../../components/InitialsAvatar";
 import { selectionHaptic, successHaptic } from "../../telegram/webApp";
+import { pluralRu } from "../../utils/plural";
 import type { SpaceAction, SpaceNote, SpaceTask } from "../../types/leaderSpace";
 import { PersonPicker, picker, useStep, when } from "./spaceShared";
 
 /** Somebody waits for this person's answer. */
-export const DECIDE: SpaceAction[] = ["accept", "approve", "move_yes"];
+const DECIDE: SpaceAction[] = ["accept", "approve", "move_yes"];
+export const waits = (task: SpaceTask) => task.actions.some(a => DECIDE.includes(a));
 
 /** One tap is enough. */
 const TAP: Partial<Record<SpaceAction, string>> = {
@@ -30,6 +32,9 @@ const EVENT: Partial<Record<SpaceAction, string>> = {
 };
 const TAG: Partial<Record<SpaceAction, string>> = { done: "Результат", return: "На доработку", decline: "Отказ" };
 const PHRASES = ["Принято, делаю", "Сделаю сегодня", "Нужна помощь"];
+/** These answers may carry a photo or a document. */
+const FILES: SpaceAction[] = ["comment", "done", "return"];
+const MAX_FILE = 10 * 1024 * 1024;
 const PAUSE = 3 * 3_600_000;
 
 function Who({ name, size = "sm" }: { name: string | null; size?: "sm" | "md" }) {
@@ -37,7 +42,7 @@ function Who({ name, size = "sm" }: { name: string | null; size?: "sm" | "md" })
   return <InitialsAvatar firstName={first} lastName={last} size={size} />;
 }
 
-const state = (task: SpaceTask) => task.late ? "late" : task.actions.some(a => DECIDE.includes(a)) ? "decide" : task.open ? "work" : "closed";
+const state = (task: SpaceTask) => task.late ? "late" : waits(task) ? "decide" : task.open ? "work" : "closed";
 
 export function TaskRow({ task, unit, onOpen }: { task: SpaceTask; unit?: string; onOpen: () => void }) {
   const person = task.for_me ? task.author : task.who;
@@ -45,21 +50,43 @@ export function TaskRow({ task, unit, onOpen }: { task: SpaceTask; unit?: string
     <Who name={person} />
     <span><b>{task.title}</b>
       <small>{[task.for_me ? task.author && `от: ${task.author}` : task.who ?? `${unit ?? ""}, ждёт назначения`,
-        task.due && `до ${when(task.due)}`, task.kind === "request" && "просьба", task.personal && "лично",
+        task.due && `до ${when(task.due)}`.replace(/ /g, "\u00a0"), task.kind === "request" && "просьба", task.personal && "лично",
         task.places && `команда ${task.team.length} из ${task.places}`].filter(Boolean).join(" · ")}</small></span>
     <span className="era-desk-load"><i data-tone={task.late ? "late" : task.status === "Ждёт проверки" || task.move ? "review" : undefined}>
       {task.move ? "Просят перенос" : task.status}</i>
-      {task.replies > 0 && <small aria-label={`Сообщений: ${task.replies}`}>💬 {task.replies}</small>}</span>
+      {task.replies > 0 && <small aria-label={`Сообщений: ${task.replies}`}>{task.replies} {pluralRu(task.replies, "ответ", "ответа", "ответов")}</small>}</span>
   </button>;
 }
 
-function Talk({ items }: { items: SpaceNote[] }) {
+/** A picture is shown in place, everything else arrives in the bot chat, where a phone can open it. */
+function Attachment({ id, file }: { id: number; file: NonNullable<SpaceNote["file"]> }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [big, setBig] = useState(false);
+  const [sent, setSent] = useState<"" | "busy" | "done" | "failed">("");
+  const [plain, setPlain] = useState(!file.image);
+  useEffect(() => {
+    if (!file.image) return;
+    let live = true, made = "";
+    spaceApi.picture(id, file.key).then(u => { made = u; if (live) setUrl(u); else URL.revokeObjectURL(u); }, () => { if (live) setPlain(true); });
+    return () => { live = false; if (made) URL.revokeObjectURL(made); };
+  }, [id, file.key, file.image]);
+  const toChat = async () => {
+    setSent("busy");
+    try { await spaceApi.toChat(id, file.key); successHaptic(); setSent("done"); } catch { setSent("failed"); }
+  };
+  if (!plain) return <button type="button" className="era-talk-photo" data-big={big || undefined} aria-expanded={big} aria-label={big ? "Уменьшить фото" : "Увеличить фото"} onClick={() => setBig(!big)}>
+    {url ? <img src={url} alt={file.name} /> : <span className="era-skeleton" role="status" aria-label="Загружаем фото" />}</button>;
+  return <button type="button" className="era-talk-file" disabled={sent === "busy" || sent === "done"} onClick={() => void toChat()}>
+    <b>{file.name}</b><small role="status">{{ "": "Прислать в чат бота", busy: "Отправляем…", done: "✓ Уже в чате бота", failed: "Не получилось, попробуйте ещё раз" }[sent]}</small></button>;
+}
+
+function Talk({ id, items }: { id: number; items: SpaceNote[] }) {
   return <ol className="era-talk" aria-label="Переписка по заданию">
     {items.map((n, i) => EVENT[n.kind]
       ? <li key={n.at + i} data-kind="event">{n.me ? "Вы" : n.who}: {EVENT[n.kind]}{n.text && `. ${n.text}`}<time>{when(n.at)}</time></li>
       : <li key={n.at + i} data-me={n.me || undefined} data-kind={n.kind}>
         <small>{[n.me ? null : n.who, TAG[n.kind]].filter(Boolean).join(" · ")}</small>
-        <p>{n.text}</p><time>{when(n.at)}</time></li>)}
+        {n.file && <Attachment id={id} file={n.file} />}{n.text && !(n.file && n.text === "результат в файле") && <p>{n.text}</p>}<time>{when(n.at)}</time></li>)}
   </ol>;
 }
 
@@ -78,10 +105,12 @@ export function TaskSheet({ task, unit, refresh, onClose, onTask }: Props) {
 function TaskBody({ task, unit, refresh, onTask }: Omit<Props, "onClose" | "task"> & { task: SpaceTask }) {
   const [items, setItems] = useState<SpaceNote[] | null>(null);
   const [lost, setLost] = useState(false);
+  const [heavy, setHeavy] = useState(false);
   const [mode, setMode] = useState<SpaceAction>("comment");
   const [text, setText] = useState(drafts.get(task.id) ?? "");
   const [date, setDate] = useState(task.due ? picker(task.due) : "");
   const [pick, setPick] = useState<SpaceAction | null>(null);
+  const [file, setFile] = useState<File | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const step = useStep(refresh);
   const plain = !task.native;
@@ -110,7 +139,15 @@ function TaskBody({ task, unit, refresh, onTask }: Omit<Props, "onClose" | "task
     setMode(now === next ? "comment" : next);
     if (!WRITE[next]?.wordless) input.current?.focus();
   };
+  const attach = FILES.includes(now);
   const submit = async () => {
+    if (file && attach) {
+      const ok = await step.run(() => spaceApi.file(task.id, now, text.trim(), file));
+      if (!ok) return;
+      successHaptic(); void load();
+      drafts.delete(task.id); setText(""); setFile(null); setMode("comment");
+      return;
+    }
     const body = { ...(write.wordless ? {} : { text: text.trim() }), ...(write.date ? { deadline: date } : {}) };
     const sent = await send(now, body);
     if (!sent) return;
@@ -118,7 +155,7 @@ function TaskBody({ task, unit, refresh, onTask }: Omit<Props, "onClose" | "task
     if (!write.wordless) { drafts.delete(task.id); setText(""); }
     setMode("comment");
   };
-  const ready = (write.optional || text.trim().length > 0) && (!write.date || !!date);
+  const ready = (write.optional || text.trim().length > 0 || (attach && !!file)) && (!write.date || !!date);
   const taps = DECIDE.filter(can);
   const modes = (Object.keys(WRITE) as SpaceAction[]).filter(a => a !== "comment" && a !== "move" && can(a));
   const pinged = !!task.pinged && Date.now() - Date.parse(task.pinged) < PAUSE;
@@ -138,7 +175,7 @@ function TaskBody({ task, unit, refresh, onTask }: Omit<Props, "onClose" | "task
     {task.move && <p className="era-task-move">Просят перенести на {when(task.move.to)}. {task.move.why}</p>}
 
     {items === null && !lost ? <div className="era-skeleton era-talk-wait" role="status" aria-label="Загружаем переписку" />
-      : items && items.length > 0 && <Talk items={items} />}
+      : items && items.length > 0 && <Talk id={task.id} items={items} />}
     {lost && <button type="button" onClick={() => void load()}>Повторить загрузку переписки</button>}
     {old && <p className="era-space-text">Ответ: {old}</p>}
 
@@ -156,7 +193,19 @@ function TaskBody({ task, unit, refresh, onTask }: Omit<Props, "onClose" | "task
       {write.date && <label>Новый срок по Еревану<input type="datetime-local" required value={date} onChange={e => setDate(e.target.value)} /></label>}
       {task.for_me && now === "comment" && !text && !items?.some(n => n.me) && <div className="era-feed-chips" role="group" aria-label="Быстрый ответ">
         {PHRASES.map(p => <button type="button" key={p} onClick={() => { setText(p); input.current?.focus(); }}>{p}</button>)}</div>}
-      <div className="era-task-field" data-inline={now === "comment" || undefined}>
+      {attach && file && <div className="era-task-attached"><span>{file.name}</span>
+        <button type="button" disabled={step.busy} onClick={() => setFile(null)} aria-label="Убрать файл">✕</button></div>}
+      {heavy && <p role="status">Файл больше 10 МБ. Отправьте его в чате бота или пришлите ссылку.</p>}
+      <div className="era-task-field" data-attach={attach || undefined} data-inline={now === "comment" || undefined}>
+        {attach && <label className="era-task-clip" aria-disabled={step.busy || undefined}>
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11.5 12 19.5a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.7 1.7 0 0 1-2.4-2.4L15 7" /></svg>
+          <input type="file" aria-label="Приложить фото или файл" disabled={step.busy} onChange={e => {
+            const chosen = e.target.files?.[0] ?? null;
+            e.target.value = "";
+            if (!chosen) return;
+            setHeavy(chosen.size > MAX_FILE);
+            setFile(chosen.size > MAX_FILE ? null : chosen);
+          }} /></label>}
         {!write.wordless && <textarea ref={input} rows={1} value={text} maxLength={2000} aria-label={write.hint} placeholder={write.hint} onChange={e => setText(e.target.value)} />}
         <button type="submit" className="era-btn-primary" disabled={!ready || step.busy} aria-label={write.send}>{step.busy ? "…" : now === "comment" ? "↑" : write.send}</button>
       </div>

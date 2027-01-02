@@ -2,7 +2,7 @@ const SIZES = { sm: 32, md: 40 } as const;
 
 const TINTS = [
   { bg: "var(--era-tint-violet)", fg: "var(--era-violet)" },
-  { bg: "var(--era-tint-red)", fg: "var(--era-red)" },
+  { bg: "var(--era-tint-red)", fg: "rgb(var(--era-accent-text-rgb))" },
   { bg: "var(--era-tint-gold)", fg: "var(--era-gold-ink)" },
   { bg: "var(--era-surface-2)", fg: "var(--era-magenta)" },
 ];

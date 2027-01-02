@@ -15,7 +15,7 @@ const inputStyle = {
   color: "var(--era-text)",
 } as const;
 
-// Mini App equivalent of the bot's "🎯 Ежемесячные цели" flow
+// Mini App equivalent of the bot's "Ежемесячные цели" flow
 // (app/handlers/admin/management_ready.py) — see app/services/admin_goals_service.py.
 export function GoalsPanel() {
   const [refreshKey, setRefreshKey] = useState(0);

@@ -468,7 +468,7 @@ export function AdminLeadersTasksPanel({ initialOpenCreate = false }: { initialO
 
           {!["completed", "cancelled"].includes(selected.status) && (
             <div style={{ display: "flex", gap: "0.45rem", flexWrap: "wrap" }}>
-              <button type="button" disabled={busy} onClick={() => void runAction("join")}>✋ Беру</button>
+              <button type="button" disabled={busy} onClick={() => void runAction("join")}>Беру</button>
               <button type="button" disabled={busy} onClick={() => void runAction("invite_accept")}>Принимаю</button>
               <button type="button" disabled={busy} onClick={() => void runAction("invite_decline")}>Не смогу</button>
               <button type="button" disabled={busy} onClick={() => void runAction("leave")}>Выйти</button>

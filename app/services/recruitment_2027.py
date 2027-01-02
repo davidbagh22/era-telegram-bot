@@ -631,9 +631,11 @@ async def deliver_due(session_factory, bot, settings: Settings, limit: int = 25,
     for row in rows:
         try:
             payload = row.payload or {}
+            file = payload.get("file") or {}
             result = await safe_send_once(bot, settings, row.chat_id, row.text, delivery_key=row.delivery_key,
                                           notification_type="recruitment_2027", max_attempts=1,
                                           parse_mode=payload.get("parse_mode"),
+                                          **({file["type"]: file["id"]} if file else {}),
                                           reply_markup=markup(payload, bot_name, settings.effective_miniapp_url))
             state, error = outcome(result), result.error_code
             message_id = getattr(result, "message_id", None)

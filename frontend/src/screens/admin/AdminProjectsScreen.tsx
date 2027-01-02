@@ -30,7 +30,7 @@ export function AdminProjectsScreen({ initialSection = null }: AdminProjectsScre
           <p style={{ margin: "0.5rem 0 0", color: "var(--era-text-secondary)" }}>Три разных действия больше не спрятаны за переключателями — выберите, что нужно сделать сейчас.</p>
         </Card>
         {SECTIONS.map((item) => (
-          <ActionCell key={item.value} title={item.label} description={item.description} leading={item.icon} onClick={() => setSection(item.value)} />
+          <ActionCell key={item.value} title={item.label} description={item.description} onClick={() => setSection(item.value)} />
         ))}
       </div>
     );
