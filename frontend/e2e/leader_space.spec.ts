@@ -126,3 +126,28 @@ test("a leader starts from the panel on the first screen and answers there", asy
   await panel.getByRole("button", { name: "Все задания и люди" }).click();
   await expect(page.getByRole("button", { name: "＋ Дать задание" })).toBeVisible();
 });
+
+test("common goals stand above the tasks and a refused message is visible", async ({ page }) => {
+  const goal = (key: string, label: string, value: number) => ({ key, label, value, minimum: 25, target: 35, unit: "" });
+  await page.route("**/api/v1/goals-2027/summary", (r) => r.fulfill({ json: { progress: 12, until: "2027-06-30",
+    goals: [goal("members", "Участников ЭРА к 30 июня", 20), goal("active", "Активных участников", 5), goal("projects", "Проекты", 3),
+      goal("initiatives", "Инициативы", 4), goal("partners", "Новых действующих партнёров", 2)],
+    mine: [{ key: "press", title: "Пресс-служба", goals: ["Вести медиаплан"] }] } }));
+  await open(page, "space");
+  await page.route("**/api/v1/leader-space", (r) => r.fulfill({ json: { ...space,
+    leaders: space.leaders.map(l => l.id === 3 ? { ...l, unreached: true } : l), tasks: [{ ...task, unreached: true }] } }));
+  await page.reload();
+  const goals = page.getByRole("region", { name: "Общие цели" });
+  await expect(goals.getByText("12%")).toBeVisible();
+  await expect(goals.getByText("Проекты", { exact: true })).toBeVisible();
+  await expect(goals.getByText("Вести медиаплан")).toBeHidden();
+  await goals.getByText("Все цели и моя часть").click();
+  await expect(goals.getByText("Вести медиаплан")).toBeVisible();
+  await expect(goals.getByRole("link", { name: "Подробный отчёт по целям" })).toHaveAttribute("href", "#/goals-2027");
+  await page.getByRole("button", { name: /Афиша вечера/ }).click();
+  await expect(page.getByText(/Последнее сообщение до Тигран Петросян не дошло/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Люди", exact: true }).or(page.getByRole("tab", { name: "Люди" })).first().click();
+  await expect(page.getByText("Сообщения не доходят")).toBeVisible();
+  await expect(goals).toBeHidden();
+});

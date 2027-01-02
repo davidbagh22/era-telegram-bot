@@ -12,7 +12,7 @@ from app.api.deps import get_bot, get_current_user, get_session, get_settings
 from app.api.rate_limit import enforce_rate_limit
 from app.config import Settings
 from app.database.models import Event, EventActivitySubmission, Task, TaskDelivery, User
-from app.keyboards.participant import open_app_button
+from app.keyboards.participant import open_app_button, open_page_button
 from app.services import event_activity_service, leader_service
 from app.utils.deep_links import miniapp_task_url
 from app.services.notification_service import notify_admins, safe_send
@@ -332,7 +332,7 @@ async def retry_open_task_delivery(
     delivery = await session.get(TaskDelivery, delivery_id)
     if delivery is None or delivery.task_id != task_id:
         raise HTTPException(status_code=404, detail="delivery_not_found")
-    keyboard = open_app_button(miniapp_task_url(settings.effective_miniapp_url, task.id)) if settings.effective_miniapp_url else None
+    keyboard = leader_service.group_task_button(settings, task.id) if settings.effective_miniapp_url else None
     await leader_service.retry_task_delivery(session, bot, delivery, task, keyboard=keyboard, settings=settings)
     deliveries = await leader_service.list_task_deliveries(session, task.id)
     results = await leader_service.list_open_tasks_with_applications(session, leader)
@@ -468,7 +468,7 @@ async def decide_leader_activity(
                 bot,
                 settings,
                 f"✨ Активность прошла лидерскую проверку\n\n{activity.title}\nТеперь админ может финально начислить баллы.",
-                reply_markup=open_app_button(settings.effective_miniapp_url),
+                reply_markup=open_page_button(settings.effective_miniapp_url, "admin?events-activities", "Открыть проверку"),
             )
         elif target:
             await safe_send(bot, target.telegram_id, f"Результат «{activity.title}» не прошёл лидерскую проверку.")

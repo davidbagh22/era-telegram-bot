@@ -166,7 +166,7 @@ class SupplementalEventCallbackGuards(IsolatedAsyncioTestCase):
                 session = SimpleNamespace(scalar=AsyncMock(), add=MagicMock(), flush=AsyncMock())
                 with patch("app.handlers.participant.events.notify_admins", new_callable=AsyncMock) as notify:
                     await selfie_photo(message, state, session, user,
-                                      SimpleNamespace(), SimpleNamespace())
+                                      SimpleNamespace(), SimpleNamespace(effective_miniapp_url=""))
                 state.get_data.assert_not_awaited()
                 session.scalar.assert_not_awaited()
                 session.add.assert_not_called()
@@ -189,7 +189,7 @@ class SupplementalEventCallbackGuards(IsolatedAsyncioTestCase):
         )
         with patch("app.handlers.participant.events.notify_admins", new_callable=AsyncMock) as notify:
             await selfie_photo(message, state, session, _approved_user(),
-                              SimpleNamespace(), SimpleNamespace())
+                              SimpleNamespace(), SimpleNamespace(effective_miniapp_url=""))
         session.get.assert_awaited_once()
         self.assertEqual(session.scalar.await_count, 2)
         session.add.assert_called_once()
@@ -222,7 +222,7 @@ class SupplementalEventCallbackGuards(IsolatedAsyncioTestCase):
                 with patch("app.handlers.participant.events.notify_admins",
                            new_callable=AsyncMock) as notify:
                     await selfie_photo(message, state, session, _approved_user(),
-                                      SimpleNamespace(), SimpleNamespace())
+                                      SimpleNamespace(), SimpleNamespace(effective_miniapp_url=""))
                 session.get.assert_awaited_once()
                 session.scalar.assert_awaited_once()
                 session.add.assert_not_called()
@@ -239,7 +239,7 @@ class SupplementalEventCallbackGuards(IsolatedAsyncioTestCase):
                 session = SimpleNamespace(scalar=AsyncMock(), add=MagicMock(), flush=AsyncMock())
                 with patch("app.handlers.participant.events.notify_admins", new_callable=AsyncMock) as notify:
                     await selfie_photo(message, state, session, _approved_user(),
-                                      SimpleNamespace(), SimpleNamespace())
+                                      SimpleNamespace(), SimpleNamespace(effective_miniapp_url=""))
                 session.scalar.assert_not_awaited()
                 session.add.assert_not_called()
                 session.flush.assert_not_awaited()

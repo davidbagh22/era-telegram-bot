@@ -15,7 +15,7 @@ from app.keyboards.participant import (
     navigation_guide_keyboard as legacy_navigation_guide_keyboard,
 )
 from app.services.anniversary_registration_service import MENU_BUTTON, MENU_TICKET_BUTTON
-from app.utils.deep_links import miniapp_admin_section_url, miniapp_admin_url
+from app.utils.deep_links import miniapp_admin_section_url, miniapp_admin_url, miniapp_path_url
 from app.utils.constants import PRIVILEGED_ROLES
 from app.services.leadership_permission_service import is_assignment_active
 
@@ -106,6 +106,17 @@ def admin_hub_keyboard(
     """Admin command hub: quick broadcast & stats at top, events, tasks,
     applications (with count), and «Ещё» for secondary tools."""
     applications = "📥 Заявки" if not pending else f"📥 Заявки · {pending}"
+    # Telegram refuses a web app button without https; the chat version is the fallback.
+    in_app = miniapp_url.startswith("https://")
+
+    def button(text: str, page: str, callback: str) -> InlineKeyboardButton:
+        """Opens the exact page of the Mini App. ``page`` is a route or ``admin?section``."""
+        if not in_app:
+            return InlineKeyboardButton(text=text, callback_data=callback)
+        route, _, section = page.partition("?")
+        url = miniapp_admin_section_url(miniapp_url, section) if section else miniapp_path_url(miniapp_url, route)
+        return InlineKeyboardButton(text=text, web_app=WebAppInfo(url=url))
+
     if expanded:
         rows = [
             [InlineKeyboardButton(text="📊 Статистика", callback_data="admin:management:open")],
@@ -114,6 +125,12 @@ def admin_hub_keyboard(
             rows.append([InlineKeyboardButton(
                 text="⚙️ Управление ЭРА", web_app=WebAppInfo(url=miniapp_admin_url(miniapp_url)),
             )])
+        if in_app:
+            rows += [
+                [InlineKeyboardButton(text="Рассылка в чате", callback_data="admin:campaign:new"),
+                 InlineKeyboardButton(text="Заявки в чате", callback_data="admin:applications")],
+                [InlineKeyboardButton(text="Задачи в чате", callback_data="admin:tasks")],
+            ]
         rows.append([InlineKeyboardButton(text="🧭 Лидеры", callback_data="wc:home")])
         rows.append([InlineKeyboardButton(text="← Назад", callback_data="admin:hub:home")])
         rows.append([InlineKeyboardButton(text="← Главное меню", callback_data="menu:main")])
@@ -127,18 +144,18 @@ def admin_hub_keyboard(
         events_button = InlineKeyboardButton(text="🎉 Мероприятия", callback_data="events:list")
     rows = [
         [
-            InlineKeyboardButton(text="📨 Рассылка", callback_data="admin:campaign:new"),
-            InlineKeyboardButton(text="📊 Статистика", callback_data="admin:management:open"),
+            button("📨 Рассылка", "admin?broadcast", "admin:campaign:new"),
+            button("📊 Статистика", "admin", "admin:management:open"),
         ],
         [
             events_button,
-            InlineKeyboardButton(text="✅ Задачи", callback_data="admin:tasks"),
+            button("✅ Задачи", "admin?tasks-review", "admin:tasks"),
         ],
         [
-            InlineKeyboardButton(text=applications, callback_data="admin:applications"),
+            button(applications, "admin?applications", "admin:applications"),
             InlineKeyboardButton(text="⋯ Ещё", callback_data="admin:hub:more"),
         ],
-        [InlineKeyboardButton(text="🧭 Руководители и задания", callback_data="wc:home")],
+        [button("🧭 Руководители и задания", "space", "wc:home")],
     ]
     return InlineKeyboardMarkup(inline_keyboard=rows)
 

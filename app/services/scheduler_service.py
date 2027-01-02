@@ -469,7 +469,7 @@ async def send_task_reminders(bot: Bot, settings: Settings, session_factory) -> 
                     await session.scalars(
                         select(TaskParticipant.user_id).where(
                             TaskParticipant.task_id == task.id,
-                            TaskParticipant.status.notin_(["declined", "left"]),
+                            TaskParticipant.status.notin_(["declined", "left", "pending", "rejected", "completed"]),
                         )
                     )
                 ).all()

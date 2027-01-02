@@ -602,6 +602,38 @@ async def deliver_documents(session_factory, bot, settings: Settings, now: datet
     return sent
 
 
+# Telegram or our own ledger confirmed that nothing was sent, so a repeat cannot create a second message.
+NOT_ACCEPTED = {"telegram_retry_after", "delivery_ledger_unavailable"}
+MAX_ATTEMPTS = 5
+# Only recent leadership notices come back by themselves: an old mailing must never start again.
+RECOVER_WITHIN = timedelta(days=1)
+
+
+async def recover_stuck(session: AsyncSession, kinds: tuple[str, ...], now: datetime) -> None:
+    """A restart in the middle of sending leaves rows in ``sending``. The ledger says what really happened.
+
+    No ledger record means Telegram was never called: the message is queued again. An unfinished record means
+    the outcome is unknown: it is marked for a manual check and never repeated.
+    """
+    from app.database.system_models import NotificationDelivery
+    for row in await session.scalars(select(RecruitmentDelivery).where(
+            RecruitmentDelivery.status == "sending", RecruitmentDelivery.kind.in_(kinds),
+            RecruitmentDelivery.updated_at < now - STUCK_AFTER).with_for_update(skip_locked=True)):
+        record = await session.scalar(select(NotificationDelivery).where(
+            NotificationDelivery.delivery_key == row.delivery_key))
+        fresh = row.kind in GOVERNANCE_KINDS and now - utc(row.updated_at) < RECOVER_WITHIN
+        if fresh and (record is None or (record.status == "failed" and record.error_code in NOT_ACCEPTED)):
+            row.status, row.error = "queued", None
+        elif record is None:
+            row.status, row.error = "uncertain", "delivery_outcome_unknown"
+        elif record.status == "sent":
+            row.status, row.sent_at, row.message_id = "sent", record.sent_at, record.message_id
+        elif record.status in {"failed", "blocked", "unreachable"}:
+            row.status, row.error = "failed", record.error_code
+        else:
+            row.status, row.error = "uncertain", "delivery_outcome_unknown"
+
+
 async def deliver_due(session_factory, bot, settings: Settings, limit: int = 25,
                       now: datetime | None = None) -> int:
     """Send queued messages once. Unknown outcomes are stored as ``uncertain`` and never repeated."""
@@ -612,18 +644,20 @@ async def deliver_due(session_factory, bot, settings: Settings, limit: int = 25,
     from app.services.notification_service import safe_send_once
     async with session_factory() as session:
         # A campaign launched ahead of time stays silent until it opens.
+        await recover_stuck(session, kinds, datetime.now(timezone.utc))
         now = now or datetime.now(timezone.utc)
         scheduled = [c.id for c in await session.scalars(select(RecruitmentCampaign).where(
             RecruitmentCampaign.status == "active")) if utc(c.opens) > now]
         query = select(RecruitmentDelivery).where(
-            RecruitmentDelivery.status == "queued", RecruitmentDelivery.kind.in_(kinds))
+            RecruitmentDelivery.status == "queued", RecruitmentDelivery.kind.in_(kinds),
+            RecruitmentDelivery.next_attempt_at.is_(None) | (RecruitmentDelivery.next_attempt_at <= now))
         if scheduled:
             query = query.where(RecruitmentDelivery.campaign_id.is_(None)
                                 | RecruitmentDelivery.campaign_id.not_in(scheduled))
         rows = list(await session.scalars(query.order_by(RecruitmentDelivery.id).limit(limit)
                                           .with_for_update(skip_locked=True)))
         for row in rows:
-            row.status = "sending"
+            row.status, row.attempts = "sending", row.attempts + 1
         await session.commit()
     bot_name = ""
     if any("{bot}" in json.dumps(row.payload or {}) for row in rows):
@@ -646,6 +680,12 @@ async def deliver_due(session_factory, bot, settings: Settings, limit: int = 25,
             stored.status, stored.error = state, error
             if state == "sent":
                 stored.sent_at, stored.message_id = datetime.now(timezone.utc), message_id
+            elif error in NOT_ACCEPTED and stored.attempts < MAX_ATTEMPTS:
+                stored.status = "queued"
+                stored.next_attempt_at = now + timedelta(minutes=2 ** stored.attempts)
+            elif state == "failed" and stored.kind == "space":
+                from app.services.leader_space import not_delivered
+                await not_delivered(session, stored)
             await session.commit()
         sent += state == "sent"
     return sent
@@ -659,6 +699,7 @@ async def retry_failed(session: AsyncSession, campaign_id: int) -> int:
     count = 0
     for row in rows:
         row.status, row.delivery_key, count = "queued", row.delivery_key + ":r", count + 1
+        row.attempts, row.next_attempt_at = 0, None
     return count
 
 

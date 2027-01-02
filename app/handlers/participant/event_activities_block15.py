@@ -7,6 +7,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMar
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.keyboards.participant import with_page
 from app.keyboards.common import main_menu_button_keyboard
 from app.config import Settings
 from app.database.models import Event, EventActivity, EventActivitySubmission, EventRegistration, User
@@ -129,7 +130,7 @@ async def _notify_proof(
         f"Активность: {activity.title}\n"
         f"Баллы: {activity.points}\n"
         f"Подтверждение: {submission.text or _type_label(submission.file_type or activity.submission_type)}",
-        reply_markup=markup,
+        reply_markup=with_page(markup, settings.effective_miniapp_url, "admin?events-activities", "Открыть проверку"),
     )
     if not submission.file_id:
         return

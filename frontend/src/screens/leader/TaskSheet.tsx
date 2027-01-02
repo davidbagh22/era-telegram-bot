@@ -169,6 +169,7 @@ function TaskBody({ task, unit, refresh, onTask }: Omit<Props, "onClose" | "task
       <span className="era-desk-load"><i data-tone={task.late ? "late" : task.status === "Ждёт проверки" ? "review" : undefined}>{task.status}</i>
         {task.due && <small>до {when(task.due)}</small>}</span>
     </div>
+    {task.unreached && <p role="status" className="era-task-move">Последнее сообщение до {task.who ?? "исполнителя"} не дошло. Скорее всего, бот закрыт. Напишите лично.</p>}
     {task.text !== task.title && <p className="era-space-text">{task.text}</p>}
     {(task.points > 0 || task.team.length > 0) && <small>{[task.team.length > 0 && `Команда: ${task.team.map(p => p.name).join(", ")}`,
       task.points > 0 && `${task.points} баллов каждому`].filter(Boolean).join(" · ")}</small>}

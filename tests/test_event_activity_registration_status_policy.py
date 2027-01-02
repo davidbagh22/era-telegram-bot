@@ -53,7 +53,7 @@ class RegistrationStatusTests(IsolatedAsyncioTestCase):
                 state = SimpleNamespace(get_data=AsyncMock(return_value={"event_activity_id":42}),
                                         clear=AsyncMock())
                 with patch("app.handlers.participant.events.notify_admins", new_callable=AsyncMock) as notify:
-                    await event_activity_submit(msg, user(), session, state, SimpleNamespace(), SimpleNamespace())
+                    await event_activity_submit(msg, user(), session, state, SimpleNamespace(), SimpleNamespace(effective_miniapp_url=""))
                 if status.value in ACTIVE:
                     session.add.assert_called_once()
                     notify.assert_awaited_once()

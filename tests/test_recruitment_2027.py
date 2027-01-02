@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.deps import get_current_user, get_session, get_settings
@@ -16,6 +16,7 @@ from app.config import Settings
 from app.database import Base
 from app.database.models import Office, User, UserOffice
 from app.database.recruitment_2027 import RecruitmentApplication, RecruitmentCampaign, RecruitmentDelivery
+from app.database.system_models import NotificationDelivery
 from app.services import recruitment_2027 as r
 from app.services.goals_2027_plan import POSITIONS
 
@@ -208,6 +209,41 @@ class RecruitmentApiTests(unittest.IsolatedAsyncioTestCase):
             return SimpleNamespace(sent=True, status="sent", error_code=None)
         with patch("app.services.notification_service.safe_send_once", fake):
             self.assertGreater(await r.deliver_due(self.factory, bot, self.cfg, now=NOW), 0)
+
+    async def test_refused_by_limit_is_repeated_and_restart_loses_nothing(self):
+        self.cfg.goals_2027_reminders_enabled = self.cfg.recruitment_2027_delivery_enabled = True
+        self.db.add_all([RecruitmentDelivery(delivery_key=f"space:{k}", chat_id=903, user_id=3, kind="space", text=k,
+                                             status=status) for k, status in
+                         (("limit", "queued"), ("lost", "sending"), ("unknown", "sending"), ("done", "sending"))])
+        self.db.add(RecruitmentDelivery(delivery_key="r27:1:invite:3", chat_id=903, user_id=3, kind="invite",
+                                        text="old", status="sending"))
+        for k, status in (("unknown", "pending"), ("done", "sent")):
+            self.db.add(NotificationDelivery(delivery_key=f"space:{k}", chat_id=903, notification_type="x",
+                                             status=status, payload_hash="x"))
+        await self.db.commit()
+        long_ago = datetime.now(timezone.utc) - timedelta(hours=1)
+        await self.db.execute(update(RecruitmentDelivery).values(updated_at=long_ago))
+        await self.db.commit()
+        calls, now = [], datetime.now(timezone.utc)
+
+        async def fake(_bot, _settings, _chat, text, **_):
+            calls.append(text)
+            if text == "limit" and calls.count("limit") == 1:
+                return SimpleNamespace(sent=False, status="failed", error_code="telegram_retry_after")
+            return SimpleNamespace(sent=True, status="sent", error_code=None)
+
+        async def states():
+            self.db.expire_all()
+            return {d.text: d.status for d in await self.db.scalars(select(RecruitmentDelivery))}
+        with patch("app.services.notification_service.safe_send_once", fake):
+            await r.deliver_due(self.factory, None, self.cfg, now=now)
+            self.assertEqual(await states(), {"limit": "queued", "lost": "sent", "unknown": "uncertain", "done": "sent",
+                                              "old": "uncertain"})
+            await r.deliver_due(self.factory, None, self.cfg, now=now + timedelta(minutes=1))
+            self.assertEqual(calls.count("limit"), 1)  # waits before the next attempt
+            await r.deliver_due(self.factory, None, self.cfg, now=now + timedelta(minutes=3))
+        self.assertEqual((await states())["limit"], "sent")
+        self.assertEqual(sorted(calls), ["limit", "limit", "lost"])
 
     async def test_delivery_outbox_is_off_by_default_and_never_replays_uncertain(self):
         await self.launch(("press",))

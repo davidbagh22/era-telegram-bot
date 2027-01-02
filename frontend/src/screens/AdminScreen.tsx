@@ -126,6 +126,12 @@ function initialAdminRoute(): InitialAdminRoute {
   if (section === "create-event") return { ...base, tab: "events", eventsLaunch: { section: "create" } };
   if (section === "broadcast") return { ...base, tab: "broadcasts", broadcastsView: "compose" };
   if (section === "decisions") return { ...base, analyticsView: { kind: "decisions" } };
+  if (section === "broadcast-history") return { ...base, tab: "broadcasts", broadcastsView: "history" };
+  // Any other tool opens by its own key, so a bot button never stops at the first screen.
+  const tool = ALL_ADMIN_TOOLS.find((item) => item.key === section)?.key;
+  const eventSection = tool && EVENT_TOOLS[tool];
+  if (eventSection) return { ...base, tab: "events", eventsLaunch: { section: eventSection, activitiesMode: eventSection === "activities" ? "review" : undefined } };
+  if (tool) return { ...base, tab: TOOL_TAB[tool], tool };
   return base;
 }
 

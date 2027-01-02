@@ -48,7 +48,8 @@ async def leader_window(session, settings, user):
         return None
     board = await space.board(session, settings, user, people, now)
     me = next(row for row in board['leaders'] if row['me'])
-    decide = sum(bool({'accept', 'approve', 'move_yes'} & set(t['actions'])) for t in board['tasks'])
+    waiting = [t for t in board['tasks'] if {'accept', 'approve', 'move_yes'} & set(t['actions'])]
+    decide = len(waiting)
     facts = [f'Ждут вашего решения: {decide}' if decide else 'Решений от вас никто не ждёт',
              f"Ваши открытые задачи: {me['open']}" + (f", просрочено: {me['late']}" if me['late'] else '')]
 
@@ -56,6 +57,7 @@ async def leader_window(session, settings, user):
         return [InlineKeyboardButton(text=text, web_app=WebAppInfo(url=miniapp_path_url(url, path)), **extra)]
 
     markup = InlineKeyboardMarkup(inline_keyboard=[
+        *(app(f"Решить: {t['title']}"[:48], f"space/{t['id']}") for t in waiting[:3]),
         app('Дать задание', 'space/new', style='primary'), app('Моё окно', 'space'),
         [InlineKeyboardButton(text='Поручения чата и рассылки', callback_data='wc:more')],
         [InlineKeyboardButton(text='← Главное меню', callback_data='menu:main')]])

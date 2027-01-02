@@ -14,6 +14,7 @@ from app.api.deps import get_bot, get_current_user, get_session, get_settings
 from app.api.rate_limit import enforce_rate_limit
 from app.config import Settings
 from app.database.models import AttendanceProof, Event, EventRegistration, User
+from app.keyboards.participant import open_page_button
 from app.services import event_attendance_service
 from app.services.notification_service import notify_admins
 from app.services.referral_service import award_first_event_referral
@@ -190,7 +191,8 @@ async def submit_attendance_proof(
     await notify_admins(
         bot,
         settings,
-        f"Новое фото-подтверждение #{proof.id} (Mini App). Откройте панель администратора.",
+        f"Новое фото-подтверждение #{proof.id} (Mini App).",
+        reply_markup=open_page_button(settings.effective_miniapp_url, "admin?attendance-proofs", "Проверить фото"),
     )
     state = await event_attendance_service.participant_state(session, event_id, user.id)
     return _state_out(state, proof=proof)

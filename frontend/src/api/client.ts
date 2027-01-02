@@ -392,6 +392,7 @@ export const goalsApi = {
     authorizedPatch(H1 + "/departments/" + id + "/chat", { revision, action }),
   community: () => authorizedGet<import("../types/goals2027").Community>(H1 + "/community"),
   dashboard: () => authorizedGet<import("../types/goals2027").Board>(H1 + "/dashboard"),
+  summary: () => authorizedGet<import("../types/goals2027").GoalsSummary>(H1 + "/summary"),
   assessment: (id: number) =>
     authorizedGet<{ assessment: import("../types/goals2027").Assessment | null; hints?: import("../types/goals2027").Hints }>(
       H1 + "/assessment/" + id),

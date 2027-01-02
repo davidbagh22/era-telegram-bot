@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
 from app.database.models import Event, EventActivity, EventActivitySubmission, User
+from app.keyboards.participant import open_page_button
 from app.services.notification_service import notify_admins, safe_answer_media, safe_send
 from app.utils import texts
 from app.utils.callback_ids import positive_pg_int_callback
@@ -128,7 +129,7 @@ async def leader_approve(call: CallbackQuery, user: User | None, settings: Setti
     sub.reviewed_by = user.id
     await call.message.answer("Активность принята лидером и отправлена админу на финальное начисление.")
     if activity:
-        await notify_admins(bot, settings, f"✨ Активность прошла лидерскую проверку\n\n{activity.title}\nТеперь админ может финально начислить баллы.", reply_markup=InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📥 Открыть проверку", callback_data="admin:event_activities:review")]]))
+        await notify_admins(bot, settings, f"✨ Активность прошла лидерскую проверку\n\n{activity.title}\nТеперь админ может финально начислить баллы.", reply_markup=open_page_button(settings.effective_miniapp_url, "admin?events-activities", "Открыть проверку") or InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📥 Открыть проверку", callback_data="admin:event_activities:review")]]))
     if target and activity:
         await safe_send(bot, target.telegram_id, f"Ваш результат «{activity.title}» принят лидером и передан админу на финальное подтверждение.")
 

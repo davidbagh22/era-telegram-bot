@@ -149,7 +149,8 @@ async def decide(session: AsyncSession, item_id: int, actor: User, body: Decisio
         item.task_id = task.id
         queue_message(session, f"r27:council:{item.id}:{task.id}", person, "council_task",
                       f"Поручение Совета {item.reference}: {body.title}\nСрок: {stamp(body.deadline)} по Еревану.\n"
-                      f"Ожидаемый результат: {body.result}")
+                      f"Ожидаемый результат: {body.result}",
+                      payload={"buttons": [[{"text": "Открыть задание", "app": f"tasks/{task.id}", "style": "primary"}]]})
         decision.update(title=body.title, result=body.result, deadline=stamp(body.deadline),
                         name=f"{person.first_name} {person.last_name or ''}".strip())
     item.decision = decision

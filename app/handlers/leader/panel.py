@@ -23,7 +23,7 @@ from app.database.models import (
     User,
 )
 from app.keyboards.common import options_keyboard
-from app.keyboards.participant import open_app_button
+from app.keyboards.participant import open_app_button, open_page_button
 from app.services import leader_service
 from app.services.ai_service import AIService, AIUnavailableError
 from app.services.audit_service import audit
@@ -334,7 +334,8 @@ async def event_points(
         "После завершения администратор сможет отдельно открыть активности: отзыв, фото, видео или задание с собственной наградой"
     )
     await notify_admins(
-        bot, settings, f"Мероприятие на утверждении: {event.title} (#{event.id})."
+        bot, settings, f"Мероприятие на утверждении: {event.title} (#{event.id}).",
+        reply_markup=open_page_button(settings.effective_miniapp_url, f"admin/events/{event.id}", "Открыть мероприятие"),
     )
 
 
@@ -721,5 +722,6 @@ async def leader_broadcast_finish(
     await state.clear()
     await message.answer("Рассылка отправлена администратору на утверждение.")
     await notify_admins(
-        bot, settings, f"Рассылка лидера #{item.id} ожидает утверждения."
+        bot, settings, f"Рассылка лидера #{item.id} ожидает утверждения.",
+        reply_markup=open_page_button(settings.effective_miniapp_url, "admin?broadcast-history", "Открыть рассылки"),
     )

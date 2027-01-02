@@ -27,6 +27,7 @@ from app.database.recruitment_2027 import RecruitmentDelivery
 from app.handlers.leader.space_buttons import quick_yes, send_reply, start_reply
 from app.handlers.leader.space_buttons import router as reply_router
 from app.handlers.leaders_native import leader_window
+from app.services.leader_space import not_delivered
 from app.services import leader_access_2027 as access
 from app.services import leader_space as space
 from app.services import space_reminders
@@ -290,7 +291,9 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(await leader_window(self.db, cfg, await self.db.get(User, MEMBER)))
         self.assertIn("Ждут вашего решения: 1", text)
         self.assertIn("• Запускает проекты", text)
-        self.assertIn("space%2Fnew", keys.inline_keyboard[0][0].web_app.url)
+        # What waits for a decision opens the task itself, then the usual buttons.
+        self.assertIn(f"space%2F{tid}", keys.inline_keyboard[0][0].web_app.url)
+        self.assertIn("space%2Fnew", keys.inline_keyboard[1][0].web_app.url)
 
     async def test_notice_opens_the_exact_task(self):
         tid = (await self.give(CHAIR, people=[PRESS]))[0]
@@ -434,6 +437,35 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
         last = await self.morning(day + timedelta(days=7))
         self.assertEqual(set(last), {CHAIR})
         self.assertIn("Ждут вашего ответа", last[CHAIR].text)
+
+    async def test_long_tasks_are_mentioned_long_before_the_deadline(self):
+        near = (await self.give(CHAIR, people=[PRESS], title="Через две недели", deadline="2027-01-30T20:00"))[0]
+        far = (await self.give(CHAIR, people=[PROJECTS], title="Далёкая", deadline="2027-06-20T20:00"))[0]
+        await self.old(near)
+        await self.old(far)
+        monday = datetime(2027, 1, 18, 10, tzinfo=YEREVAN)
+        sent = await self.morning(monday)
+        self.assertIn("Впереди\n• Через две недели, до 30.01", sent[PRESS].text)
+        self.assertIn("• Далёкая, до 20.06", sent[PROJECTS].text)  # the nearest one is named even if it is far
+        self.assertEqual(await self.morning(monday + timedelta(days=1)), {})
+        self.assertEqual(set(await self.morning(monday + timedelta(days=5))), {PRESS})  # a week before
+
+    async def test_author_learns_that_a_message_was_refused(self):
+        tid = (await self.give(CHAIR, people=[PRESS]))[0]
+        row = (await self.db.scalars(select(RecruitmentDelivery).where(RecruitmentDelivery.user_id == PRESS))).one()
+        row.status = "failed"
+        await not_delivered(self.db, row)
+        await not_delivered(self.db, row)
+        await self.db.commit()
+        told = (await self.db.scalars(select(RecruitmentDelivery).where(RecruitmentDelivery.user_id == CHAIR))).one()
+        self.assertIn("Сообщение не дошло: Человек", told.text)
+        self.assertNotIn("from", told.payload)  # a refused notice about a refusal starts nothing new
+        self.assertTrue((await self.row(CHAIR, tid))["unreached"])
+        feed = await self.feed(CHAIR)
+        self.assertEqual([p["id"] for p in feed["leaders"] if p["unreached"]], [PRESS])
+        row.status = "sent"
+        await self.db.commit()
+        self.assertFalse((await self.row(CHAIR, tid))["unreached"])
 
     async def test_unanswered_request_reaches_its_author_and_personal_work_stays_personal(self):
         asked = (await self.give(PROJECTS, units=["external"], kind="request", deadline="2027-01-13T11:00"))[0]
@@ -607,7 +639,8 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
             RecruitmentDelivery.user_id == CHAIR).order_by(RecruitmentDelivery.id))
         self.assertIn("я" * 1900, full.text)
         self.assertNotIn("file", full.payload)
-        self.assertEqual(attached.payload, {"file": {"type": "document", "id": "d"}})
+        # The file keeps the task and its sender: if Telegram refuses it, the sender is told.
+        self.assertEqual(attached.payload, {"file": {"type": "document", "id": "d"}, "task": tid, "from": PRESS})
         self.assertEqual(len((await self.db.get(Task, tid)).audience_filter_json["answer"]), 1900)
 
     async def test_only_a_leader_is_taken_from_tasks_to_the_space(self):
