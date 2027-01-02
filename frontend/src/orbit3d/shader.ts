@@ -119,7 +119,7 @@ void orbit(vec2 p, mat3 m, float radius, float speed, float phase, out vec4 col,
   float px = max(length(vec2(dFdx(d.x), dFdy(d.x))) * uDpr, 1.0);
   float gap = abs(d.x - radius) / px;
   vec3 q = transpose(m) * vec3(p, d.y);
-  float trail = fract((atan(q.y, q.x) - uTime * speed) / 6.28318 + phase);
+  float trail = fract((atan(q.y, q.x + 1e-4) - uTime * speed) / 6.28318 + phase);
   float line = (1.0 - smoothstep(0.3, 1.3, gap)) * (0.18 + 0.82 * pow(trail, 5.0) * (1.0 - smoothstep(0.985, 1.0, trail)));
   // The satellite itself rides at the head of its trail.
   float ang = (1.0 - fract(trail + 0.015)) * 6.28318;

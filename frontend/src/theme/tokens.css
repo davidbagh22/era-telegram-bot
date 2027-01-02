@@ -579,7 +579,7 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--er
 .era-orbit-node__icon { color:#ffffff; display:grid; place-items:center; }
 .era-orbit-node__icon svg { width:28px; height:28px; }
 .era-orbit-node__label { font-weight:800; font-size:clamp(18px,5.2vw,23px); letter-spacing:-.035em; line-height:1.1; }
-.era-orbit-node__hint { color:var(--era-text-secondary); font-size:12px; font-weight:500; line-height:1.2; max-width:8.5em; }
+.era-orbit-node__hint { color:var(--era-text-secondary); font-size:12px; font-weight:500; line-height:1.2; max-width:10em; }
 .era-orbit-node--people { top:0; left:0; --orbit-shape:43% 57% 48% 52% / 50% 39% 61% 50%; --orbit-delay:0s; }
 .era-orbit-node--events { top:0; right:0; --orbit-shape:54% 46% 57% 43% / 42% 57% 43% 58%; --orbit-delay:-1.2s; }
 .era-orbit-node--ideas { bottom:0; left:0; --orbit-shape:58% 42% 45% 55% / 45% 51% 49% 55%; --orbit-delay:-2.4s; }
@@ -712,7 +712,7 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--er
 .era-orbit-navigator[data-3d="true"] .era-orbit-navigator__center::after { display: none; }
 .era-orbit-navigator[data-3d="true"] .era-orbit-node { touch-action: pan-y; }
 .era-orbit-navigator[data-3d="true"] .era-orbit-node__content { animation: none; transition: none; scale: none; text-shadow: 0 1px 2px rgba(5, 4, 30, 0.7), 0 0 12px rgba(5, 4, 30, 0.55); }
-.era-orbit-navigator[data-3d="true"] .era-orbit-node__hint { color: #ffffff; max-width: 10em; }
+.era-orbit-navigator[data-3d="true"] .era-orbit-node__hint { color: #ffffff; }
 .era-orbit-navigator[data-3d="true"] .era-orbit-node:focus-visible { outline-offset: -4px; }
 
 /* Depth for controls. A press pushes the key down into its side. */
@@ -732,7 +732,7 @@ a.era-btn-primary { display: inline-flex; align-items: center; justify-content: 
 
 /* A small planet rises behind the corner of every feed card. */
 .era-typography-feed-card { position: relative; overflow: hidden; isolation: isolate; }
-.era-typography-feed-card::before { content: ""; position: absolute; z-index: -1; right: -34px; top: -40px; width: 124px; height: 124px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 32% 62%, rgba(255, 255, 255, 0.2), transparent 20%), radial-gradient(circle at 36% 66%, color-mix(in srgb, var(--era-primary) 72%, #12103f), color-mix(in srgb, var(--era-primary) 26%, #0b0a2e) 62%, #0b0a2e 100%); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5); }
+.era-typography-feed-card::before { content: ""; position: absolute; z-index: -1; right: -34px; top: -40px; width: 124px; height: 124px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 36% 66%, color-mix(in srgb, var(--era-primary) 38%, #12103f), color-mix(in srgb, var(--era-primary) 16%, #0b0a2e) 62%, #0b0a2e 100%); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5); }
 
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) {

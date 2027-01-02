@@ -85,16 +85,20 @@ export class OrbitRenderer {
     return this.uniforms.get(name) ?? null;
   }
 
-  /** Steps the resolution down (never up again) when frames keep arriving late. */
-  reportFrameTime(ms: number): void {
+  /** Lowers the resolution when frames keep arriving late; false = this GPU cannot do it at all. */
+  keepsUp(ms: number): boolean {
+    if (ms > 250 || this.forced) return true;
     // iOS Low Power Mode caps at 30 fps by itself, so 33 ms alone never costs more than one step.
-    const floor = ms > 42 ? 1 : 1.5;
-    if (ms > 250 || this.forced) return;
+    const crawling = ms > 42;
     this.slow = this.slow * 0.96 + (ms > 24 ? 1 : 0) * 0.04;
-    if (this.slow > 0.6 && this.dpr > floor) {
+    if (this.slow < 0.6) return true;
+    if (this.dpr <= 1) return !crawling;
+    const floor = Math.min(this.dpr, crawling ? 1 : 1.5);
+    if (this.dpr > floor) {
       this.dpr = Math.max(floor, this.dpr - 0.5);
       this.slow = 0;
     }
+    return true;
   }
 
   draw(frame: OrbitFrame): void {

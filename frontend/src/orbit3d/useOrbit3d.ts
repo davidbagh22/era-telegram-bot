@@ -17,6 +17,13 @@ function readRgb(root: HTMLElement, name: string, fallback: Rgb01): Rgb01 {
   return parts.length === 3 && parts.every(Number.isFinite) ? [parts[0] / 255, parts[1] / 255, parts[2] / 255] : fallback;
 }
 
+/** White labels sit on the spheres: light accents (lime, yellow) are deepened until they read. */
+function underWhiteText(c: Rgb01): Rgb01 {
+  const lum = 0.2126 * c[0] ** 2.2 + 0.7152 * c[1] ** 2.2 + 0.0722 * c[2] ** 2.2;
+  const k = Math.min(1, (0.2 / lum) ** (1 / 2.2));
+  return [c[0] * k, c[1] * k, c[2] * k];
+}
+
 interface Spring { x: number; v: number }
 
 /** Semi-implicit spring step, true while still moving; slightly under-damped, so a released orbit sways once. */
@@ -70,7 +77,7 @@ export function useOrbit3d(rootRef: RefObject<HTMLDivElement>, canvasRef: RefObj
     };
     const readColours = () => {
       accent = readRgb(document.documentElement, "--era-accent-rgb", accent);
-      tints = [accent, ...nodes.map((node) => readRgb(node, "--flow-node-rgb", [0.35, 0.32, 0.9]))];
+      tints = [accent, ...nodes.map((node) => readRgb(node, "--flow-node-rgb", [0.35, 0.32, 0.9]))].map(underWhiteText);
     };
 
     const tiltX: Spring = { x: 0, v: 0 };
@@ -95,7 +102,7 @@ export function useOrbit3d(rootRef: RefObject<HTMLDivElement>, canvasRef: RefObj
       const live = runningRef.current;
       if (live) {
         time += dt;
-        renderer.reportFrameTime(ms);
+        if (!renderer.keepsUp(ms)) { fallBack(); return; }
       }
       const idleX = live ? Math.sin(time * 0.5) * 0.05 : 0.04;
       const idleY = live ? Math.sin(time * 0.37 + 1) * 0.08 : -0.06;
@@ -127,10 +134,23 @@ export function useOrbit3d(rootRef: RefObject<HTMLDivElement>, canvasRef: RefObj
     const request = () => {
       if (!frame && visible && !lost && document.visibilityState !== "hidden") frame = requestAnimationFrame(draw);
     };
-    wake.current = () => { last = 0; request(); };
+    // The sensor costs battery: only while the orbit is on screen and playing.
+    let offDevice: (() => void) | null = null;
+    const syncDevice = () => {
+      const wanted = runningRef.current && visible && !lost && document.visibilityState !== "hidden";
+      if (wanted && !offDevice) offDevice = startDeviceTilt((x, y) => { device.x = x; device.y = y; });
+      if (!wanted && offDevice) {
+        offDevice();
+        offDevice = null;
+        device.x = 0;
+        device.y = 0;
+      }
+    };
+    wake.current = () => { last = 0; syncDevice(); request(); };
 
+    const drop = () => { drag = null; pressed.fill(0); request(); };
     const onDown = (event: PointerEvent) => {
-      if (drag) return;
+      if (drag || event.button !== 0) return;
       drag = { id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dy: 0 };
       const index = nodes.findIndex((node) => node.contains(event.target as Node));
       if (index >= 0) pressed[index + 1] = 1;
@@ -138,6 +158,8 @@ export function useOrbit3d(rootRef: RefObject<HTMLDivElement>, canvasRef: RefObj
     };
     const onMove = (event: PointerEvent) => {
       if (!drag || drag.id !== event.pointerId) return;
+      // The release was lost (context menu, window switch).
+      if (event.pointerType === "mouse" && !event.buttons) { drop(); return; }
       drag.dx = event.clientX - drag.x;
       drag.dy = event.clientY - drag.y;
       if (Math.hypot(drag.dx, drag.dy) > 10) pressed.fill(0);
@@ -145,9 +167,7 @@ export function useOrbit3d(rootRef: RefObject<HTMLDivElement>, canvasRef: RefObj
     const onEnd = (event: PointerEvent) => {
       if (!drag || drag.id !== event.pointerId) return;
       const turned = event.type === "pointerup" && Math.hypot(drag.dx, drag.dy) > 10;
-      drag = null;
-      pressed.fill(0);
-      request();
+      drop();
       // Turning the orbit must not also open the section under the finger.
       if (turned) {
         const block = (click: Event) => { click.stopPropagation(); click.preventDefault(); };
@@ -155,31 +175,30 @@ export function useOrbit3d(rootRef: RefObject<HTMLDivElement>, canvasRef: RefObj
         window.setTimeout(() => root.removeEventListener("click", block, { capture: true }), 60);
       }
     };
-    const onLost = (event: Event) => {
-      event.preventDefault();
+    const fallBack = () => {
       lost = true;
       cancelAnimationFrame(frame);
       contents.forEach((el) => { el.style.transform = ""; });
+      syncDevice();
       setReady(false);
     };
+    const onLost = (event: Event) => { event.preventDefault(); fallBack(); };
     // iOS drops the context in the background; rebuild when it hands it back.
     const onRestored = () => setGeneration((n) => n + 1);
     const onResize = new ResizeObserver(() => { measure(); request(); });
-    const onScreen = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; if (visible) wake.current(); });
+    const onScreen = new IntersectionObserver((entries) => { visible = entries[entries.length - 1].isIntersecting; wake.current(); });
 
     measure();
     readColours();
     onResize.observe(root);
     onScreen.observe(root);
     const offAccent = subscribeAccent(() => { readColours(); request(); });
-    const offDevice = startDeviceTilt((x, y) => {
-      device.x = runningRef.current ? x : 0;
-      device.y = runningRef.current ? y : 0;
-    });
+    syncDevice();
     root.addEventListener("pointerdown", onDown);
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerup", onEnd);
     window.addEventListener("pointercancel", onEnd);
+    window.addEventListener("blur", drop);
     document.addEventListener("visibilitychange", wake.current);
     canvas.addEventListener("webglcontextlost", onLost);
     canvas.addEventListener("webglcontextrestored", onRestored);
@@ -191,11 +210,12 @@ export function useOrbit3d(rootRef: RefObject<HTMLDivElement>, canvasRef: RefObj
       onResize.disconnect();
       onScreen.disconnect();
       offAccent();
-      offDevice();
+      offDevice?.();
       root.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onEnd);
       window.removeEventListener("pointercancel", onEnd);
+      window.removeEventListener("blur", drop);
       document.removeEventListener("visibilitychange", wake.current);
       canvas.removeEventListener("webglcontextlost", onLost);
       canvas.removeEventListener("webglcontextrestored", onRestored);
