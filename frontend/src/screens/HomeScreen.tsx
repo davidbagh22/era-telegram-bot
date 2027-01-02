@@ -1,3 +1,4 @@
+import { flameStage } from "../utils/flameStage";
 import { plainTitle } from "../utils/plainTitle";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { fetchDailyQuote, fetchEvents } from "../api/client";
@@ -283,7 +284,7 @@ export function HomeScreen({
               boxShadow: "none",
             }}
           >
-            <Avatar firstName={user.first_name} lastName={user.last_name} />
+            <Avatar firstName={user.first_name} lastName={user.last_name} stage={flameStage(user)} />
           </button>
         </div>
       </header>

@@ -24,10 +24,13 @@ import type { ContributionKind, TestPath } from "../types/development";
 import { ReferralScreen } from "./ReferralScreen";
 import { CountUp } from "../components/CountUp";
 import { yerevanTodayIso } from "../utils/feedDate";
+import { FLAME_STAGES, flameStage } from "../utils/flameStage";
 import { plainTitle } from "../utils/plainTitle";
 import { pluralRu } from "../utils/plural";
 import type { PortfolioEntry } from "../types/profile";
 import { EditorBlocks } from "../components/EditorBlocks";
+
+const FLAME_SEEN_KEY = "era.flame.stage";
 
 type ProfileView = "main" | "history" | "settings";
 
@@ -118,10 +121,23 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
   const [testPath, setTestPath] = useState<TestPath | null>(null);
   const [testsFailed, setTestsFailed] = useState(false);
   const [mascotTaps, setMascotTaps] = useState(0);
+  const [grown, setGrown] = useState(false);
+  const stage = me.status === "ready" ? flameStage(me.data) : 0;
   const talkToMascot = () => setMascotTaps((current) => current + 1);
   const [earnedPoints, setEarnedPoints] = useState(0);
   const vectorEnabled = me.status === "ready" && me.data.features.vector;
   const referralsEnabled = me.status === "ready" && me.data.features.referrals;
+
+  // A higher role since the last visit: the flame says so once.
+  const roleKnown = me.status === "ready";
+  useEffect(() => {
+    if (!roleKnown) return;
+    try {
+      const seen = localStorage.getItem(FLAME_SEEN_KEY);
+      localStorage.setItem(FLAME_SEEN_KEY, String(stage));
+      if (seen !== null && Number(seen) < stage) setGrown(true);
+    } catch { /* private mode */ }
+  }, [roleKnown, stage]);
 
   useEffect(() => {
     if (!vectorEnabled) return;
@@ -325,14 +341,19 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
 
   const points = (data.stats.points ?? 0) + earnedPoints;
   const pointsLeft = PARTICIPANT_CERTIFICATE_POINTS - points;
+  const flame = FLAME_STAGES[stage];
   const testsLeft = testPath ? testPath.total - testPath.done : 0;
   const mascotLines = [
     `Привет, ${data.first_name}! Я Огонёк.`,
+    `Твоя роль: ${flame.role}. Поэтому моё пламя ${flame.colour}.${stage < FLAME_STAGES.length - 1 ? " С новой ролью я вырасту." : ""}`,
     testsLeft > 0
       ? `До полной карты ${testsLeft} ${pluralRu(testsLeft, "тест", "теста", "тестов")}. Пройдём?`
       : upcoming.length > 0 ? "Скоро увидимся на событии!" : "Загляни в «Афишу», там есть куда сходить.",
     pointsLeft > 0 ? `Ещё ${pointsLeft.toLocaleString("ru-RU")} ${pluralRu(pointsLeft, "балл", "балла", "баллов")}, и сертификат твой.` : "Сертификат уже твой. Горжусь!",
   ];
+  const mascotLine = mascotTaps > 0
+    ? mascotLines[(mascotTaps - 1) % mascotLines.length]
+    : grown ? `Новая роль: ${flame.role}! Я вырос и сменил цвет.` : null;
   const certificateProgress = Math.min(100, Math.max(0, Math.round((points / PARTICIPANT_CERTIFICATE_POINTS) * 100)));
   const menu: MenuTile[] = [
     { icon: "history" as const, title: "Мой вклад и история", value: totalResults > 0 ? `${totalResults} ${pluralRu(totalResults, "запись", "записи", "записей")}` : undefined, onClick: () => setView("history") },
@@ -352,12 +373,12 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
       <Card white>
         <div style={{ display: "flex", gap: "0.9rem", alignItems: "center" }}>
           <button type="button" aria-label="Огонёк ЭРА" onClick={talkToMascot} style={{ flex: "none", minHeight: 0, padding: 0, border: 0, background: "transparent", boxShadow: "none" }}>
-            <Mascot key={mascotTaps} size={76} mood={mascotTaps > 0 ? "joy" : "calm"} />
+            <Mascot size={76 + stage * 6} stage={stage} joy={mascotTaps + (grown ? 1 : 0)} />
           </button>
           <div data-testid="profile-identity" style={{ minWidth: 0 }}>
             <h1 style={{ margin: 0, fontFamily: "var(--era-font-display)", fontSize: "clamp(1.25rem, 6.6vw, 1.75rem)", overflowWrap: "break-word", hyphens: "auto" }}>{data.full_name || data.first_name}</h1>
             {data.city && <p data-testid="profile-location" style={{ margin: "0.25rem 0 0", color: "var(--era-text-secondary)" }}>{data.city}</p>}
-            <p role="status" style={{ margin: 0 }}>{mascotTaps > 0 && <span key={mascotTaps} className="era-mascot-line" style={{ display: "block", marginTop: "0.3rem", color: "var(--era-text-secondary)", fontSize: "var(--era-text-sm)", lineHeight: 1.35 }}>{mascotLines[(mascotTaps - 1) % mascotLines.length]}</span>}</p>
+            <p role="status" style={{ margin: 0 }}>{mascotLine && <span key={mascotTaps} className="era-mascot-line" style={{ display: "block", marginTop: "0.3rem", color: "var(--era-text-secondary)", fontSize: "var(--era-text-sm)", lineHeight: 1.35 }}>{mascotLine}</span>}</p>
           </div>
         </div>
         <button
@@ -387,6 +408,7 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
       {vectorEnabled && !testsFailed && (
         <VectorTestsCard
           path={testPath}
+          stage={stage}
           onPath={setTestPath}
           onPoints={(value) => setEarnedPoints((current) => current + value)}
           onOpenVector={() => { window.location.hash = "#/development"; }}

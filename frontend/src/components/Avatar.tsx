@@ -6,6 +6,8 @@ interface AvatarProps {
   firstName: string;
   lastName?: string | null;
   size?: keyof typeof SIZES;
+  /** Role step of the flame, see flameStage.ts. */
+  stage?: number;
 }
 
 /** ERA doesn't have a profile-photo pipeline into the Mini App API (the
@@ -21,26 +23,12 @@ interface AvatarProps {
  * apart). A flame doesn't need to distinguish you from anyone else, and it
  * reuses the bot's own "🔥 Открыть ЭРА" mark instead of yet another
  * generic initials-in-a-circle avatar. */
-export function Avatar({ firstName, lastName, size = "md" }: AvatarProps) {
+export function Avatar({ firstName, lastName, size = "md", stage = 0 }: AvatarProps) {
   const px = SIZES[size];
   const name = [firstName, lastName].filter(Boolean).join(" ").trim() || "участник ЭРА";
   return (
-    <div
-      style={{
-        width: px,
-        height: px,
-        borderRadius: "50%",
-        background: "#fff",
-        boxShadow: `0 0 0 1px rgba(255,255,255,0.5) inset, 0 ${px * 0.12}px ${px * 0.32}px rgba(var(--era-accent-rgb), 0.35)`,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        flexShrink: 0,
-      }}
-      role="img"
-      aria-label={`Аватар: ${name}`}
-    >
-      <Mascot size={px * 0.82} />
+    <div role="img" aria-label={`Аватар: ${name}`}>
+      <Mascot round size={px} stage={stage} />
     </div>
   );
 }

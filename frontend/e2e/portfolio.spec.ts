@@ -129,8 +129,34 @@ test("only upcoming registrations stay on Я, without emoji; the mascot answers 
 
   await page.getByRole("button", { name: "Огонёк ЭРА" }).click();
   await expect(page.getByText(/Я Огонёк/)).toBeVisible();
+  await page.getByRole("button", { name: "Огонёк ЭРА" }).click();
+  await expect(page.getByText(/Твоя роль: Участник. Поэтому моё пламя красное/)).toBeVisible();
   for (const tile of await page.locator(".era-menu-tile").all()) {
     expect(await tile.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+});
+
+test("the flame grows and changes colour with a new role, and says so once", async ({ page }) => {
+  let role = "participant";
+  await page.route("**/api/v1/me", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), role } });
+  });
+  const open = () => page.goto(`/app/?devTelegramId=${PARTICIPANT_TELEGRAM_ID}&r=${Math.random()}#/profile`);
+  const flame = page.getByRole("button", { name: "Огонёк ЭРА" }).locator(".era-mascot");
+  await open();
+  await expect(flame).toHaveAttribute("data-stage", "0");
+  const small = (await flame.boundingBox())!.width;
+  await expect(page.getByText(/Новая роль/)).toHaveCount(0);
+
+  role = "activist";
+  await open();
+  await expect(flame).toHaveAttribute("data-stage", "1");
+  await expect(page.getByText("Новая роль: Активист! Я вырос и сменил цвет.")).toBeVisible();
+  expect((await flame.boundingBox())!.width).toBeGreaterThan(small);
+
+  await open();
+  await expect(flame).toHaveAttribute("data-stage", "1");
+  await expect(page.getByText(/Новая роль/)).toHaveCount(0);
 });

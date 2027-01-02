@@ -34,6 +34,7 @@ function postponedToday(): boolean {
 
 interface VectorTestsCardProps {
   path: TestPath | null;
+  stage: number;
   onPath: (path: TestPath) => void;
   onPoints: (points: number) => void;
   onOpenVector: () => void;
@@ -44,7 +45,7 @@ interface VectorTestsCardProps {
  * «Мой вектор» questions right on the «Я» screen: one question at a time,
  * each answer is saved at once, so a participant can answer one and leave.
  */
-export function VectorTestsCard({ path, onPath, onPoints, onOpenVector, onOpenContribution }: VectorTestsCardProps) {
+export function VectorTestsCard({ path, onPath, onPoints, onOpenVector, onOpenContribution, stage }: VectorTestsCardProps) {
   const toast = useToast();
   const [session, setSession] = useState<AssessmentSession | null>(null);
   const [cursor, setCursor] = useState(0);
@@ -157,7 +158,7 @@ export function VectorTestsCard({ path, onPath, onPoints, onOpenVector, onOpenCo
     <Card>
       <section aria-label="Мои тесты" style={{ display: "grid", gap: "0.9rem", minWidth: 0 }}>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.9rem" }}>
-          <TestOrbit tests={path.tests} landed={result?.assessment_code} />
+          <TestOrbit stage={stage} tests={path.tests} landed={result?.assessment_code} />
           <div style={{ flex: "1 1 9rem", minWidth: 0 }}>
             <h2 style={{ margin: 0, fontSize: "var(--era-text-lg)", lineHeight: 1.25, overflowWrap: "break-word" }}>{heading}</h2>
             <p role="status" style={{ margin: "0.3rem 0 0", color: "var(--era-text-muted)", fontSize: "var(--era-text-sm)" }}>{hint}</p>
