@@ -59,9 +59,13 @@ test("interests from the tests point to a kind of contribution; «Позже» f
   await expect(page.getByRole("button", { name: /Задачи.*Тебе подходит/ })).toHaveCount(0);
   await page.getByRole("button", { name: "← Назад" }).click();
 
-  await card.getByRole("button", { name: "Понятно, начать" }).click();
+  // Other scenarios share this participant: consent may already be given.
+  const consent = card.getByRole("button", { name: "Понятно, начать" });
+  const answers = card.getByRole("group", { name: "Варианты ответа" });
+  await expect(consent.or(answers)).toBeVisible();
+  if (await consent.isVisible()) await consent.click();
   await card.getByRole("button", { name: "Позже" }).click();
   await expect(card.getByRole("group", { name: "Варианты ответа" })).toHaveCount(0);
-  await card.getByRole("button", { name: "Начать" }).click();
+  await card.getByRole("button", { name: /^(Начать|Продолжить)$/ }).click();
   await expect(card.getByRole("group", { name: "Варианты ответа" })).toBeVisible();
 });
