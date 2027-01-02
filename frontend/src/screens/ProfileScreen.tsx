@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { describeActionError, fetchMe, fetchProfile, nominateLeader, requestAccountDeletion } from "../api/client";
 import { ActionCell } from "../components/ActionCell";
 import { AppearanceSettings } from "../components/AppearanceSettings";
@@ -12,6 +12,7 @@ import { Skeleton, SkeletonCard } from "../components/Skeleton";
 import { StatusBanner } from "../components/StatusBanner";
 import { useToast } from "../components/Toast";
 import { useAsync } from "../hooks/useAsync";
+import { addToHomeScreen, watchHomeScreenOffer } from "../telegram/webApp";
 import { useEntranceClass } from "../motion/useEntrance";
 import { CareerPortfolioScreen } from "./CareerPortfolioScreen";
 import { ReferralScreen } from "./ReferralScreen";
@@ -77,6 +78,12 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
   const [nominateOpen, setNominateOpen] = useState(false);
   const [nominateReason, setNominateReason] = useState("");
   const [nominating, setNominating] = useState(false);
+  const [canAddToHome, setCanAddToHome] = useState(false);
+
+  useEffect(
+    () => watchHomeScreenOffer(setCanAddToHome, () => toast.show("Иконка ЭРА на экране телефона", "success")),
+    [toast],
+  );
 
   const referralsEnabled = me.status === "ready" && me.data.features.referrals;
   const vectorEnabled = me.status === "ready" && me.data.features.vector;
@@ -234,6 +241,7 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
 
       <section style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
         <h2 style={{ margin: "0 0 0.15rem", fontSize: "var(--era-text-xl)" }}>Ещё</h2>
+        {canAddToHome && <ActionCell title="ЭРА на экран телефона" description="Иконка рядом с другими приложениями, открывает ЭРА сразу" onClick={addToHomeScreen} />}
         <ActionCell title="Моё портфолио" description="Резюме, сертификаты и подтверждённые результаты" onClick={() => setShowPortfolio(true)} />
         {/* The «Открытия» tab was removed (2026-12); its kept entries live here. */}
         <ActionCell title="Рейтинг" description="Результаты участников сообщества" onClick={() => { window.location.hash = "#/leaderboard"; }} />

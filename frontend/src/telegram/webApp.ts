@@ -40,6 +40,8 @@ interface TelegramWebApp {
   isVerticalSwipesEnabled?: boolean;
   disableVerticalSwipes?: () => void;
   enableVerticalSwipes?: () => void;
+  addToHomeScreen?: () => void;
+  checkHomeScreenStatus?: (callback: (status: string) => void) => void;
 }
 
 interface TelegramNamespace {
@@ -241,6 +243,32 @@ export function lockTelegramVerticalSwipes(): () => void {
     if (--swipeLocks > 0 || !restoreSwipes) return;
     try { webApp?.enableVerticalSwipes?.(); } catch { /* unsupported client */ }
   };
+}
+
+/**
+ * Reports whether Telegram can put an ERA icon on the phone's home screen
+ * (Bot API 8.0+). Old clients and ones that say "unsupported" never report
+ * true; an icon that already exists reports false. Returns the unsubscribe.
+ */
+export function watchHomeScreenOffer(onChange: (canAdd: boolean) => void, onAdded: () => void): () => void {
+  const webApp = getTelegramWebApp();
+  if (!webApp?.addToHomeScreen || !webApp.checkHomeScreenStatus) return () => {};
+  let active = true;
+  const added = () => { onChange(false); onAdded(); };
+  try {
+    webApp.onEvent("homeScreenAdded", added);
+    webApp.checkHomeScreenStatus((status) => {
+      if (active) onChange(status === "missed" || status === "unknown");
+    });
+  } catch { /* unsupported client */ }
+  return () => {
+    active = false;
+    try { webApp.offEvent?.("homeScreenAdded", added); } catch { /* unsupported client */ }
+  };
+}
+
+export function addToHomeScreen(): void {
+  try { getTelegramWebApp()?.addToHomeScreen?.(); } catch { /* unsupported client */ }
 }
 
 export function selectionHaptic(): void {
