@@ -30,6 +30,7 @@ test("participant's achievements open; hidden badges stay out of view", async ({
   } else {
     await expect(page.getByTestId("profile-location")).toHaveCount(0);
   }
+  await page.getByRole("button", { name: /Мой вклад и история/ }).click();
   await expect(page.getByRole("heading", { name: "Мой вклад и опыт" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Мой путь", exact: true })).toHaveCount(0);
   await expect(page.getByText("этап пути", { exact: true })).toHaveCount(0);
@@ -38,17 +39,19 @@ test("participant's achievements open; hidden badges stay out of view", async ({
   // The redesigned Profile keeps achievements as a first-class cell and
   // opens them on their own screen instead of rendering the whole portfolio
   // in one long page. Verify both the navigation and the real awarded badge.
-  await page.getByRole("button", { name: /Достижения/ }).click();
-  await expect(page.getByRole("heading", { name: "Достижения" })).toBeVisible();
   // Badges are hidden by default since 2026-12 (FEATURE_BADGES=OFF); the
-  // awarded badge stays in the data but is not shown among achievements.
+  // awarded badge stays in the data but is not shown among achievements, so
+  // the empty cell leads to the place where the first one is earned.
   await expect(page.getByText("E2E Тестовый значок")).toHaveCount(0);
+  await page.getByRole("button", { name: /Достижения.*Мой сертификат/ }).click();
+  await expect(page).toHaveURL(/#\/opportunities/);
 });
 
 test("profile dashboard cells fit a narrow mobile viewport", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await page.goto(`/app/?devTelegramId=${PARTICIPANT_TELEGRAM_ID}`);
   await page.getByRole("button", { name: "Я", exact: true }).click();
+  await page.getByRole("button", { name: /Мой вклад и история/ }).click();
   await expect(page.getByRole("heading", { name: "Мой вклад и опыт" })).toBeVisible();
 
   const cells = page.locator("section").filter({ has: page.getByRole("heading", { name: "Мой вклад и опыт" }) }).locator("button");
@@ -65,8 +68,8 @@ test("profile dashboard cells fit a narrow mobile viewport", async ({ page }) =>
     expect(fits).toBe(true);
   }
 
-  await page.getByRole("button", { name: /Волонтёрство/ }).click();
-  await expect(page.getByRole("heading", { name: "Волонтёрство" })).toBeVisible();
+  await page.getByRole("button", { name: /Волонтёрство.*Помочь на событии/ }).click();
+  await expect(page).toHaveURL(/#\/events/);
 });
 
 test("profile detail cards wrap long unbroken titles at 320px", async ({ page }) => {
@@ -75,6 +78,7 @@ test("profile detail cards wrap long unbroken titles at 320px", async ({ page })
   // badges are hidden by default (2026-12).
   await page.goto(`/app/?devTelegramId=${CERTIFICATE_HOLDER_TELEGRAM_ID}`);
   await page.getByRole("button", { name: "Я", exact: true }).click();
+  await page.getByRole("button", { name: /Мой вклад и история/ }).click();
   await page.getByRole("button", { name: /Достижения/ }).click();
   await expect(page.getByRole("heading", { name: "Достижения", exact: true })).toBeVisible();
 
@@ -91,4 +95,20 @@ test("profile detail cards wrap long unbroken titles at 320px", async ({ page })
       && document.documentElement.scrollWidth <= window.innerWidth + 1;
   });
   expect(fits).toBe(true);
+});
+
+test("the Я screen stays one short menu; rare things live in settings", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/app/?devTelegramId=${PARTICIPANT_TELEGRAM_ID}#/profile`);
+  await expect(page.getByTestId("profile-points")).toBeVisible();
+  for (const hidden of ["МОЙ ТЕМП", "Оформление", "Запросить удаление аккаунта", "Предложить в руководство"]) {
+    await expect(page.getByText(hidden, { exact: true })).toHaveCount(0);
+  }
+  await page.getByRole("button", { name: /Настройки/ }).click();
+  for (const moved of ["МОЙ ТЕМП", "Оформление", "Запросить удаление аккаунта", "Предложить в руководство"]) {
+    await expect(page.getByText(moved, { exact: true })).toBeVisible();
+  }
+  await page.getByRole("button", { name: "← Назад" }).click();
+  await page.getByTestId("profile-points").click();
+  await expect(page.getByRole("heading", { name: "«Участник ЭРА»" })).toBeVisible();
 });

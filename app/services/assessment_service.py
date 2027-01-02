@@ -5,7 +5,7 @@ from datetime import date, datetime, timezone
 from statistics import mean
 from typing import Any
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.development_models import (
@@ -21,7 +21,7 @@ from app.database.development_models import (
     UserVectorProfile,
 )
 from app.database.models import User
-from app.services.assessment_catalog import ASSESSMENTS, STRENGTHS_DEFINITION
+from app.services.assessment_catalog import ASSESSMENT_BY_CODE, ASSESSMENTS, STRENGTHS_DEFINITION
 
 
 def utcnow() -> datetime:
@@ -441,6 +441,137 @@ def score_scale(values: list[tuple[int, bool]], rule: dict[str, Any]) -> tuple[f
     return round(raw, 2), round(max(0.0, min(100.0, normalized)), 1)
 
 
+# The five tests every participant is invited to take, shortest first. The
+# IPIP subsets are parts of the full Big Five test, so they are not counted.
+CORE_TEST_CODES = ("WHO5_RU", "ERA_RIASEC_RU", "ERA_NEEDS_RU", "GSE_RU", "IPIP_BIG5_RU")
+
+
+def core_tests_for(user: User) -> list[str]:
+    """Core tests open to this participant's age (unknown age: all of them)."""
+    age = _user_age(user)
+    return [
+        code
+        for code in CORE_TEST_CODES
+        if age is None
+        or ASSESSMENT_BY_CODE[code]["min_age"] is None
+        or age >= ASSESSMENT_BY_CODE[code]["min_age"]
+    ]
+
+
+async def completed_core_tests(session: AsyncSession, user_id: int) -> dict[str, datetime | None]:
+    """Finished core tests with the date of the latest attempt. Never carries scores."""
+    rows = (
+        await session.execute(
+            select(AssessmentDefinition.code, func.max(AssessmentSession.completed_at))
+            .join(AssessmentVersion, AssessmentVersion.definition_id == AssessmentDefinition.id)
+            .join(AssessmentSession, AssessmentSession.version_id == AssessmentVersion.id)
+            .where(
+                AssessmentSession.user_id == user_id,
+                AssessmentSession.status == "completed",
+                AssessmentDefinition.code.in_(CORE_TEST_CODES),
+            )
+            .group_by(AssessmentDefinition.code)
+        )
+    ).all()
+    return {code: finished for code, finished in rows}
+
+
+# Interest scale -> the kind of contribution it usually enjoys. A hint shown only
+# to the participant: it never filters, ranks or reaches organizers.
+CONTRIBUTION_BY_INTEREST = {
+    "R": "tasks",
+    "I": "projects",
+    "A": "events",
+    "S": "volunteer",
+    "E": "leadership",
+    "C": "tasks",
+}
+
+
+def fitting_contributions(interests: dict[str, Any] | None) -> list[str]:
+    """Up to two contribution kinds, or nothing when the interest profile is low or flat."""
+    scores = (interests or {}).get("riasec")
+    if not isinstance(scores, dict) or not scores:
+        return []
+    lowest = min(float(value) for value in scores.values())
+    ordered = sorted(scores.items(), key=lambda item: float(item[1]), reverse=True)
+    result: list[str] = []
+    for scale, value in ordered[:3]:
+        kind = CONTRIBUTION_BY_INTEREST.get(scale)
+        if kind and kind not in result and float(value) >= 50 and float(value) - lowest >= 10:
+            result.append(kind)
+    return result[:2]
+
+
+async def core_test_path(session: AsyncSession, user: User) -> dict[str, Any]:
+    """Progress through the core tests plus the next unanswered question.
+
+    Read-only: opening the profile must not create a test session.
+    """
+    completed = await completed_core_tests(session, user.id)
+    codes = core_tests_for(user)
+    tests = [
+        {"code": code, "title": ASSESSMENT_BY_CODE[code]["title"], "done": code in completed, "finished_at": completed.get(code)}
+        for code in codes
+    ]
+    next_code = next((code for code in codes if code not in completed), None)
+    payload: dict[str, Any] = {
+        "tests": tests,
+        "done": sum(item["done"] for item in tests),
+        "total": len(tests),
+        "next": None,
+    }
+    definition = await get_definition(session, next_code) if next_code else None
+    version = await _active_version(session, definition.id) if definition else None
+    if definition is None or version is None:
+        return payload
+    questions = list(
+        (
+            await session.scalars(
+                select(AssessmentQuestion)
+                .where(AssessmentQuestion.version_id == version.id)
+                .order_by(AssessmentQuestion.position)
+            )
+        ).all()
+    )
+    answered = set(
+        (
+            await session.scalars(
+                select(AssessmentAnswer.question_code)
+                .join(AssessmentSession, AssessmentSession.id == AssessmentAnswer.session_id)
+                .where(
+                    AssessmentSession.user_id == user.id,
+                    AssessmentSession.version_id == version.id,
+                    AssessmentSession.status == "in_progress",
+                )
+            )
+        ).all()
+    )
+    question = next((item for item in questions if item.code not in answered), None)
+    options = []
+    if question is not None:
+        options = [
+            {"value": option.value, "label": option.label}
+            for option in (
+                await session.scalars(
+                    select(AssessmentOption)
+                    .where(AssessmentOption.question_id == question.id)
+                    .order_by(AssessmentOption.position)
+                )
+            ).all()
+        ]
+    payload["next"] = {
+        "code": definition.code,
+        "title": definition.title,
+        "estimated_minutes": definition.estimated_minutes,
+        "question_count": len(questions),
+        "answered_count": len(answered),
+        # None when every answer is saved and only the result is left to open.
+        "question": {"code": question.code, "text": question.text, "options": options} if question else None,
+    }
+    return payload
+
+
 def _next_unlock(code: str) -> dict[str, str] | None:
     """Soft unlock ladder: short WHO-5 opens the richer instruments."""
     ladder = {
@@ -453,6 +584,16 @@ def _next_unlock(code: str) -> dict[str, str] | None:
             "code": "ERA_NEEDS_RU",
             "title": "Чего мне сейчас не хватает?",
             "hint": "Следующий шаг — понять потребности и подобрать событие.",
+        },
+        "ERA_NEEDS_RU": {
+            "code": "GSE_RU",
+            "title": "Насколько я верю, что справлюсь?",
+            "hint": "Десять коротких вопросов об уверенности в своих силах.",
+        },
+        "GSE_RU": {
+            "code": "IPIP_BIG5_RU",
+            "title": "Как я устроен?",
+            "hint": "Последний и самый подробный тест: пять сторон характера.",
         },
     }
     return ladder.get(code)

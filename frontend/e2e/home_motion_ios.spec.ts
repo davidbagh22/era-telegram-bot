@@ -100,6 +100,7 @@ test.describe("iOS WebKit & Chromium home orbit motion", () => {
 
     // Syncs with Profile -> Оформление (collapsed by default).
     await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("button", { name: "Я", exact: true }).click();
+    await page.getByRole("button", { name: /Настройки/ }).click();
     await page.getByRole("button", { name: "Изменить" }).click();
     const profileMotionSwitch = page.getByRole("switch", { name: "Живой фон" });
     await expect(profileMotionSwitch).toHaveAttribute("aria-checked", "false");
@@ -108,6 +109,7 @@ test.describe("iOS WebKit & Chromium home orbit motion", () => {
 
     // Persists across reload.
     await page.reload();
+    await page.getByRole("button", { name: /Настройки/ }).click();
     await page.getByRole("button", { name: "Изменить" }).click();
     await expect(page.getByRole("switch", { name: "Живой фон" })).toHaveAttribute("aria-checked", "false");
     await expect(page.getByRole("switch", { name: "Живой фон" })).toContainText("Пауза");
@@ -160,6 +162,7 @@ test.describe("iOS WebKit & Chromium home orbit motion", () => {
 
     // Profile also reflects system override instead of showing "Вкл".
     await page.getByRole("navigation", { name: "Основная навигация" }).getByRole("button", { name: "Я", exact: true }).click();
+    await page.getByRole("button", { name: /Настройки/ }).click();
     await page.getByRole("button", { name: "Изменить" }).click();
     const profileMotionSwitch = page.getByRole("switch", { name: "Живой фон" });
     await expect(profileMotionSwitch).toHaveAttribute("data-motion-state", "reduced-motion");

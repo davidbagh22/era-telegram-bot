@@ -34,6 +34,7 @@ const rootVar = (page: Page, name: string) =>
 async function openProfile(page: Page, telegramId: number) {
   await installTelegramStub(page);
   await page.goto(`/app/?devTelegramId=${telegramId}#/profile`);
+  await page.getByRole("button", { name: /Настройки/ }).click();
   await expect(page.getByRole("heading", { name: "Оформление" })).toBeVisible();
 }
 
@@ -64,6 +65,7 @@ test.describe("personal colour", () => {
       } else {
         await page.reload();
       }
+      await page.getByRole("button", { name: /Настройки/ }).click();
       await expect(page.getByRole("heading", { name: "Оформление" })).toBeVisible();
 
       const card = page.getByTestId("appearance-settings");
@@ -148,6 +150,7 @@ test.describe("personal colour", () => {
     expect(await page.evaluate(() => localStorage.getItem("era.accent.v1"))).toBe(BLUE);
 
     await page.reload();
+    await page.getByRole("button", { name: /Настройки/ }).click();
     await expect(page.getByRole("heading", { name: "Оформление" })).toBeVisible();
     expect(await rootVar(page, "--era-primary")).toBe(expected.fill);
   });
@@ -262,6 +265,7 @@ test.describe("personal colour", () => {
     await page.unroute("**/api/v1/me/preferences");
 
     await page.reload();
+    await page.getByRole("button", { name: /Настройки/ }).click();
     await expect(page.getByRole("heading", { name: "Оформление" })).toBeVisible();
     await expect.poll(() => getAccent(page, USER_A)).toBe("#f2711c");
   });

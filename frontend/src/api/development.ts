@@ -5,6 +5,7 @@ import type {
   AssessmentCard,
   AssessmentResult,
   AssessmentSession,
+  TestPath,
   DevelopmentAnalytics,
   DevelopmentGoal,
   DevelopmentHome,
@@ -74,6 +75,7 @@ export const acceptDevelopmentConsent = (accepted: boolean) =>
   });
 
 export const fetchAssessments = () => request<AssessmentCard[]>("/api/v1/development/assessments");
+export const fetchTestPath = () => request<TestPath>("/api/v1/development/test-path");
 export const fetchAssessment = (code: string) =>
   request<AssessmentCard>(`/api/v1/development/assessments/${encodeURIComponent(code)}`);
 export const startAssessment = (code: string) =>

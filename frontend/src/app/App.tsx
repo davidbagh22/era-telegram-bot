@@ -305,7 +305,7 @@ function renderTab(
     );
   }
   if (tab === "community") return <CommunityScreen initialSection={isDeepLinkedTab ? initialCommunitySection : null} initialItemId={isDeepLinkedTab ? initialItemId : null} initialMediaRoute={isDeepLinkedTab ? initialMediaRoute : null} />;
-  return <ProfileScreen onOpenDevelopment={() => navigateToRoute("development")} />;
+  return <ProfileScreen />;
 }
 
 export function App() {
@@ -488,7 +488,6 @@ export function App() {
           isAdmin={user.is_admin}
           isLeader={user.is_leader}
           onEnterWorkspace={user.is_admin || user.is_leader ? () => setInWorkspace(true) : undefined}
-          onOpenDevelopment={() => navigateToRoute("development")}
         />
       ) : renderTab(activeTab, user, initialProjectId, deepLink?.activitySection ?? null, deepLink?.eventScope ?? null, deepLink?.communitySection ?? null, deepLink?.itemId ?? null, deepLink?.mediaRoute ?? null, deepLink?.tab === activeTab)}
     </UserLayout>

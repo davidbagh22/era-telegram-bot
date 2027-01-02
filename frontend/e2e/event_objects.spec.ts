@@ -78,7 +78,7 @@ test("profile points roll up only after they have grown", async ({ page }) => {
     }).observe(document, { childList: true, subtree: true, characterData: true });
   });
   const values = async () => {
-    await expect(page.getByText("баллов", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("profile-points")).toBeVisible();
     await page.waitForTimeout(900);
     return page.evaluate(() => (window as unknown as { __points: string[] }).__points);
   };

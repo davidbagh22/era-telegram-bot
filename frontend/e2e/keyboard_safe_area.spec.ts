@@ -43,6 +43,7 @@ test("on-screen keyboard: bottom bars step aside and the focused field stays vis
   await page.setViewportSize({ width: 390, height: 844 });
   await installTelegramStub(page);
   await page.goto(`/app/?devTelegramId=${PARTICIPANT}#/profile`);
+  await page.getByRole("button", { name: /Настройки/ }).click();
   await expect(page.getByRole("heading", { name: "Оформление" })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "Основная навигация" });
   await expect(nav).toBeVisible();

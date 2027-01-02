@@ -49,6 +49,24 @@ export interface AssessmentResult {
 export interface AssessmentCard { code: string; title: string; description: string | null; source: string; methodology: string; license: string | null; license_status: string; estimated_minutes: number; min_age: number | null; recommended_retake_after_days: number | null; construct_type: string; available: boolean; version?: string | null; language?: string; translation_source?: string | null; notice?: string | null; validation_note?: string | null; question_count?: number; what_it_shows?: string | null; important?: string; last_result?: AssessmentResult | null; strengths?: string[]; interest_code?: string[]; }
 export interface AssessmentQuestionOption { value: number; label: string; }
 export interface AssessmentQuestion { code: string; text: string; position: number; scale_code: string | null; options: AssessmentQuestionOption[]; }
+export type ContributionKind = "projects" | "events" | "tasks" | "volunteer" | "leadership";
+export interface TestPath {
+  consent_required: boolean;
+  tests: { code: string; title: string; done: boolean; finished_at: string | null }[];
+  /** Kinds of contribution close to the participant's interests (seen only by them). */
+  fits: ContributionKind[];
+  done: number;
+  total: number;
+  next: {
+    code: string;
+    title: string;
+    estimated_minutes: number;
+    question_count: number;
+    answered_count: number;
+    /** Null when all answers are saved and only the result is left to open. */
+    question: { code: string; text: string; options: AssessmentQuestionOption[] } | null;
+  } | null;
+}
 export interface AssessmentSession { id: number; assessment_code: string; title: string; version: string; status: "in_progress" | "completed"; started_at: string | null; completed_at: string | null; questions: AssessmentQuestion[]; answers: Record<string, number>; answered_count: number; question_count: number; notice?: string | null; }
 
 export interface DevelopmentPrivacy { consent_version: string; admin_visibility: { summary: boolean; interests: boolean; goals: boolean }; admin_can_see: string[]; private_only: string[]; }

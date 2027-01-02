@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { describeActionError, fetchMe, fetchProfile, nominateLeader, requestAccountDeletion } from "../api/client";
 import { ActionCell } from "../components/ActionCell";
 import { AppearanceSettings } from "../components/AppearanceSettings";
@@ -6,20 +7,26 @@ import { Avatar } from "../components/Avatar";
 import { BottomSheet } from "../components/BottomSheet";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
-import { EventIcon } from "../components/icons";
-import { MonoLabel } from "../components/MonoLabel";
+import { ParticipationModeControl } from "../components/ParticipationModeControl";
+import { MenuRow } from "../components/MenuRow";
 import { Skeleton, SkeletonCard } from "../components/Skeleton";
 import { StatusBanner } from "../components/StatusBanner";
 import { useToast } from "../components/Toast";
+import { VectorTestsCard } from "../components/VectorTestsCard";
 import { useAsync } from "../hooks/useAsync";
 import { addToHomeScreen, watchHomeScreenOffer } from "../telegram/webApp";
 import { useEntranceClass } from "../motion/useEntrance";
 import { CareerPortfolioScreen } from "./CareerPortfolioScreen";
+import { PARTICIPANT_CERTIFICATE_POINTS } from "./opportunities/CertificatesPanel";
+import { fetchTestPath } from "../api/development";
+import type { ContributionKind, TestPath } from "../types/development";
 import { ReferralScreen } from "./ReferralScreen";
 import { CountUp } from "../components/CountUp";
 import { pluralRu } from "../utils/plural";
 import type { PortfolioEntry } from "../types/profile";
 import { EditorBlocks } from "../components/EditorBlocks";
+
+type ProfileView = "main" | "history" | "settings";
 
 type DashboardCell = "projects" | "events" | "tasks" | "volunteer" | "leadership" | "achievements";
 
@@ -51,6 +58,26 @@ function PortfolioSection({ title, entries }: { title: string; entries: Portfoli
   );
 }
 
+/** Where an empty contribution cell leads: the place to make the first record. */
+const FIRST_STEP: Record<DashboardCell, { label: string; hash: string }> = {
+  projects: { label: "Найти проект", hash: "#/projects" },
+  events: { label: "Выбрать событие", hash: "#/events" },
+  tasks: { label: "Взять задачу", hash: "#/tasks" },
+  volunteer: { label: "Помочь на событии", hash: "#/events" },
+  leadership: { label: "Собрать команду", hash: "#/teams" },
+  achievements: { label: "Мой сертификат", hash: "#/opportunities" },
+};
+
+function SubPage({ title, onBack, children }: { title: string; onBack: () => void; children: ReactNode }) {
+  return (
+    <div className="era-page" style={{ padding: "1.25rem 1rem var(--era-page-bottom-safe)", display: "flex", flexDirection: "column", gap: "1.25rem" }}>
+      <button type="button" onClick={onBack} style={{ alignSelf: "flex-start", minHeight: 44 }}>← Назад</button>
+      <h1 style={{ margin: 0, fontFamily: "var(--era-font-display)", fontSize: "1.5rem" }}>{title}</h1>
+      {children}
+    </div>
+  );
+}
+
 function dateOrder(value: string): number {
   const [day, month, year] = value.split(".").map(Number);
   if (!day || !month || !year) return 0;
@@ -61,16 +88,16 @@ interface ProfileScreenProps {
   isAdmin?: boolean;
   isLeader?: boolean;
   onEnterWorkspace?: () => void;
-  onOpenDevelopment?: () => void;
 }
 
-export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevelopment }: ProfileScreenProps = {}) {
+export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileScreenProps = {}) {
   const state = useAsync(fetchProfile, []);
   const me = useAsync(fetchMe, []);
   const rootClass = useEntranceClass(state.status === "ready" && me.status === "ready");
   const toast = useToast();
   const [showPortfolio, setShowPortfolio] = useState(false);
   const [showReferral, setShowReferral] = useState(false);
+  const [view, setView] = useState<ProfileView>("main");
   const [activeCell, setActiveCell] = useState<DashboardCell | null>(null);
   const [deletionOpen, setDeletionOpen] = useState(false);
   const [requestingDeletion, setRequestingDeletion] = useState(false);
@@ -85,8 +112,22 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
     [toast],
   );
 
-  const referralsEnabled = me.status === "ready" && me.data.features.referrals;
+  const [testPath, setTestPath] = useState<TestPath | null>(null);
+  const [testsFailed, setTestsFailed] = useState(false);
+  const [earnedPoints, setEarnedPoints] = useState(0);
   const vectorEnabled = me.status === "ready" && me.data.features.vector;
+  const referralsEnabled = me.status === "ready" && me.data.features.referrals;
+
+  useEffect(() => {
+    if (!vectorEnabled) return;
+    let active = true;
+    // The tests are an extra here: if they cannot load, the rest of «Я» stays usable.
+    void fetchTestPath().then((value) => { if (active) setTestPath(value); }).catch(() => { if (active) setTestsFailed(true); });
+    return () => { active = false; };
+  }, [vectorEnabled]);
+
+  // Each inner page starts at its top, not at the scroll of the previous one.
+  useEffect(() => { window.scrollTo(0, 0); }, [view, activeCell]);
 
   const handleRequestDeletion = useCallback(async () => {
     setRequestingDeletion(true);
@@ -141,11 +182,20 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
   // Backend already limits tasks/volunteer to approved submissions; keep a
   // defensive match for both Russian labels and raw English codes.
   const confirmedResult = /выполн|подтвержд|заверш|одобрен|принят|approved|completed|verified|leader_approved/i;
-  const timeline = Object.entries(resultEntries)
-    .flatMap(([group, entries]) => entries.map((entry) => ({ ...entry, group })))
+  const finishedTests = (testPath?.tests ?? []).filter((item) => item.done && item.finished_at).map((item) => ({
+    title: `Тест «${item.title}»`,
+    status: "Пройден",
+    date_label: new Date(item.finished_at!).toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" }),
+    group: "tests",
+  }));
+  const fits = new Set<string>(testPath?.fits ?? []);
+  const timeline = [
+    ...Object.entries(resultEntries).flatMap(([group, entries]) => entries.map((entry) => ({ ...entry, group }))),
+    ...finishedTests,
+  ]
     .filter((entry) => Boolean(entry.date_label))
     .filter((entry) => {
-      if (entry.group === "events") return true;
+      if (entry.group === "events" || entry.group === "tests") return true;
       if (entry.group === "tasks" || entry.group === "volunteer") return confirmedResult.test(entry.status);
       if (entry.group === "achievements" || entry.group === "leadership") return true;
       if (entry.group === "projects") return /подтвержд|заверш|вклад|completed|verified/i.test(entry.status);
@@ -164,36 +214,25 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
     );
   }
 
-  return (
-    <div className={rootClass} style={{ padding: "1.25rem 1rem var(--era-page-bottom-safe)", display: "flex", flexDirection: "column", gap: "1.5rem" }}>
-      <EditorBlocks screen="profile" />
-      <Card white>
-        <div style={{ display: "flex", gap: "0.9rem", alignItems: "center" }}>
-          <Avatar firstName={data.first_name} lastName={data.last_name} size="lg" />
-          <div data-testid="profile-identity" style={{ minWidth: 0 }}>
-            <MonoLabel tone="violet">Профиль</MonoLabel>
-            <h1 style={{ margin: "0.25rem 0 0", fontFamily: "var(--era-font-display)", fontSize: "clamp(1.25rem, 6.6vw, 1.75rem)", overflowWrap: "break-word", hyphens: "auto" }}>{data.full_name || data.first_name}</h1>
-            {data.city && <p data-testid="profile-location" style={{ margin: "0.25rem 0 0", color: "var(--era-text-secondary)" }}>{data.city}</p>}
-          </div>
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.6rem", marginTop: "1rem" }}>
-          <div><strong style={{ display: "block", fontSize: "1.3rem" }}><CountUp value={data.stats.points ?? 0} seenKey="era.points.seen" /></strong><span style={{ color: "var(--era-text-muted)", fontSize: "0.75rem" }}>баллов</span></div>
-          <div><strong style={{ display: "block", fontSize: "1.3rem" }}>{totalResults}</strong><span style={{ color: "var(--era-text-muted)", fontSize: "0.75rem" }}>{pluralRu(totalResults, "запись", "записи", "записей")} в обзоре</span></div>
-        </div>
-      </Card>
-
+  if (view === "history") {
+    return (
+      <SubPage title="Мой вклад и история" onBack={() => setView("main")}>
       <section>
         <h2 style={{ margin: "0 0 0.7rem", fontSize: "var(--era-text-xl)" }}>Мой вклад и опыт</h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.6rem" }}>
           {DASHBOARD_CELLS.map((cell) => (
-            <button key={cell.key} type="button" onClick={() => setActiveCell(cell.key)} style={{ minHeight: 72, minWidth: 0, textAlign: "left", overflowWrap: "break-word", hyphens: "auto", padding: "0.8rem", borderRadius: "var(--era-radius-md)", background: "var(--era-surface)", border: "1px solid var(--era-border)" }}>
+            <button key={cell.key} type="button" onClick={() => { if (resultEntries[cell.key].length === 0) window.location.hash = FIRST_STEP[cell.key].hash; else setActiveCell(cell.key); }} style={{ minHeight: 72, minWidth: 0, textAlign: "left", overflowWrap: "break-word", hyphens: "auto", padding: "0.8rem", borderRadius: "var(--era-radius-md)", background: "var(--era-surface)", border: fits.has(cell.key) ? "1.5px solid var(--era-primary)" : "1px solid var(--era-border)" }}>
               <strong style={{ display: "block", fontSize: "clamp(0.875rem, 4.1vw, 1rem)" }}>{cell.label}</strong>
               <span style={{ display: "block", marginTop: "0.22rem", color: "var(--era-text-muted)", fontSize: "0.78rem" }}>{resultEntries[cell.key].length === 0
-                ? "Пока нет"
+                ? `${FIRST_STEP[cell.key].label} →`
                 : `${resultEntries[cell.key].length} ${pluralRu(resultEntries[cell.key].length, "запись", "записи", "записей")}`}</span>
+              {fits.has(cell.key) && <span style={{ display: "block", marginTop: "0.35rem", color: "var(--era-cyan)", fontSize: "0.75rem", fontWeight: 700 }}>Тебе подходит</span>}
             </button>
           ))}
         </div>
+        {vectorEnabled && testPath && fits.size === 0 && testPath.next && (
+          <p style={{ margin: "0.7rem 0 0", color: "var(--era-text-muted)", fontSize: "var(--era-text-sm)" }}>Пройди тест «Что мне действительно интересно?», и здесь будет видно, какой вклад тебе ближе.</p>
+        )}
       </section>
 
       <section>
@@ -216,66 +255,19 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
           </div>
         )}
       </section>
+      </SubPage>
+    );
+  }
 
-      <section>
-        <h2 style={{ margin: "0 0 0.7rem", fontSize: "var(--era-text-xl)" }}>Мои регистрации</h2>
-        {registrations.length === 0 ? (
-          <EmptyState
-            icon={<EventIcon />}
-            title="Активных регистраций нет"
-            text="Выбери событие в афише, и запись появится здесь."
-            actionLabel="Открыть афишу"
-            onAction={() => { window.location.hash = "#/events"; }}
-          />
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
-            {registrations.slice(0, 6).map((entry, index) => (
-              <Card key={`reg-${entry.title}-${entry.date_label}-${index}`} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                <strong style={{ display: "block", overflowWrap: "anywhere" }}>{entry.title}</strong>
-                <p style={{ margin: "0.3rem 0 0", color: "var(--era-text-muted)", fontSize: "var(--era-text-sm)" }}>{[entry.status, entry.date_label].filter(Boolean).join(" · ")}</p>
-              </Card>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
-        <h2 style={{ margin: "0 0 0.15rem", fontSize: "var(--era-text-xl)" }}>Ещё</h2>
-        {canAddToHome && <ActionCell title="ЭРА на экран телефона" description="Иконка рядом с другими приложениями, открывает ЭРА сразу" onClick={addToHomeScreen} />}
-        <ActionCell title="Моё портфолио" description="Резюме, сертификаты и подтверждённые результаты" onClick={() => setShowPortfolio(true)} />
-        {/* The «Открытия» tab was removed (2026-12); its kept entries live here. */}
-        <ActionCell title="Рейтинг" description="Результаты участников сообщества" onClick={() => { window.location.hash = "#/leaderboard"; }} />
-        <ActionCell title="Баллы и сертификат" description="Баланс и сертификат «Участник ЭРА» за 1 000 баллов" onClick={() => { window.location.hash = "#/opportunities"; }} />
-        {me.status === "ready" && me.data.features.surveys && <ActionCell title="Опросы" description="Твой голос в решениях сообщества" onClick={() => { window.location.hash = "#/surveys"; }} />}
-        {vectorEnabled && onOpenDevelopment && <ActionCell title="Мой вектор" description="Личные цели, состояние и история развития" onClick={onOpenDevelopment} />}
-        {referralsEnabled && <ActionCell title="Пригласить в ЭРА" description="Персональная ссылка и история приглашений" onClick={() => setShowReferral(true)} />}
-        {me.status === "ready" && (
-          <ActionCell
-            title="Предложить в руководство"
-            description="Отправь кандидатуру админам — они назначат пакет функций"
-            onClick={() => setNominateOpen(true)}
-          />
-        )}
-        {(isAdmin || isLeader) && onEnterWorkspace && (
-          <ActionCell
-            title={isAdmin ? "Управление ЭРА" : "Панель"}
-            description={isAdmin ? "Рабочие инструменты и управление" : "Рабочая панель зоны: команда, задачи, пульс"}
-            onClick={onEnterWorkspace}
-          />
-        )}
-      </section>
-
-      <AppearanceSettings />
-
-      <section>
-        <h2 style={{ margin: "0 0 0.7rem", fontSize: "var(--era-text-xl)" }}>Данные и конфиденциальность</h2>
-        <Card>
-          <button type="button" disabled={deletionRequested} onClick={() => setDeletionOpen(true)} style={{ color: "var(--era-error)", minHeight: 44, textAlign: "left" }}>
-            {deletionRequested ? "Заявка на удаление отправлена" : "Запросить удаление аккаунта"}
-          </button>
+  if (view === "settings") {
+    return (
+      <SubPage title="Настройки" onBack={() => setView("main")}>
+        <ParticipationModeControl />
+        <AppearanceSettings />
+        <Card style={{ padding: 0, overflow: "hidden" }}>
+          <MenuRow first title="Предложить в руководство" onClick={() => setNominateOpen(true)} />
+          <MenuRow danger title={deletionRequested ? "Заявка на удаление отправлена" : "Запросить удаление аккаунта"} disabled={deletionRequested} onClick={() => setDeletionOpen(true)} />
         </Card>
-      </section>
-
       <BottomSheet open={deletionOpen} onClose={() => setDeletionOpen(false)} title="Запросить удаление аккаунта?">
         <p style={{ margin: "0 0 1rem", color: "var(--era-text-muted)" }}>После проверки личные данные будут обезличены, а аккаунт архивирован.</p>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.5rem" }}>
@@ -317,6 +309,87 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
           </button>
         </div>
       </BottomSheet>
+      </SubPage>
+    );
+  }
+
+  const points = (data.stats.points ?? 0) + earnedPoints;
+  const pointsLeft = PARTICIPANT_CERTIFICATE_POINTS - points;
+  const certificateProgress = Math.min(100, Math.max(0, Math.round((points / PARTICIPANT_CERTIFICATE_POINTS) * 100)));
+  const menu: { title: string; value?: string; onClick: () => void }[] = [
+    { title: "Мой вклад и история", value: totalResults > 0 ? `${totalResults} ${pluralRu(totalResults, "запись", "записи", "записей")}` : undefined, onClick: () => setView("history") },
+    ...(vectorEnabled ? [{ title: "Мой вектор", onClick: () => { window.location.hash = "#/development"; } }] : []),
+    { title: "Моё портфолио", onClick: () => setShowPortfolio(true) },
+    // The «Открытия» tab was removed (2026-12); its kept entries live here.
+    { title: "Рейтинг", onClick: () => { window.location.hash = "#/leaderboard"; } },
+    ...(me.status === "ready" && me.data.features.surveys ? [{ title: "Опросы", onClick: () => { window.location.hash = "#/surveys"; } }] : []),
+    ...(referralsEnabled ? [{ title: "Пригласить в ЭРА", onClick: () => setShowReferral(true) }] : []),
+    ...(canAddToHome ? [{ title: "ЭРА на экран телефона", onClick: addToHomeScreen }] : []),
+    { title: "Настройки", onClick: () => setView("settings") },
+  ];
+
+  return (
+    <div className={rootClass} style={{ padding: "1.25rem 1rem var(--era-page-bottom-safe)", display: "flex", flexDirection: "column", gap: "1rem" }}>
+      <EditorBlocks screen="profile" />
+      <Card white>
+        <div style={{ display: "flex", gap: "0.9rem", alignItems: "center" }}>
+          <Avatar firstName={data.first_name} lastName={data.last_name} size="lg" />
+          <div data-testid="profile-identity" style={{ minWidth: 0 }}>
+            <h1 style={{ margin: 0, fontFamily: "var(--era-font-display)", fontSize: "clamp(1.25rem, 6.6vw, 1.75rem)", overflowWrap: "break-word", hyphens: "auto" }}>{data.full_name || data.first_name}</h1>
+            {data.city && <p data-testid="profile-location" style={{ margin: "0.25rem 0 0", color: "var(--era-text-secondary)" }}>{data.city}</p>}
+          </div>
+        </div>
+        <button
+          type="button"
+          data-testid="profile-points"
+          onClick={() => { window.location.hash = "#/opportunities"; }}
+          style={{ width: "100%", minHeight: 44, marginTop: "1rem", padding: 0, border: 0, borderRadius: 0, background: "transparent", boxShadow: "none", color: "inherit", textAlign: "left", fontWeight: 400 }}
+        >
+          <span style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: "0.2rem 0.75rem" }}>
+            <span><strong style={{ fontSize: "1.3rem" }}><CountUp value={points} seenKey="era.points.seen" /></strong> {pluralRu(points, "балл", "балла", "баллов")}</span>
+            <span style={{ color: "var(--era-text-muted)", fontSize: "var(--era-text-sm)" }}>{pointsLeft > 0 ? `до сертификата ${pointsLeft.toLocaleString("ru-RU")}` : "Мой сертификат"} →</span>
+          </span>
+          <span aria-hidden="true" style={{ display: "block", height: 6, marginTop: "0.55rem", borderRadius: 999, background: "rgba(11, 10, 46, 0.12)", overflow: "hidden" }}>
+            <span style={{ display: "block", width: `${certificateProgress}%`, height: "100%", borderRadius: 999, background: "var(--era-primary)" }} />
+          </span>
+        </button>
+      </Card>
+
+      {(isAdmin || isLeader) && onEnterWorkspace && (
+        <ActionCell
+          title={isAdmin ? "Управление ЭРА" : "Панель"}
+          description={isAdmin ? "Рабочие инструменты и управление" : "Рабочая панель зоны: команда, задачи, пульс"}
+          onClick={onEnterWorkspace}
+        />
+      )}
+
+      {vectorEnabled && !testsFailed && (
+        <VectorTestsCard
+          path={testPath}
+          onPath={setTestPath}
+          onPoints={(value) => setEarnedPoints((current) => current + value)}
+          onOpenVector={() => { window.location.hash = "#/development"; }}
+          onOpenContribution={(kind: ContributionKind) => { window.location.hash = FIRST_STEP[kind].hash; }}
+        />
+      )}
+
+      {registrations.length > 0 && (
+        <section>
+          <h2 style={{ margin: "0 0 0.55rem", fontSize: "var(--era-text-lg)" }}>Мои регистрации</h2>
+          <Card style={{ display: "grid", gap: "0.75rem", minWidth: 0 }}>
+            {registrations.slice(0, 6).map((entry, index) => (
+              <div key={`reg-${entry.title}-${entry.date_label}-${index}`} style={{ minWidth: 0 }}>
+                <strong style={{ display: "block", overflowWrap: "anywhere" }}>{entry.title}</strong>
+                <span style={{ color: "var(--era-text-muted)", fontSize: "var(--era-text-sm)" }}>{[entry.status, entry.date_label].filter(Boolean).join(" · ")}</span>
+              </div>
+            ))}
+          </Card>
+        </section>
+      )}
+
+      <Card style={{ padding: 0, overflow: "hidden" }}>
+        {menu.map((item, index) => <MenuRow key={item.title} {...item} first={index === 0} />)}
+      </Card>
     </div>
   );
 }

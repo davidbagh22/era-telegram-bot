@@ -37,6 +37,7 @@ test.describe("home orbit, screen transitions and panels", () => {
     await page.setViewportSize({ width: 390, height: 600 });
     await installTelegramStub(page);
     await page.goto(`/app/?devTelegramId=${PARTICIPANT}#/profile`);
+    await page.getByRole("button", { name: /Настройки/ }).click();
     const trigger = page.getByText("Запросить удаление аккаунта");
     await expect(trigger).toBeVisible();
     await page.waitForTimeout(700);

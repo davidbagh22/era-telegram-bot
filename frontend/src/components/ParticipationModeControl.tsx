@@ -7,6 +7,7 @@ import {
 import { BottomSheet } from "./BottomSheet";
 import { Card } from "./Card";
 import { MonoLabel } from "./MonoLabel";
+import { useToast } from "./Toast";
 
 const MODE_LABELS: Record<ParticipationState["participation_mode"], string> = {
   ACTIVE: "Обычный",
@@ -17,7 +18,7 @@ const MODE_LABELS: Record<ParticipationState["participation_mode"], string> = {
 };
 
 export function ParticipationModeControl() {
-  const [visible, setVisible] = useState(() => window.location.hash.includes("profile"));
+  const toast = useToast();
   const [state, setState] = useState<ParticipationState | null>(null);
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -25,15 +26,8 @@ export function ParticipationModeControl() {
   const [confirmExit, setConfirmExit] = useState(false);
 
   useEffect(() => {
-    const sync = () => setVisible(window.location.hash.includes("profile"));
-    window.addEventListener("hashchange", sync);
-    return () => window.removeEventListener("hashchange", sync);
-  }, []);
-
-  useEffect(() => {
-    if (!visible || state) return;
     void fetchParticipation().then(setState).catch(() => undefined);
-  }, [visible, state]);
+  }, []);
 
   const pauseText = useMemo(() => {
     if (!state?.pause_until) return null;
@@ -41,7 +35,7 @@ export function ParticipationModeControl() {
     return Number.isNaN(date.getTime()) ? state.pause_until : date.toLocaleDateString("ru-RU");
   }, [state]);
 
-  if (!visible || !state) return null;
+  if (!state) return null;
 
   async function change(
     mode: ParticipationState["participation_mode"],
@@ -54,6 +48,8 @@ export function ParticipationModeControl() {
       setState(next);
       setConfirmExit(false);
       setOpen(false);
+    } catch {
+      toast.show("Не удалось сохранить темп. Попробуй ещё раз.", "error");
     } finally {
       setSaving(false);
     }
@@ -61,7 +57,7 @@ export function ParticipationModeControl() {
 
   return (
     <>
-      <div style={{ padding: "0 1rem 1rem" }}>
+      <div>
         <Card onClick={() => setOpen(true)} style={{ padding: ".9rem 1rem" }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: ".8rem", alignItems: "center" }}>
             <div>
