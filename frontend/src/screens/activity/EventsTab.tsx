@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   cancelEventRegistration,
   describeActionError,
@@ -19,7 +19,6 @@ import { MediaRequestButton } from "../../components/MediaRequestButton";
 import { SkeletonList } from "../../components/Skeleton";
 import { StatusBadge } from "../../components/StatusBadge";
 import { Celebration } from "../../components/Celebration";
-import { EventObject } from "../../components/EventObject";
 import { TypographyFeedCard } from "../../components/TypographyFeedCard";
 import { useToast } from "../../components/Toast";
 import { useAsync } from "../../hooks/useAsync";
@@ -365,10 +364,29 @@ function EventActivitiesPanel({ eventId }: { eventId: number }) {
   );
 }
 
-export function EventPoster({ event, compact = false }: { event: EventItem; compact?: boolean }) {
-  // Compact feed: full-bleed cover in a fixed frame (no letterbox gaps).
-  // Detail: contain so the full flyer stays readable.
-  const height = compact ? 180 : 245;
+/** Big date and expressive title: the face of the event page, with or without a flyer. */
+function EventHero({ event, badge }: { event: EventItem; badge: ReactNode }) {
+  const date = new Date(`${event.event_date}T00:00:00`);
+  const part = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("ru-RU", options).format(date);
+  // «15 января» → «января»: the genitive form only comes together with the day.
+  const month = part({ day: "numeric", month: "long" }).replace(/^\d+\s*/, "");
+  return (
+    <section className="era-event-hero">
+      <div className="era-event-hero__when">
+        <span className="era-event-hero__day">{date.getDate()}</span>
+        <span className="era-event-hero__rest">
+          <strong>{month}</strong>
+          <span>{part({ weekday: "long" })} · {event.event_time}{event.end_time ? `–${event.end_time}` : ""}</span>
+        </span>
+      </div>
+      <h2 className="era-event-hero__title" data-long={event.title.length > 48 ? "true" : undefined}>{event.title}</h2>
+      {badge}
+    </section>
+  );
+}
+
+/** The organiser's flyer, when there is one: contain, so all of it stays readable. */
+function EventPoster({ event }: { event: EventItem }) {
   const [src, setSrc] = useState<string | null>(null);
 
   useEffect(() => {
@@ -407,9 +425,8 @@ export function EventPoster({ event, compact = false }: { event: EventItem; comp
       <div
         style={{
           width: "100%",
-          height: compact ? height : undefined,
-          maxHeight: compact ? undefined : "70vh",
-          borderRadius: compact ? "0.85rem" : "1.25rem",
+          maxHeight: "70vh",
+          borderRadius: "1.25rem",
           background: "var(--era-surface-2)",
           overflow: "hidden",
           display: "grid",
@@ -421,9 +438,9 @@ export function EventPoster({ event, compact = false }: { event: EventItem; comp
           alt={`Афиша ${event.title}`}
           style={{
             width: "100%",
-            height: compact ? "100%" : "auto",
-            maxHeight: compact ? undefined : "70vh",
-            objectFit: compact ? "cover" : "contain",
+            height: "auto",
+            maxHeight: "70vh",
+            objectFit: "contain",
             objectPosition: "center top",
             display: "block",
           }}
@@ -431,23 +448,7 @@ export function EventPoster({ event, compact = false }: { event: EventItem; comp
       </div>
     );
   }
-  return (
-    <div
-      aria-hidden="true"
-      style={{
-        height,
-        borderRadius: compact ? "0.85rem" : "1.25rem",
-        background: "radial-gradient(60% 70% at 50% 46%, rgba(108,99,255,.5), transparent 72%), linear-gradient(120deg, #17135a, #0c0a33)",
-        display: "grid",
-        placeItems: "center",
-        boxSizing: "border-box",
-        overflow: "hidden",
-        border: "1px solid #3a33a0",
-      }}
-    >
-      <div style={{ width: compact ? 150 : 215 }}><EventObject title={event.title} /></div>
-    </div>
-  );
+  return null;
 }
 
 interface EventDetailProps {
@@ -526,18 +527,10 @@ function EventDetail({ event, openSignup, pending, actionError, onRegister, onCa
       <button type="button" onClick={onBack} style={{ alignSelf: "flex-start" }}>← К событиям</button>
       <EventPoster event={event} />
 
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
-        {showHeaderBadge && (
-          <div>
-            <StatusBadge label={headerBadgeLabel} tone={headerBadgeTone} />
-          </div>
-        )}
-        <h2 style={{ fontSize: event.title.length > 48 ? "clamp(1.25rem, 5.6vw, 1.6rem)" : "clamp(1.5rem, 7vw, 2.35rem)", lineHeight: 1.1, margin: 0, overflowWrap: "break-word", hyphens: "auto", textWrap: "balance" }}>{event.title}</h2>
-      </div>
+      <EventHero event={event} badge={showHeaderBadge ? <div><StatusBadge label={headerBadgeLabel} tone={headerBadgeTone} /></div> : null} />
 
       <Card style={{ padding: "0.95rem" }}>
         <div style={{ display: "grid", gap: "0.75rem" }}>
-          <div><span style={{ color: "var(--era-text-muted)", fontSize: "0.78rem" }}>КОГДА</span><div style={{ fontWeight: 800, marginTop: 2 }}>{formatDate(event.event_date)} · {event.event_time}{event.end_time ? `–${event.end_time}` : ""}</div></div>
           <div>
             <span style={{ color: "var(--era-text-muted)", fontSize: "0.78rem" }}>ГДЕ</span>
             {safeEvidenceUrl(event.location) ? (
@@ -609,7 +602,7 @@ function EventDetail({ event, openSignup, pending, actionError, onRegister, onCa
           <div style={{ display: "grid", gridTemplateColumns: event.points_for_visit > 0 ? "1fr 1fr" : "1fr", gap: "0.7rem" }}>
             <div>
               <span style={{ color: "var(--era-text-muted)", fontSize: "0.78rem" }}>УЧАСТНИКИ</span>
-              <div style={{ fontSize: "1.25rem", fontWeight: 900 }}>{capacityText(event)}</div>
+              <div style={{ fontSize: "clamp(1rem, 4.6vw, 1.25rem)", fontWeight: 900 }}>{capacityText(event)}</div>
               {event.remaining_count !== null && <div style={{ color: "var(--era-text-muted)", fontSize: "0.82rem" }}>Осталось {event.remaining_count}</div>}
             </div>
             {event.points_for_visit > 0 && (

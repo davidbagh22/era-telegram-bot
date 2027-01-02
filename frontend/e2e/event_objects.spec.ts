@@ -56,3 +56,14 @@ test.describe("3D objects in Афиша", () => {
     await expect(card).not.toHaveAttribute("data-tilt", "");
   });
 });
+
+test("event page leads with a big date and the title, without an emblem", async ({ page }) => {
+  await installTelegramStub(page);
+  await page.goto("/app/?devTelegramId=900001#/events");
+  await page.locator(".era-typography-feed-card", { hasText: "E2E тестовое мероприятие" }).click();
+  const hero = page.locator(".era-event-hero");
+  await expect(hero.getByRole("heading", { name: "E2E тестовое мероприятие" })).toBeVisible();
+  await expect(hero.locator(".era-event-hero__day")).toHaveText(/^\d{1,2}$/);
+  await expect(hero).toContainText("18:00");
+  await expect(page.locator(".era-event-object")).toHaveCount(0);
+});

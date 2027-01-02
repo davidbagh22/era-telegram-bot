@@ -385,14 +385,14 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--er
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 .era-stagger > * {
-  animation: era-card-in 420ms cubic-bezier(0.22, 1.25, 0.36, 1) backwards;
+  animation: era-card-in var(--era-motion-card) backwards;
 }
 .era-stagger > *:nth-child(1) { animation-delay: 0ms; }
-.era-stagger > *:nth-child(2) { animation-delay: 45ms; }
-.era-stagger > *:nth-child(3) { animation-delay: 90ms; }
-.era-stagger > *:nth-child(4) { animation-delay: 135ms; }
-.era-stagger > *:nth-child(5) { animation-delay: 180ms; }
-.era-stagger > *:nth-child(6) { animation-delay: 225ms; }
+.era-stagger > *:nth-child(2) { animation-delay: 30ms; }
+.era-stagger > *:nth-child(3) { animation-delay: 60ms; }
+.era-stagger > *:nth-child(4) { animation-delay: 90ms; }
+.era-stagger > *:nth-child(5) { animation-delay: 120ms; }
+.era-stagger > *:nth-child(6) { animation-delay: 150ms; }
 .era-stagger > *:nth-child(n+7) { animation: none; }
 
 /* Opacity only: a moving gradient would repaint every placeholder each frame. */
@@ -688,6 +688,15 @@ input[type="checkbox"] { width: 1.25rem; height: 1.25rem; accent-color: var(--er
   .era-typography-feed-card--event { padding-right: 6.4rem; }
   .era-typography-feed-card--event .era-event-object { width: 6.8rem; margin-top: -3.7rem; }
 }
+
+/* Event page: big date, then the title. */
+.era-event-hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; padding: 1.35rem 1.25rem 1.4rem; border: 1px solid #3a33a0; border-radius: var(--era-radius-card); background: radial-gradient(70% 90% at 100% 0%, rgba(var(--era-accent-rgb), 0.42), transparent 70%), radial-gradient(70% 90% at 0% 100%, rgba(108, 99, 255, 0.32), transparent 70%), #0e0b3a; }
+.era-event-hero__when { display: flex; align-items: center; gap: 0.9rem; }
+.era-event-hero__day { font-family: var(--era-font-display); font-weight: 700; font-size: clamp(4rem, 21vw, 5.6rem); line-height: 0.86; letter-spacing: -0.06em; color: #ffffff; font-variant-numeric: tabular-nums; }
+.era-event-hero__rest { display: grid; gap: 0.2rem; min-width: 0; color: var(--era-text-secondary); font-size: var(--era-text-sm); font-weight: 600; }
+.era-event-hero__rest strong { font-family: var(--era-font-display); font-size: clamp(1.1rem, 5.4vw, 1.4rem); line-height: 1.1; color: var(--era-accent-text, #ff8aa0); }
+.era-event-hero__title { margin: 0; font-family: var(--era-font-display); font-size: clamp(1.35rem, 6.6vw, 1.85rem); line-height: 1.12; letter-spacing: -0.03em; overflow-wrap: anywhere; text-wrap: balance; }
+.era-event-hero__title[data-long="true"] { font-size: clamp(1.1rem, 5.1vw, 1.4rem); }
 
 /* Empty place on a screen: what will be here and what to do next. */
 .era-empty { display: grid; gap: 0.45rem; color: var(--era-text-muted); font-size: 0.875rem; line-height: 1.5; }
