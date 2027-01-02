@@ -1,3 +1,4 @@
+import { plainTitle } from "../../utils/plainTitle";
 import { fetchHistory } from "../../api/client";
 import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
@@ -39,7 +40,7 @@ export function HistoryTab() {
       {state.data.map((entry, index) => (
         <Card key={index}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem" }}>
-            <strong style={{ minWidth: 0, overflowWrap: "break-word", hyphens: "auto" }}>{entry.title}</strong>
+            <strong style={{ minWidth: 0, overflowWrap: "break-word", hyphens: "auto" }}>{plainTitle(entry.title)}</strong>
             <span style={{ color: "var(--era-text-muted)", fontSize: "0.75rem", flexShrink: 0, lineHeight: 2 }}>
               {KIND_LABELS[entry.kind] ?? entry.kind}
             </span>

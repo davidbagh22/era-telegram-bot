@@ -3,11 +3,12 @@ import type { ReactNode } from "react";
 import { describeActionError, fetchMe, fetchProfile, nominateLeader, requestAccountDeletion } from "../api/client";
 import { ActionCell } from "../components/ActionCell";
 import { AppearanceSettings } from "../components/AppearanceSettings";
-import { Avatar } from "../components/Avatar";
 import { BottomSheet } from "../components/BottomSheet";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
 import { ParticipationModeControl } from "../components/ParticipationModeControl";
+import { Mascot } from "../components/Mascot";
+import { MenuTiles, type MenuTile } from "../components/MenuTiles";
 import { MenuRow } from "../components/MenuRow";
 import { Skeleton, SkeletonCard } from "../components/Skeleton";
 import { StatusBanner } from "../components/StatusBanner";
@@ -22,6 +23,7 @@ import { fetchTestPath } from "../api/development";
 import type { ContributionKind, TestPath } from "../types/development";
 import { ReferralScreen } from "./ReferralScreen";
 import { CountUp } from "../components/CountUp";
+import { plainTitle } from "../utils/plainTitle";
 import { pluralRu } from "../utils/plural";
 import type { PortfolioEntry } from "../types/profile";
 import { EditorBlocks } from "../components/EditorBlocks";
@@ -47,7 +49,7 @@ function PortfolioSection({ title, entries }: { title: string; entries: Portfoli
         <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
           {entries.map((entry, index) => (
             <Card key={`${entry.title}-${index}`} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-              <strong style={{ display: "block", overflowWrap: "anywhere" }}>{entry.title}</strong>
+              <strong style={{ display: "block", overflowWrap: "anywhere" }}>{plainTitle(entry.title)}</strong>
               {entry.description && <p style={{ margin: "0.25rem 0 0", color: "var(--era-text-muted)" }}>{entry.description}</p>}
               {(entry.status || entry.date_label) && <p style={{ margin: "0.3rem 0 0", color: "var(--era-text-muted)", fontSize: "var(--era-text-sm)" }}>{[entry.status, entry.date_label].filter(Boolean).join(" · ")}</p>}
             </Card>
@@ -114,6 +116,8 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
 
   const [testPath, setTestPath] = useState<TestPath | null>(null);
   const [testsFailed, setTestsFailed] = useState(false);
+  const [mascotTaps, setMascotTaps] = useState(0);
+  const talkToMascot = () => setMascotTaps((current) => current + 1);
   const [earnedPoints, setEarnedPoints] = useState(0);
   const vectorEnabled = me.status === "ready" && me.data.features.vector;
   const referralsEnabled = me.status === "ready" && me.data.features.referrals;
@@ -176,7 +180,12 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
     // Badges are hidden unless the module is switched back on (2026-12).
     achievements: [...(me.status === "ready" && me.data.features.badges ? data.badges : []), ...data.certificates, ...data.recommendations],
   } satisfies Record<DashboardCell, PortfolioEntry[]>;
-  const registrations = data.registrations ?? [];
+  // Only what is still ahead: a past event leaves the list by itself.
+  const startOfToday = new Date().setHours(0, 0, 0, 0);
+  const upcoming = (data.registrations ?? [])
+    .filter((entry) => dateOrder(entry.date_label) >= startOfToday)
+    .sort((a, b) => dateOrder(a.date_label) - dateOrder(b.date_label))
+    .slice(0, 3);
   const totalResults = Object.values(resultEntries).reduce((sum, entries) => sum + entries.length, 0);
   // История участия — только подтверждённые визиты и результаты (не заявки/регистрации).
   // Backend already limits tasks/volunteer to approved submissions; keep a
@@ -247,7 +256,7 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
                 </div>
                 <div style={{ paddingBottom: "0.9rem", minWidth: 0 }}>
                   <span style={{ color: "var(--era-text-muted)", fontSize: "var(--era-text-sm)" }}>{entry.date_label}</span>
-                  <strong style={{ display: "block", marginTop: "0.15rem", overflowWrap: "anywhere" }}>{entry.title}</strong>
+                  <strong style={{ display: "block", marginTop: "0.15rem", overflowWrap: "anywhere" }}>{plainTitle(entry.title)}</strong>
                   {entry.status && <span style={{ display: "block", marginTop: "0.15rem", color: "var(--era-text-secondary)", fontSize: "var(--era-text-sm)" }}>{entry.status}</span>}
                 </div>
               </div>
@@ -315,17 +324,25 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
 
   const points = (data.stats.points ?? 0) + earnedPoints;
   const pointsLeft = PARTICIPANT_CERTIFICATE_POINTS - points;
+  const testsLeft = testPath ? testPath.total - testPath.done : 0;
+  const mascotLines = [
+    `Привет, ${data.first_name}! Я Огонёк.`,
+    testsLeft > 0
+      ? `До полной карты ${testsLeft} ${pluralRu(testsLeft, "тест", "теста", "тестов")}. Пройдём?`
+      : upcoming.length > 0 ? "Скоро увидимся на событии!" : "Загляни в «Афишу», там есть куда сходить.",
+    pointsLeft > 0 ? `Ещё ${pointsLeft.toLocaleString("ru-RU")} ${pluralRu(pointsLeft, "балл", "балла", "баллов")}, и сертификат твой.` : "Сертификат уже твой. Горжусь!",
+  ];
   const certificateProgress = Math.min(100, Math.max(0, Math.round((points / PARTICIPANT_CERTIFICATE_POINTS) * 100)));
-  const menu: { title: string; value?: string; onClick: () => void }[] = [
-    { title: "Мой вклад и история", value: totalResults > 0 ? `${totalResults} ${pluralRu(totalResults, "запись", "записи", "записей")}` : undefined, onClick: () => setView("history") },
-    ...(vectorEnabled ? [{ title: "Мой вектор", onClick: () => { window.location.hash = "#/development"; } }] : []),
-    { title: "Моё портфолио", onClick: () => setShowPortfolio(true) },
+  const menu: MenuTile[] = [
+    { icon: "history" as const, title: "Мой вклад и история", value: totalResults > 0 ? `${totalResults} ${pluralRu(totalResults, "запись", "записи", "записей")}` : undefined, onClick: () => setView("history") },
+    ...(vectorEnabled ? [{ icon: "vector" as const, title: "Мой вектор", onClick: () => { window.location.hash = "#/development"; } }] : []),
+    { icon: "portfolio" as const, title: "Моё портфолио", onClick: () => setShowPortfolio(true) },
     // The «Открытия» tab was removed (2026-12); its kept entries live here.
-    { title: "Рейтинг", onClick: () => { window.location.hash = "#/leaderboard"; } },
-    ...(me.status === "ready" && me.data.features.surveys ? [{ title: "Опросы", onClick: () => { window.location.hash = "#/surveys"; } }] : []),
-    ...(referralsEnabled ? [{ title: "Пригласить в ЭРА", onClick: () => setShowReferral(true) }] : []),
-    ...(canAddToHome ? [{ title: "ЭРА на экран телефона", onClick: addToHomeScreen }] : []),
-    { title: "Настройки", onClick: () => setView("settings") },
+    { icon: "rating" as const, title: "Рейтинг", onClick: () => { window.location.hash = "#/leaderboard"; } },
+    ...(me.status === "ready" && me.data.features.surveys ? [{ icon: "surveys" as const, title: "Опросы", onClick: () => { window.location.hash = "#/surveys"; } }] : []),
+    ...(referralsEnabled ? [{ icon: "invite" as const, title: "Пригласить в ЭРА", onClick: () => setShowReferral(true) }] : []),
+    ...(canAddToHome ? [{ icon: "phone" as const, title: "ЭРА на экран телефона", onClick: addToHomeScreen }] : []),
+    { icon: "settings" as const, title: "Настройки", onClick: () => setView("settings") },
   ];
 
   return (
@@ -333,10 +350,13 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
       <EditorBlocks screen="profile" />
       <Card white>
         <div style={{ display: "flex", gap: "0.9rem", alignItems: "center" }}>
-          <Avatar firstName={data.first_name} lastName={data.last_name} size="lg" />
+          <button type="button" aria-label="Огонёк ЭРА" onClick={talkToMascot} style={{ flex: "none", minHeight: 0, padding: 0, border: 0, background: "transparent", boxShadow: "none" }}>
+            <Mascot key={mascotTaps} size={76} mood={mascotTaps > 0 ? "joy" : "calm"} />
+          </button>
           <div data-testid="profile-identity" style={{ minWidth: 0 }}>
             <h1 style={{ margin: 0, fontFamily: "var(--era-font-display)", fontSize: "clamp(1.25rem, 6.6vw, 1.75rem)", overflowWrap: "break-word", hyphens: "auto" }}>{data.full_name || data.first_name}</h1>
             {data.city && <p data-testid="profile-location" style={{ margin: "0.25rem 0 0", color: "var(--era-text-secondary)" }}>{data.city}</p>}
+            <p role="status" style={{ margin: 0 }}>{mascotTaps > 0 && <span key={mascotTaps} className="era-mascot-line" style={{ display: "block", marginTop: "0.3rem", color: "var(--era-text-secondary)", fontSize: "var(--era-text-sm)", lineHeight: 1.35 }}>{mascotLines[(mascotTaps - 1) % mascotLines.length]}</span>}</p>
           </div>
         </div>
         <button
@@ -373,23 +393,30 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace }: ProfileSc
         />
       )}
 
-      {registrations.length > 0 && (
+      {upcoming.length > 0 && (
         <section>
-          <h2 style={{ margin: "0 0 0.55rem", fontSize: "var(--era-text-lg)" }}>Мои регистрации</h2>
-          <Card style={{ display: "grid", gap: "0.75rem", minWidth: 0 }}>
-            {registrations.slice(0, 6).map((entry, index) => (
-              <div key={`reg-${entry.title}-${entry.date_label}-${index}`} style={{ minWidth: 0 }}>
-                <strong style={{ display: "block", overflowWrap: "anywhere" }}>{entry.title}</strong>
-                <span style={{ color: "var(--era-text-muted)", fontSize: "var(--era-text-sm)" }}>{[entry.status, entry.date_label].filter(Boolean).join(" · ")}</span>
-              </div>
-            ))}
-          </Card>
+          <h2 style={{ margin: "0 0 0.55rem", fontSize: "var(--era-text-lg)" }}>Ты идёшь</h2>
+          <div style={{ display: "grid", gap: "0.6rem" }}>
+            {upcoming.map((entry, index) => {
+              const date = new Date(dateOrder(entry.date_label));
+              return (
+                <button key={`${entry.title}-${entry.date_label}-${index}`} type="button" onClick={() => { window.location.hash = "#/events"; }} style={{ width: "100%", minWidth: 0, padding: "0.7rem", display: "flex", alignItems: "center", gap: "0.85rem", textAlign: "left", borderRadius: "var(--era-radius-lg)", background: "var(--era-surface)", border: "1px solid var(--era-border)" }}>
+                  <span style={{ flex: "none", minWidth: 54, padding: "0.4rem 0.3rem", borderRadius: 15, background: "#fff", color: "#0B0A2E", textAlign: "center", lineHeight: 1.1 }}>
+                    <span style={{ display: "block", fontFamily: "var(--era-font-display)", fontSize: "1.3rem", fontWeight: 700 }}>{date.getDate()}</span>
+                    <span style={{ fontSize: "0.75rem", fontWeight: 600 }}>{date.toLocaleDateString("ru-RU", { month: "short" }).replace(".", "")}</span>
+                  </span>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <strong style={{ display: "block", overflowWrap: "anywhere" }}>{plainTitle(entry.title)}</strong>
+                    {/ожидан/i.test(entry.status) && <span style={{ color: "var(--era-text-muted)", fontSize: "var(--era-text-sm)" }}>{entry.status}</span>}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </section>
       )}
 
-      <Card style={{ padding: 0, overflow: "hidden" }}>
-        {menu.map((item, index) => <MenuRow key={item.title} {...item} first={index === 0} />)}
-      </Card>
+      <MenuTiles items={menu} />
     </div>
   );
 }

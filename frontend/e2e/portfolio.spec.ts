@@ -112,3 +112,27 @@ test("the Я screen stays one short menu; rare things live in settings", async (
   await page.getByTestId("profile-points").click();
   await expect(page.getByRole("heading", { name: "«Участник ЭРА»" })).toBeVisible();
 });
+
+test("only upcoming registrations stay on Я, without emoji; the mascot answers a tap", async ({ page }) => {
+  const label = (days: number) => {
+    const date = new Date(Date.now() + days * 86_400_000);
+    return [date.getDate(), date.getMonth() + 1, date.getFullYear()].map((part) => String(part).padStart(2, "0")).join(".");
+  };
+  const entry = (title: string, days: number) => ({ title, description: "", status: "Зарегистрирован", date_label: label(days), category: "", url: null });
+  await page.route("**/api/v1/profile", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), registrations: [entry("🎺 Вечер джаза", 9), entry("🎬 Встреча сегодня", 0), entry("Прошедшая встреча", -3)] } });
+  });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto(`/app/?devTelegramId=${PARTICIPANT_TELEGRAM_ID}#/profile`);
+  const list = page.locator("section").filter({ has: page.getByRole("heading", { name: "Ты идёшь" }) });
+  await expect(list.locator("strong")).toHaveText(["Встреча сегодня", "Вечер джаза"]);
+  await expect(page.getByText("Прошедшая встреча")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Огонёк ЭРА" }).click();
+  await expect(page.getByText(/Я Огонёк/)).toBeVisible();
+  for (const tile of await page.locator(".era-menu-tile").all()) {
+    expect(await tile.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+});

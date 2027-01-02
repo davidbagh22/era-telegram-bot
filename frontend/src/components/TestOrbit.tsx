@@ -1,3 +1,4 @@
+import { Mascot } from "./Mascot";
 import { useMotionPreference } from "../motion/MotionPreference";
 
 interface TestOrbitProps {
@@ -19,7 +20,7 @@ export function TestOrbit({ tests, landed = null }: TestOrbitProps) {
           </span>
         ))}
       </div>
-      <strong className="era-test-orbit__core">{done}<small>/{tests.length}</small></strong>
+      {landed ? <Mascot size={52} mood="joy" /> : <strong className="era-test-orbit__core">{done}<small>/{tests.length}</small></strong>}
     </div>
   );
 }
