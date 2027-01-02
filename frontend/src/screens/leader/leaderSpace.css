@@ -23,6 +23,7 @@
 .era-desk-person { display:flex; align-items:center; gap:.8rem; min-width:0 }
 .era-desk-person>div:last-child { min-width:0 }
 .era-desk-person :is(h2,h3) { outline:none }
+.h1era .era-desk-lost { display:block; color:var(--era-text); font-weight:600 }
 .era-desk-group { display:grid; gap:.6rem; min-width:0 }
 .era-desk-group h4 { font-size:.95rem; letter-spacing:-.01em }
 .h1era.era-desk .era-desk-back { justify-self:start; padding-inline:0; border:0; background:none; box-shadow:none; color:var(--era-text-secondary) }

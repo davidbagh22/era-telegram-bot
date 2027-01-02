@@ -10,7 +10,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
@@ -162,14 +162,40 @@ async def tell(session: AsyncSession, uid: int | None, key: str, text: str, acto
             select(RecruitmentDelivery.id).where(RecruitmentDelivery.delivery_key == key)):
         return
     payload = payload or buttons(user, task, quick)
+    if task and actor_id:
+        payload = {**payload, "task": task.id, "from": actor_id}
     if file:
         attached = {"file": {"type": file["type"], "id": file["id"]}}
         if len(text) > CAPTION:
             # Telegram allows 1024 characters under an attachment: a long text goes first, the file follows.
             queue_message(session, key, user, "space", text, payload=payload)
-            key, text, payload = f"{key}:file", "Файл к сообщению выше", {}
+            key, text, payload = f"{key}:file", "Файл к сообщению выше", {
+                k: payload[k] for k in ("task", "from") if k in payload}
         payload = {**payload, **attached}
     queue_message(session, key, user, "space", text, payload=payload)
+
+
+async def not_delivered(session: AsyncSession, row: RecruitmentDelivery) -> None:
+    """Telegram refused the message: whoever wrote it learns this at once instead of waiting for an answer."""
+    data = row.payload or {}
+    task, person = await session.get(Task, data.get("task") or 0), await session.get(User, row.user_id or 0)
+    author = await session.get(User, data.get("from") or 0)
+    if task is None or person is None or author is None:
+        return
+    await tell(session, author.id, f"undelivered:{task.id}:{person.id}",
+               f"Сообщение не дошло: {name_of(person)}\n\n{task.title}\n\n"
+               "Telegram не принял сообщение. Чаще всего это значит, что бот у человека закрыт. "
+               "Напишите лично и попросите открыть бота и нажать «Старт». В приложении задание видно.",
+               task=task)
+
+
+async def unreached(session: AsyncSession) -> set[int]:
+    """People whose latest leadership message was refused by Telegram."""
+    latest = select(func.max(RecruitmentDelivery.id)).where(
+        RecruitmentDelivery.kind == "space", RecruitmentDelivery.status.in_(("sent", "failed"))
+    ).group_by(RecruitmentDelivery.user_id)
+    return set(await session.scalars(select(RecruitmentDelivery.user_id).where(
+        RecruitmentDelivery.id.in_(latest), RecruitmentDelivery.status == "failed")))
 
 
 def set_reminder(task: Task, people: dict[int, list[str]]) -> None:
@@ -801,6 +827,8 @@ async def board(session: AsyncSession, settings: Settings, actor: User, people: 
     names = {uid: f"{first} {last or ''}".strip() for uid, first, last in await session.execute(
         select(User.id, User.first_name, User.last_name).where(User.id.in_(wanted - {None})))}
 
+    silent = await unreached(session)
+
     def row(task: Task) -> dict:
         data = scope(task)
         known = data.get("unit") in UNITS
@@ -812,6 +840,7 @@ async def board(session: AsyncSession, settings: Settings, actor: User, people: 
                 "position": bool(data.get("position")) and not known, "native": known,
                 "who": names.get(task.assignee_id), "who_id": task.assignee_id, "author": names.get(task.creator_id),
                 "for_me": task.assignee_id == actor.id, "from_me": task.creator_id == actor.id,
+                "unreached": task.assignee_id in silent and task.status in OPEN,
                 "due": utc(task.deadline).isoformat() if task.deadline else None, "late": late,
                 "open": task.status in OPEN, "status": "Просрочена" if late else STATUS[task.status],
                 "points": task.points if known else 0, "places": task.max_participants if known else None,
@@ -823,7 +852,7 @@ async def board(session: AsyncSession, settings: Settings, actor: User, people: 
 
     def leader(uid: int) -> dict:
         theirs = [t for t in tasks if t.assignee_id == uid and t.status in OPEN]
-        return {"id": uid, "name": names.get(uid), "me": uid == actor.id,
+        return {"id": uid, "name": names.get(uid), "me": uid == actor.id, "unreached": uid in silent,
                 "posts": [POSITIONS[s][0].split(" — ")[0] for s in people[uid]],
                 # A short label: «Внешние связи», «Заместитель, Внешние связи».
                 "area": ("Заместитель, " if people[uid][0].endswith("_dep") else "") + UNITS[address(uid, people)[0]].title,

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot
@@ -87,6 +87,11 @@ def add_system_jobs(
         scheduler.add_job(reconcile_job, "interval", minutes=5, args=(settings, session_factory),
                           id="leadership-access-2027", replace_existing=True, max_instances=1, coalesce=True,
                           next_run_time=now)
+        if not settings.dev_auth_enabled:
+            from app.services.year_goals import run as count_year
+            scheduler.add_job(count_year, "interval", hours=1, args=(bot, settings, session_factory),
+                              id="year-goals", replace_existing=True, max_instances=1, coalesce=True,
+                              next_run_time=now + timedelta(minutes=3))
     if getattr(settings, "department_task_delivery_enabled", False) and not settings.dev_auth_enabled:
         from app.services.department_chats import deliver_pending
         scheduler.add_job(deliver_pending, "interval", minutes=1, args=(bot, settings, session_factory),

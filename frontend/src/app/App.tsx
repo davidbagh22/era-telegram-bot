@@ -32,6 +32,7 @@ import { LoadingRegion, SkeletonList } from "../components/Skeleton";
 const AdminScreen = lazy(() => import("../screens/AdminScreen").then((m) => ({ default: m.AdminScreen })));
 const LeaderScreen = lazy(() => import("../screens/LeaderScreen").then((m) => ({ default: m.LeaderScreen })));
 const GoalsBoard = lazy(() => import("../screens/leader/GoalsBoard").then(m => ({ default: m.GoalsBoard })));
+const WeeklyPulseTab = lazy(() => import("../screens/leader/WeeklyPulseTab").then(m => ({ default: m.WeeklyPulseTab })));
 const AdminEventsScreen = lazy(() =>
   import("../screens/admin/AdminEventsScreen").then((m) => ({ default: m.AdminEventsScreen })),
 );
@@ -46,7 +47,7 @@ function WorkspaceFallback() {
 
 type LegacyActivitySection = "events" | "tasks" | "calendar" | "history";
 type WorkspaceKind = "admin" | "leader";
-type SpecialScreen = "progress" | "development" | "era-pro" | "goals-2027";
+type SpecialScreen = "progress" | "development" | "era-pro" | "goals-2027" | "pulse";
 type OrbitCatalog = "people" | "teams" | "ideas";
 
 interface DeepLink {
@@ -215,6 +216,7 @@ function parseDeepLink(): DeepLink | null {
   if (route === "media/era" || route === "media/ksoors") return link({ tab: "community", communitySection: "media", mediaRoute: route === "media/era" ? "era" : "ksoors" });
 
   if (route === "goals-2027") return link({ tab: "home", specialScreen: "goals-2027" });
+  if (route === "pulse") return link({ tab: "home", specialScreen: "pulse" });
   if (route === "progress") return link({ tab: "home", specialScreen: "progress" });
   if (route === "leaderboard") return link({ tab: "community", communitySection: "leaderboard" });
   if (route === "people") return link({ tab: "home", orbitCatalog: "people" });
@@ -375,6 +377,19 @@ export function App() {
         <Suspense fallback={<WorkspaceFallback />}>
           <GoalsBoard key={user.id} standalone onTask={openGoalTask} />
         </Suspense>
+      </UserLayout>
+    );
+  }
+
+  // The weekly report is for members of the leaders' chat, whatever their role is. The server checks it.
+  if (deepLink?.specialScreen === "pulse") {
+    return (
+      <UserLayout activeTab="home" onTabChange={handleTabChange}>
+        <div className="era-page" style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
+          <button type="button" onClick={goHome} style={{ alignSelf: "flex-start" }}>На главную</button>
+          <h1 style={{ fontFamily: "var(--era-font-display)", fontSize: "var(--era-text-2xl)", margin: 0 }}>Пульс недели</h1>
+          <Suspense fallback={<WorkspaceFallback />}><WeeklyPulseTab /></Suspense>
+        </div>
       </UserLayout>
     );
   }

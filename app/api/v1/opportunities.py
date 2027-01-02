@@ -12,6 +12,7 @@ from app.api.deps import get_bot, get_current_user, get_session, get_settings, r
 from app.config import Settings
 from app.database.models import User
 from app.database.partners import Partner, PartnerInitiative
+from app.keyboards.participant import open_page_button
 from app.services import opportunity_service
 from app.services.notification_service import notify_admins
 from app.services.opportunity_service import OpportunityScope
@@ -399,7 +400,8 @@ async def apply_opportunity(
                 f"Участник: {user.first_name} {user.last_name or ''}\n"
                 f"Баллы: {offer.point_cost}"
             )
-        await notify_admins(bot, settings, notice)
+        await notify_admins(bot, settings, notice, open_page_button(
+            settings.effective_miniapp_url, "admin?offers", "Открыть заявки"))
     return await _to_opportunity_out(session, offer, partner, user)
 
 

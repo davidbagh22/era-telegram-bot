@@ -39,15 +39,16 @@ async def since(session: AsyncSession, settings, people: dict[int, list[str]]) -
     return {uid: starts.get(uid, START) for uid in people}
 
 
-async def measure(session: AsyncSession, starts: dict[int, date], now: datetime) -> dict[int, dict]:
+async def measure(session: AsyncSession, starts: dict[int, date], now: datetime, *,
+                  until: date = END) -> dict[int, dict]:
     """Per leader: tasks due so far and done on time, open overdue tasks, position minimums, reports."""
     result = {uid: {"due": 0, "on_time": 0, "overdue": 0, "goal_total": 0, "goal_done": 0,
                     "reports": 0, "weeks": 0} for uid in starts}
     if not starts:
         return {}
     first = midnight(min(starts.values()))
-    # First-half figures only: later deadlines never change the H1 assessment.
-    last = min(now, midnight(END + timedelta(days=1)))
+    # First-half figures by default: later deadlines never change the H1 assessment.
+    last = min(now, midnight(until + timedelta(days=1)))
     # Acceptance time comes from the approved submission; a later edit of the task must not cost the credit.
     accepted = dict(((uid, tid), utc(at)) for uid, tid, at in await session.execute(
         select(TaskSubmission.user_id, TaskSubmission.task_id, func.min(TaskSubmission.updated_at))
@@ -73,7 +74,7 @@ async def measure(session: AsyncSession, starts: dict[int, date], now: datetime)
             item["on_time"] += 1
         elif status != TaskStatus.COMPLETED:
             item["overdue"] += 1
-    this_week = monday(min(now.date(), END + timedelta(days=7)))
+    this_week = monday(min(now.date(), until + timedelta(days=7)))
     sent = await session.execute(select(LeadershipReport.owner_id, LeadershipReport.period_start).where(
         LeadershipReport.owner_id.in_(list(starts)), LeadershipReport.submitted_at.is_not(None),
         LeadershipReport.period_start < this_week))

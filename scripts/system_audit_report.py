@@ -73,14 +73,16 @@ def _string_set_constants(tree: ast.AST) -> dict[str, set[str]]:
             continue
         target = node.targets[0] if isinstance(node, ast.Assign) and node.targets else getattr(node, "target", None)
         value = node.value
-        if not isinstance(target, ast.Name) or not isinstance(value, (ast.Set, ast.Tuple, ast.List)):
+        if not isinstance(target, ast.Name) or not isinstance(value, (ast.Set, ast.Tuple, ast.List, ast.Dict)):
             continue
+        # ``F.data.in_(mapping)`` matches the keys.
+        items = value.keys if isinstance(value, ast.Dict) else value.elts
         values = {
             item.value
-            for item in value.elts
+            for item in items
             if isinstance(item, ast.Constant) and isinstance(item.value, str)
         }
-        if values and len(values) == len(value.elts):
+        if values and len(values) == len(items):
             result[target.id] = values
     return result
 

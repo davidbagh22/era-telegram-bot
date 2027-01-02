@@ -198,7 +198,8 @@ async def team_task(uid: PositiveId, body: TeamTask, session: Session, actor: Ac
     local = due.astimezone(YEREVAN)
     queue_message(session, f"r27:headtask:{task.id}", deputy, "council_task",
                   f"Новая задача от руководителя департамента: {task.title}\n"
-                  f"Срок: {local:%d.%m.%Y %H:%M} по Еревану. Подробности в Mini App: «Я» → «Панель».")
+                  f"Срок: {local:%d.%m.%Y %H:%M} по Еревану.",
+                  payload={"buttons": [[{"text": "Открыть задание", "app": f"tasks/{task.id}", "style": "primary"}]]})
     await audit(session, actor_id=actor.id, action="goals_2027.team_task", entity_type="task", entity_id=task.id)
     return {"id": task.id}
 

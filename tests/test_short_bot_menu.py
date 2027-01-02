@@ -94,11 +94,17 @@ def test_admin_hub_has_quick_actions_and_more():
         "📥 Заявки · 4", "⋯ Ещё",
         "🧭 Руководители и задания",
     ]
-    assert buttons[0].callback_data == "admin:campaign:new"
-    assert buttons[1].callback_data == "admin:management:open"
-    assert buttons[2].web_app and "adminSection=events" in buttons[2].web_app.url
-    assert [b.callback_data for b in buttons[3:]] == [
-        "admin:tasks", "admin:applications", "admin:hub:more", "wc:home"]
+    # One tap opens the exact page of the Mini App, not its first screen.
+    pages = [b.web_app.url.split("?", 1)[1] if b.web_app else b.callback_data for b in buttons]
+    assert pages == [
+        "eraPath=admin&adminSection=broadcast", "eraPath=admin",
+        "eraPath=admin&adminSection=events", "eraPath=admin&adminSection=tasks-review",
+        "eraPath=admin&adminSection=applications", "admin:hub:more", "eraPath=space",
+    ]
+    # Without an https address Telegram refuses such buttons: everything still works in the chat.
+    plain = [b.callback_data for b in _inline(admin_hub_keyboard(""))]
+    assert plain == ["admin:campaign:new", "admin:management:open", "events:list", "admin:tasks",
+                     "admin:applications", "admin:hub:more", "wc:home"]
     assert [b.text for b in _inline(admin_hub_keyboard(URL))][4] == "📥 Заявки"
     assert [b.text for b in _inline(admin_hub_keyboard(URL, pending=0))][4] == "📥 Заявки"
 
@@ -108,7 +114,8 @@ def test_admin_hub_more_keeps_all_previous_tools():
     callbacks = {b.callback_data for b in more}
     assert {"admin:management:open", "menu:main", "admin:hub:home"} <= callbacks
     assert any(b.web_app and b.text == "⚙️ Управление ЭРА" for b in more)
-    assert "admin:applications" not in callbacks
+    # The chat versions of the first screen stay one tap away.
+    assert {"admin:campaign:new", "admin:applications", "admin:tasks", "wc:home"} <= callbacks
 
 
 _DISPATCHER = None

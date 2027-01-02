@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 
 from aiogram import Bot
 from aiogram.exceptions import TelegramAPIError
-from aiogram.types import InlineKeyboardMarkup
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -26,7 +26,7 @@ from app.keyboards.participant import open_app_button
 from app.services.audit_service import audit
 from app.services.notification_service import safe_send
 from app.utils.constants import ApplicationStatus, Role, TaskStatus
-from app.utils.deep_links import miniapp_task_url
+from app.utils.deep_links import miniapp_task_url, telegram_miniapp_start_url
 
 OPEN_TASK_TYPE = "challenge"
 TASK_POINT_PRESETS = (40, 80, 150, 200)
@@ -83,6 +83,50 @@ async def _resolve_destination_thread_id(
     return thread_id, None
 
 
+def group_task_button(settings: Settings, task_id: int) -> InlineKeyboardMarkup | None:
+    """Telegram allows web app buttons only in private chats; a group gets the ordinary Mini App link."""
+    url = telegram_miniapp_start_url(getattr(settings, "bot_username", "") or "", f"task_{task_id}")
+    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="Открыть задание", url=url)]]) if url else None
+
+
+def reminder_time(deadline: datetime | None, now: datetime) -> datetime | None:
+    """A day before the deadline; for a short task three hours before; for a very short one nothing."""
+    if deadline is None:
+        return None
+    due = deadline if deadline.tzinfo else deadline.replace(tzinfo=timezone.utc)
+    return next((due - gap for gap in (timedelta(days=1), timedelta(hours=3)) if due - gap > now), None)
+
+
+async def _in_leaders_digest(session: AsyncSession, settings: Settings | None, person: User,
+                             deadline: datetime | None) -> bool:
+    """Seat holders of 2027 already get a day-before notice, see goals_2027_reminders."""
+    if settings is None or deadline is None or not getattr(settings, "goals_2027_reminders_enabled", False):
+        return False
+    from app.services.feature_flags import Feature, feature_enabled
+    from app.services.goals_2027 import roster
+    from app.services.goals_2027_plan import END, START, YEREVAN
+    due = deadline if deadline.tzinfo else deadline.replace(tzinfo=timezone.utc)
+    if (not START <= due.astimezone(YEREVAN).date() <= END
+            or not feature_enabled(settings, Feature.GOALS_2027, person.telegram_id)):
+        return False
+    return person.id in await roster(session, settings, datetime.now(YEREVAN).date())
+
+
+async def tell_application(session: AsyncSession, bot: Bot | None, task: Task, applicant: User) -> None:
+    """The author of an open task learns about a new helper and decides right in the chat."""
+    author = await session.get(User, task.creator_id)
+    if bot is None or author is None or author.id == applicant.id or author.is_blocked or author.is_archived:
+        return
+    await safe_send(
+        bot, author.telegram_id,
+        f"Новая заявка на задание\n\n{task.title}\n"
+        f"Участник: {applicant.first_name} {applicant.last_name or ''}".strip(),
+        InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="Принять", callback_data=f"leader:taskapp:accept:{task.id}:{applicant.id}"),
+            InlineKeyboardButton(text="Отклонить", callback_data=f"leader:taskapp:reject:{task.id}:{applicant.id}"),
+        ]]))
+
+
 async def dispatch_task_to_chats(
     session: AsyncSession,
     bot: Bot | None,
@@ -101,7 +145,7 @@ async def dispatch_task_to_chats(
     so they show up in the same "not delivered" list an admin/leader
     reviews, with a real reason instead of nothing."""
     deliveries: list[TaskDelivery] = []
-    keyboard = open_app_button(miniapp_task_url(miniapp_url, task.id)) if miniapp_url else None
+    keyboard = group_task_button(settings, task.id) if miniapp_url else None
     text = f"📌 Новое задание ЭРА\n\n{task.title}\n{task.description}\n\nБаллы: {task.points}"
     for chat_key in destinations:
         chat_id = _destination_chat_id(settings, chat_key)
@@ -381,6 +425,8 @@ async def create_assigned_task(
         creator_id=creator.id,
         deadline=deadline,
         points=points,
+        remind_at=None if await _in_leaders_digest(session, settings, assignee, deadline)
+        else reminder_time(deadline, datetime.now(timezone.utc)),
     )
     session.add(task)
     await session.flush()
@@ -458,6 +504,7 @@ async def create_open_task(
         creator_id=creator.id,
         deadline=deadline,
         points=points,
+        remind_at=reminder_time(deadline, datetime.now(timezone.utc)),
         task_type=OPEN_TASK_TYPE,
         status="published",
         max_participants=max_participants,

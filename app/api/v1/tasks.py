@@ -2,16 +2,17 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Any
+from aiogram import Bot
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, get_session, get_settings
+from app.api.deps import get_bot, get_current_user, get_session, get_settings
 from app.config import Settings
 from app.database.community_models import CommunityMissionTemplate, TaskSquad, TaskSubtask
 from app.database.models import Task, TaskParticipant, User
-from app.services import leader_space, task_service
+from app.services import leader_service, leader_space, task_service
 from app.services.activity_service import TaskScope, list_tasks
 from app.services.community_mission_service import (
     assign_subtask,
@@ -415,11 +416,14 @@ async def claim_task(
     user: User = Depends(get_current_user),
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
+    bot: Bot | None = Depends(get_bot),
 ) -> TaskOut:
     task = await session.get(Task, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="task_not_found")
-    _, reason = await task_service.claim(session, task, user)
+    membership, reason = await task_service.claim(session, task, user)
+    if membership and reason is None and membership.status == "pending":
+        await leader_service.tell_application(session, bot, task, user)
     if reason == "closed":
         raise HTTPException(status_code=409, detail="task_closed")
     if reason == "full":

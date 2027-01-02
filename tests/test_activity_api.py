@@ -260,9 +260,11 @@ class TasksApiTests(unittest.TestCase):
             patch(
                 "app.api.v1.tasks.task_service.can_submit", new=AsyncMock(return_value=False)
             ),
+            patch("app.api.v1.tasks.leader_service.tell_application", new_callable=AsyncMock) as tell,
         ):
             response = client.post("/api/v1/tasks/20/claim")
         self.assertEqual(response.status_code, 200)
+        tell.assert_awaited_once()  # the author learns about the application
 
     def test_submit_deep_link_present_when_can_submit(self) -> None:
         session = SimpleNamespace(

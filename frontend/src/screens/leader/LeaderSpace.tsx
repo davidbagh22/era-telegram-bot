@@ -9,6 +9,7 @@ import { selectionHaptic } from "../../telegram/webApp";
 import { pluralRu } from "../../utils/plural";
 import { GiveTask } from "./GiveTask";
 import { TaskRow, TaskSheet, waits } from "./TaskSheet";
+import { YearGoals } from "./YearGoals";
 import { field, picker, useStep, when } from "./spaceShared";
 import "../goals2027.css";
 import "./leaderSpace.css";
@@ -114,7 +115,7 @@ function People({ space, onOpen, onAppoint }: { space: Space; onOpen: (id: numbe
   return <div className="era-desk-list">
     {space.leaders.map(p => <button type="button" key={p.id} className="era-desk-row" onClick={() => onOpen(p.id)}>
       <Face leader={p} />
-      <span><b>{p.name}{p.me && " · вы"}</b><small>{p.area}</small></span>
+      <span><b>{p.name}{p.me && " · вы"}</b><small>{p.area}</small>{p.unreached && <small className="era-desk-lost">Сообщения не доходят</small>}</span>
       <Load leader={p} />
     </button>)}
     {space.vacant.length > 0 && <details className="era-desk-vacant">
@@ -246,6 +247,7 @@ export function LeaderSpace({ onTask, start = null, onStarted, onAppoint, fallba
 
         <SegmentedTabs<Tab> active={tab} onChange={setTab} options={[
           { value: "tasks", label: "Задания" }, { value: "people", label: "Люди" }, { value: "projects", label: "Проекты" }]} />
+        <div hidden={tab !== "tasks"}><YearGoals /></div>
         <div key={tab} className="era-desk-tab">
           {tab === "tasks" && <Tasks space={data} cards={cards} />}
           {tab === "people" && <>

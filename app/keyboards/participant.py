@@ -12,6 +12,7 @@ from app.utils.deep_links import (
     miniapp_events_url,
     miniapp_leader_url,
     miniapp_opportunities_url,
+    miniapp_path_url,
     miniapp_profile_url,
     miniapp_projects_url,
     miniapp_tasks_url,
@@ -83,6 +84,22 @@ def menu_section_rows(
     if role_row:
         rows.append(role_row)
     return rows
+
+
+def open_page_button(miniapp_url: str, path: str, label: str) -> InlineKeyboardMarkup | None:
+    """Opens the exact Mini App page: ``goals-2027``, ``space/12``, ``admin/events/3`` or ``admin?broadcast``.
+
+    The part after ``?`` is an admin section, see ``initialAdminRoute`` in AdminScreen.tsx.
+    """
+    route, _, section = path.partition("?")
+    return open_app_button(miniapp_path_url(
+        miniapp_url, route, {"adminSection": section} if section else None), label)
+
+
+def with_page(markup: InlineKeyboardMarkup, miniapp_url: str, path: str, label: str) -> InlineKeyboardMarkup:
+    """Quick decisions stay in the chat, one more row opens the exact page."""
+    page = open_page_button(miniapp_url, path, label)
+    return InlineKeyboardMarkup(inline_keyboard=[*markup.inline_keyboard, *(page.inline_keyboard if page else [])])
 
 
 def open_app_button(

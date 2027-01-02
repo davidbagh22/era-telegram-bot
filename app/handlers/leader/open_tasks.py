@@ -1,3 +1,4 @@
+from app.keyboards.participant import open_page_button
 from app.services.leaders_workspace import deadline_label
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -322,6 +323,7 @@ async def open_task_finish(
         bot,
         settings,
         f"📢 Открытая задача опубликована\n\n{task.title}\nЛидер: {user.first_name} {user.last_name or ''}\nНужно помощников: {max_participants}",
+        reply_markup=open_page_button(settings.effective_miniapp_url, "admin?tasks", "Открыть задачи"),
     )
 
 
@@ -375,6 +377,7 @@ async def open_task_application_action(
     user: User | None,
     session: AsyncSession,
     bot: Bot,
+    settings: Settings,
 ) -> None:
     if not await _guard(call, user):
         return
@@ -386,7 +389,8 @@ async def open_task_application_action(
         return
     try:
         await leader_service.decide_task_application(
-            session, task=task, target=target, action=action, actor=user, bot=bot
+            session, task=task, target=target, action=action, actor=user, bot=bot,
+            keyboard=open_page_button(settings.effective_miniapp_url, f"tasks/{task.id}", "Открыть задание"),
         )
     except ValueError as exc:
         if str(exc) == "capacity_reached":

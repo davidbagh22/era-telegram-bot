@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import Settings
 from app.database.models import User
 from app.database.partners import Partner, PartnerInitiative
-from app.keyboards.participant import open_app_button, opportunities_hub_keyboard
+from app.keyboards.participant import open_page_button, opportunities_hub_keyboard
 from app.services import opportunity_service
 from app.services.notification_service import notify_admins
 from app.services.points_service import total_points
@@ -132,7 +132,7 @@ async def offer_apply(call: CallbackQuery, user: User | None, session: AsyncSess
         bot,
         settings,
         f"Новая заявка на партнёрское предложение\n\n{offer.title}\nУчастник: {user.first_name} {user.last_name or ''}\nСтоимость: {offer.point_cost} баллов\n\nРассмотрение — в приложении ЭРА.",
-        reply_markup=open_app_button(settings.effective_miniapp_url),
+        reply_markup=open_page_button(settings.effective_miniapp_url, "admin?offers", "Открыть заявки"),
     )
 
 

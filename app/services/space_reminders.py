@@ -1,6 +1,7 @@
 """Daily reminders about leadership tasks until the work is handed in. One message a day for each person.
 
-The day before the deadline, on the day, and every day after it; a task marked «каждый день» is included from
+A week before the deadline, the day before, on the day, and every day after it. On Mondays everybody also sees
+what is due in two weeks, or the nearest task when nothing is due so soon. A task marked «каждый день» is included from
 the start. Whoever has to decide something is reminded too, and the author learns about overdue work once and
 then on Mondays. Messages go through the once-only outbox, so a repeated run or a restart sends nothing twice.
 """
@@ -21,8 +22,9 @@ from app.utils.constants import Role, TaskStatus
 
 WINDOW = 3          # hours after the digest hour: a short outage does not lose the day
 SHOWN = 8
+WEEK, AHEAD = 7, 14  # days: one early reminder and the Monday look ahead
 GROUPS = {"decide": "Ждут вашего ответа", "late": "Просрочено", "today": "Сегодня", "tomorrow": "Завтра",
-          "daily": "В работе", "others": "Просрочено у других"}
+          "daily": "В работе", "soon": "Впереди", "others": "Просрочено у других"}
 
 
 def enabled(settings: Settings) -> bool:
@@ -52,6 +54,7 @@ def plan(tasks: list[Task], people: dict[int, list[str]], now: datetime) -> dict
     """Who hears about which task this morning. What appeared today was announced today already."""
     result: dict[int, dict[str, list[Task]]] = defaultdict(lambda: defaultdict(list))
     chair = holders(people).get("chair")
+    later: dict[int, list[Task]] = defaultdict(list)
     for task in tasks:
         data = scope(task)
         if not before_today(task.created_at, now):
@@ -76,8 +79,19 @@ def plan(tasks: list[Task], people: dict[int, list[str]], now: datetime) -> dict
             continue
         group = "late" if late else "today" if day == now.date() else (
             "tomorrow" if day == now.date() + timedelta(days=1) else "daily" if data.get("daily") else None)
-        for uid in doers if group else ():
-            result[uid][group].append(task)
+        left = (day - now.date()).days if day else 0
+        if group is None and (left == WEEK or (now.weekday() == 0 and 0 < left <= AHEAD)):
+            group = "soon"
+        for uid in doers:
+            if group:
+                result[uid][group].append(task)
+            elif left > AHEAD:
+                later[uid].append(task)
+    if now.weekday() == 0:
+        # A long task must not disappear for a month: on Mondays the nearest one is named anyway.
+        for uid, waiting in later.items():
+            if not result[uid]:
+                result[uid]["soon"].append(min(waiting, key=lambda t: (utc(t.deadline), t.id)))
     return result
 
 

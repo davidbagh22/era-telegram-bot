@@ -266,6 +266,11 @@ async def my_tasks(session: AsyncSession, uid: int, now: datetime) -> dict:
     return groups
 
 
+def goal_rows(facts: dict) -> list[dict]:
+    return [{"key": k, "label": label, "minimum": low, "target": high, "value": facts[k],
+             "unit": "%" if k in ("timely", "returning") else ""} for k, (label, low, high) in GOALS.items()]
+
+
 async def dashboard(session: AsyncSession, uid: int, roles: list[str], now: datetime) -> dict:
     facts = await base_metrics(session, now, public=False)
     review = await session.get(LeadershipAssessment, (uid, START))
@@ -288,9 +293,7 @@ async def dashboard(session: AsyncSession, uid: int, roles: list[str], now: date
         "as_of": now, "roles": roles, "projects": list(projects), "progress": team_progress(facts),
         "indicators": [{"key": k, "label": GOALS[k][0] if k in GOALS else "Новые участники",
                         "value": facts[k], "minimum": GOALS[k][1] if k in GOALS else 90} for k in PROGRESS],
-        "goals": [{"key": k, "label": label, "minimum": low, "target": high, "value": facts[k],
-                   "unit": "%" if k in ("timely", "returning") else ""}
-                  for k, (label, low, high) in GOALS.items()],
+        "goals": goal_rows(facts),
         "cohort": facts["cohort"], "tasks": await my_tasks(session, uid, now),
         "positions": [{"key": k, "title": label, "goals": goals} for k, (label, goals) in POSITIONS.items()],
         "calendar": upcoming(now.astimezone(YEREVAN).date()),

@@ -370,6 +370,18 @@ export function suggestExpert(payload: SuggestExpertPayload): Promise<ExpertSugg
 }
 
 const H1 = "/api/v1/goals-2027";
+const YEAR = "/api/v1/year-goals";
+export const yearApi = {
+  board: () => authorizedGet<import("../types/yearGoals").YearBoard>(YEAR),
+  history: (id: number) => authorizedGet<import("../types/yearGoals").GoalHistory>(`${YEAR}/${id}`),
+  add: (id: number, body: { amount: number; note: string; token: string }) => authorizedPost(`${YEAR}/${id}/entries`, body),
+  undo: (entry: number) => authorizedSend("DELETE", `${YEAR}/entries/${entry}`),
+  save: (body: import("../types/yearGoals").GoalForm, id?: number) => id
+    ? authorizedSend("PUT", `${YEAR}/${id}`, { title: body.title, unit: body.unit, start: body.start, target: body.target })
+    : authorizedPost(YEAR, body),
+  close: (id: number) => authorizedSend("DELETE", `${YEAR}/${id}`),
+};
+
 export const goalsApi = {
   exportMine: (start: string, end: string) => authorizedPost<{ sent: boolean; tasks: number; portfolio: number }>(H1 + "/export", { start, end }),
   week: (body: { result: string; next_step: string; help: string; risk?: boolean }) => authorizedPost(H1 + "/week", body),

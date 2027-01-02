@@ -29,7 +29,7 @@ from app.services.leaders_topics_service import delivery_topic
 from app.services.leaders_workspace import deadline_label
 from app.services.notification_service import safe_send
 from app.states.task import LeadersChatTaskStates
-from app.keyboards.participant import open_app_button
+from app.keyboards.participant import open_app_button, open_page_button
 from app.utils.constants import ApplicationStatus, TaskStatus
 from app.utils.deep_links import miniapp_task_url
 
@@ -111,14 +111,17 @@ async def team_tasks_shortcut(
         return
     from aiogram.types import WebAppInfo
     from app.utils.deep_links import miniapp_path_url
+    from app.services.authorization_service import is_full_admin
     url = miniapp_path_url(settings.effective_miniapp_url, "admin", {"adminSection": "team-tasks"})
+    # The admin part is closed for heads without admin rights: they get the same list in the chat.
+    button = (InlineKeyboardButton(text="Открыть поручения", web_app=WebAppInfo(url=url))
+              if is_full_admin(user, settings, message.from_user.id)
+              else InlineKeyboardButton(text="Открыть поручения", callback_data="wc:more"))
     await message.answer(
         "Поручения команде\n\nНажмите «Новая задача», укажите задачу, исполнителя и срок. "
         "Здесь же видно, что в работе, просрочено и ждёт вашей проверки.\n\n"
         "В чате лидеров можно ответить /task на сообщение с поручением.",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-            InlineKeyboardButton(text="Открыть поручения", web_app=WebAppInfo(url=url))
-        ]]),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[button]]),
     )
 
 
@@ -213,8 +216,8 @@ async def connect_pulse_from_deep_link(
     )
     await message.answer(
         "Готово. Аккаунт связан с чатом «ЛИДЕРЫ». Откройте еженедельный опрос в приложении ЭРА.",
-        reply_markup=open_app_button(
-            settings.effective_miniapp_url, "Открыть еженедельный опрос"
+        reply_markup=open_page_button(
+            settings.effective_miniapp_url, "pulse", "Открыть еженедельный опрос"
         ),
     )
 

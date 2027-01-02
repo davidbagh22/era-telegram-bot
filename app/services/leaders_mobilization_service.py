@@ -36,6 +36,7 @@ from app.database.models import (
     User,
     UserQuestion,
 )
+from app.services.authorization_service import is_full_admin
 from app.services.admin_analytics_service import management_report_recipients
 from app.services.audit_service import audit
 from app.services.leaders_topics_service import delivery_topic
@@ -238,9 +239,13 @@ async def run_leaders_task_reminders(
                 author = await session.get(User, task.creator_id)
                 key = f"leaders-unassigned:{task.id}:{due_cycle}"
                 admin_url = miniapp_path_url(settings.effective_miniapp_url, "admin", {"adminSection": "team-tasks"}) if settings.effective_miniapp_url else ""
+                # The admin part is closed for heads without admin rights: they choose the person in the chat.
+                by_admin = author is not None and is_full_admin(author, settings, author.telegram_id)
                 markup = InlineKeyboardMarkup(inline_keyboard=[[
                     InlineKeyboardButton(text="Назначить ответственного", web_app=WebAppInfo(url=admin_url))
-                ]]) if admin_url else None
+                    if by_admin else
+                    InlineKeyboardButton(text="Назначить ответственного", callback_data=f"wc:reassign:{task.id}")
+                ]]) if admin_url or not by_admin else None
                 sent = await _send_dm_or_card_reply(
                     session,
                     bot,

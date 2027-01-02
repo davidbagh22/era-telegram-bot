@@ -17,6 +17,7 @@ from app.database.models import (
     Feedback,
     User,
 )
+from app.keyboards.participant import open_page_button
 from app.services.event_service import event_local_today
 from app.services.notification_service import notify_admins
 from app.states.event import EventActivityStates, FeedbackStates, SelfieStates
@@ -189,7 +190,8 @@ async def selfie_photo(
     await notify_admins(
         bot,
         settings,
-        f"Новое селфи-подтверждение #{proof.id}. Откройте панель администратора для проверки.",
+        f"Новое селфи-подтверждение #{proof.id}.",
+        reply_markup=open_page_button(settings.effective_miniapp_url, "admin?attendance-proofs", "Проверить фото"),
     )
 
 
@@ -533,4 +535,5 @@ async def event_activity_submit(
         settings,
         f"✨ Новый результат активности\n\n{user.first_name} {user.last_name or ''}\n"
         f"Активность: {activity.title}\nНаграда: {activity.points} баллов",
+        reply_markup=open_page_button(settings.effective_miniapp_url, "admin?events-activities", "Проверить результат"),
     )

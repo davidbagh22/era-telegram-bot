@@ -89,3 +89,18 @@ test("legacy community deep link resolves to the simplified Opportunities surfac
   await expect(page.getByRole("progressbar", { name: "Прогресс до сертификата" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Фильтры/ })).toHaveCount(0);
 });
+
+test("bot buttons open the exact admin tool and the weekly report", async ({ page }) => {
+  for (const [section, title] of [["attendance-proofs", "Фото-подтверждения участия"], ["career", "Письма и портфолио"],
+    ["offers", "Возможности, награды и аукционы"], ["offices", "Должности"]]) {
+    await page.goto(`/app/?devTelegramId=${ADMIN_TELEGRAM_ID}&eraPath=admin&adminSection=${section}`);
+    await expect(page.getByRole("heading", { name: title }).first()).toBeVisible();
+  }
+  for (const section of ["events-activities", "broadcast-history", "tasks-review"]) {
+    await page.goto(`/app/?devTelegramId=${ADMIN_TELEGRAM_ID}&eraPath=admin&adminSection=${section}`);
+    await expect(page.locator("[data-admin-content]")).toHaveAttribute("data-admin-section",
+      section === "events-activities" ? "events" : section === "tasks-review" ? "team" : "broadcasts");
+  }
+  await page.goto(`/app/?devTelegramId=${ADMIN_TELEGRAM_ID}&eraPath=pulse`);
+  await expect(page.getByRole("heading", { name: "Пульс недели", level: 1 })).toBeVisible();
+});

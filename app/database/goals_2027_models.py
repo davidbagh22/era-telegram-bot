@@ -60,3 +60,42 @@ class CouncilMinutes(TimestampMixin, Base):
     decision: Mapped[dict | None] = mapped_column(JSON)
     task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id"), unique=True)
     pdf: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+
+
+class YearGoal(TimestampMixin, Base):
+    """One counter for the year. ``owner`` is a department, a deputy seat, or «chair» for the whole team."""
+    __tablename__ = "era_year_goals"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    year: Mapped[int] = mapped_column(Integer, index=True)
+    slug: Mapped[str | None] = mapped_column(String(40), unique=True)
+    owner: Mapped[str] = mapped_column(String(24))
+    title: Mapped[str] = mapped_column(String(120))
+    unit: Mapped[str] = mapped_column(String(32), default="")
+    start: Mapped[int] = mapped_column(Integer, default=0)
+    target: Mapped[int] = mapped_column(Integer)
+    source: Mapped[str | None] = mapped_column(String(16))
+    draft: Mapped[bool] = mapped_column(Boolean, default=False)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class YearGoalEntry(TimestampMixin, Base):
+    """What was done and how much it added. The counter is always the start plus these rows."""
+    __tablename__ = "era_year_goal_entries"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    goal_id: Mapped[int] = mapped_column(ForeignKey("era_year_goals.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    amount: Mapped[int] = mapped_column(Integer)
+    note: Mapped[str] = mapped_column(String(300), default="")
+    day: Mapped[date] = mapped_column(Date)
+    token: Mapped[str] = mapped_column(String(64), unique=True)
+
+
+class EraIndexDay(TimestampMixin, Base):
+    """The coefficient as it was on a day, to show the change over a week."""
+    __tablename__ = "era_index_days"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    value: Mapped[int] = mapped_column(Integer)
+    parts: Mapped[dict[str, int | None]] = mapped_column(JSON)

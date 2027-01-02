@@ -47,7 +47,7 @@ class ActivitySubmitDuplicateGuardTests(IsolatedAsyncioTestCase):
                 ) as notify:
                     await event_activity_submit(
                         message, user, session, state,
-                        SimpleNamespace(), SimpleNamespace(),
+                        SimpleNamespace(), SimpleNamespace(effective_miniapp_url=""),
                     )
                 self.assertEqual(existing.status, status)
                 self.assertEqual(existing.text, "Оригинальный материал")
@@ -65,7 +65,7 @@ class ActivitySubmitDuplicateGuardTests(IsolatedAsyncioTestCase):
         ) as notify:
             await event_activity_submit(
                 message, user, session, state,
-                SimpleNamespace(), SimpleNamespace(),
+                SimpleNamespace(), SimpleNamespace(effective_miniapp_url=""),
             )
         self.assertEqual(existing.status, "pending")
         self.assertEqual(existing.text, "Попытка заменить материал")
