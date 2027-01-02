@@ -50,9 +50,9 @@ export function AdminTeamRightsScreen({ onExit }: { onExit?: () => void } = {}) 
           <button type="button" className="era-btn-primary" onClick={() => setView("appoint")}>Назначить права</button>
         </AdminSectionHeader>
         <AdminGroup title="Связанное">
-          <ActionCell title="Должности" description="Роли, набор и ответственность" leading="▤" onClick={() => setView("offices")} />
-          <ActionCell title="Структура" description="Департаменты и должности" leading="⌘" onClick={() => setView("structure")} />
-          <ActionCell title="Лидеры и Пульс" description="Чат лидеров и Пульс недели" leading="♦" onClick={() => setView("leaders")} />
+          <ActionCell title="Должности" description="Роли, набор и ответственность" onClick={() => setView("offices")} />
+          <ActionCell title="Структура" description="Департаменты и должности" onClick={() => setView("structure")} />
+          <ActionCell title="Лидеры и Пульс" description="Чат лидеров и Пульс недели" onClick={() => setView("leaders")} />
         </AdminGroup>
       </div>
     );

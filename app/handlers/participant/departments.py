@@ -14,18 +14,18 @@ from app.config import Settings
 from app.database.models import (
     Department,
     DepartmentApplication,
-    Direction,
     Office,
     User,
     UserOffice,
 )
 from app.keyboards.common import options_keyboard
+from app.handlers.participant.directions_block7 import in_former_internal
 from app.keyboards.participant import departments_keyboard
 from app.services.audit_service import audit
 from app.services.notification_service import notify_admins
 from app.states.department import DepartmentApplicationStates
 from app.utils import texts
-from app.utils.constants import ApplicationStatus, DEPARTMENTS
+from app.utils.constants import ApplicationStatus, CURRENT_DEPARTMENTS
 from app.utils.validators import clean_text
 
 router = Router(name="departments_supplemental")
@@ -54,8 +54,8 @@ async def departments_menu_button(
 
 
 # `departments:menu` and `department:view:*` have one canonical owner in
-# directions_block7.py. That implementation reads the live Department /
-# Direction tables and lets participants actually persist a direction choice.
+# directions_block7.py. That implementation reads the live Department
+# table and lets participants actually persist their choice.
 # This supplemental router keeps only team contacts/chats and the application
 # FSM, preventing router order from silently choosing an older read-only view.
 
@@ -78,7 +78,7 @@ async def team_offices(call: CallbackQuery, session: AsyncSession) -> None:
             reply_markup=departments_keyboard(),
         )
         return
-    lines = ["Кто отвечает за направления"]
+    lines = ["Кто за что отвечает"]
     buttons = []
     for office, holder in rows:
         name = f"{holder.first_name} {holder.last_name or ''}".strip()
@@ -101,10 +101,10 @@ async def team_offices(call: CallbackQuery, session: AsyncSession) -> None:
 
 
 @router.callback_query(F.data == "department:chats")
-async def department_chats(call: CallbackQuery, settings: Settings) -> None:
+async def department_chats(call: CallbackQuery, settings: Settings, user: User | None) -> None:
     await call.answer()
     rows: list[list[InlineKeyboardButton]] = []
-    if settings.internal_department_chat_url:
+    if settings.internal_department_chat_url and in_former_internal(user):
         rows.append(
             [
                 InlineKeyboardButton(
@@ -128,7 +128,7 @@ async def department_chats(call: CallbackQuery, settings: Settings) -> None:
         )
     rows.append([InlineKeyboardButton(text="Назад", callback_data="departments:menu")])
     await call.message.answer(
-        "Чаты департаментов\n\nВыберите чат своего направления.",
+        "Чаты департаментов\n\nВыберите чат своего департамента.",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
 
@@ -141,7 +141,7 @@ async def application_start(call: CallbackQuery, state: FSMContext) -> None:
     await call.message.answer(
         "Выберите департамент для заявки.",
         reply_markup=options_keyboard(
-            [(name, f"deptapp:dept:{index}") for index, name in enumerate(DEPARTMENTS)]
+            [(name, f"deptapp:dept:{key}") for key, name in CURRENT_DEPARTMENTS.items()]
         ),
     )
 
@@ -151,36 +151,10 @@ async def application_start(call: CallbackQuery, state: FSMContext) -> None:
 )
 async def application_department(call: CallbackQuery, state: FSMContext) -> None:
     await call.answer()
-    names = tuple(DEPARTMENTS)
-    try:
-        department = names[int(call.data.rsplit(":", 1)[-1])]
-    except (ValueError, IndexError):
+    department = CURRENT_DEPARTMENTS.get(call.data.rsplit(":", 1)[-1])
+    if department is None:
         return
     await state.update_data(application_department=department)
-    await state.set_state(DepartmentApplicationStates.direction)
-    await call.message.answer(
-        "Выберите направление.",
-        reply_markup=options_keyboard(
-            [
-                (name, f"deptapp:dir:{index}")
-                for index, name in enumerate(DEPARTMENTS[department])
-            ]
-        ),
-    )
-
-
-@router.callback_query(
-    DepartmentApplicationStates.direction, F.data.startswith("deptapp:dir:")
-)
-async def application_direction(call: CallbackQuery, state: FSMContext) -> None:
-    await call.answer()
-    data = await state.get_data()
-    directions = DEPARTMENTS[data["application_department"]]
-    try:
-        direction = directions[int(call.data.rsplit(":", 1)[-1])]
-    except (ValueError, IndexError):
-        return
-    await state.update_data(application_direction=direction)
     await state.set_state(DepartmentApplicationStates.motivation)
     await call.message.answer(texts.DEPARTMENT_APPLICATION_MOTIVATION)
 
@@ -224,19 +198,15 @@ async def application_finish(
     department = await session.scalar(
         select(Department).where(Department.name == data["application_department"])
     )
-    direction = await session.scalar(
-        select(Direction).where(Direction.name == data["application_direction"])
-    )
-    if department is None or direction is None:
+    if department is None:
         await state.clear()
         await message.answer(
-            "Структура ЭРА изменилась во время заполнения заявки. Откройте раздел заново и выберите актуальное направление."
+            "Структура ЭРА изменилась во время заполнения заявки. Откройте раздел заново и выберите департамент."
         )
         return
     application = DepartmentApplication(
         user_id=user.id,
         department_id=department.id,
-        direction_id=direction.id,
         motivation=data["application_motivation"],
         usefulness=data["application_usefulness"],
         available_time=value,
@@ -255,6 +225,6 @@ async def application_finish(
     await notify_admins(
         bot,
         settings,
-        f"Новая заявка в департамент: {department.name}, {direction.name}. "
+        f"Новая заявка в департамент: {department.name}. "
         f"Участник: {user.first_name} {user.last_name or ''}.",
     )

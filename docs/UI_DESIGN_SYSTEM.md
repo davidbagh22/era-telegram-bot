@@ -98,6 +98,34 @@ just a filter on one list):
 the gradient as exactly violet → magenta → red, not violet → *a* pink →
 red.
 
+## Apple Design pass (2027-01)
+
+Source: the `apple-design` skill; exceptions set by the owner are in `AGENTS.md`.
+
+- **`BottomSheet`** is spring-driven (`src/motion/spring.ts`): the header is a drag handle, a flick down closes, the exit follows the entrance path. Do not add CSS animations or a resting `transform` to it.
+- **`ScreenTitle`** is the header of a tab's root screen (Афиша, Проекты). `EditorialHero` is for detail screens.
+- `h1`–`h3` get tracking and leading from `tokens.css`; set them inline only for a reason.
+- Small accent text uses `--era-cyan` (contrast-safe), never the raw `--era-primary` fill.
+
+## Polish pass (2027-01)
+
+- **Motion:** animate `transform`/`opacity` only. No endless `background-position` animations (they repaint every frame); «Орбита» is the only ambient motion. Tab screens fade in 160ms.
+- **Weak Android** (`isLowEndAndroid()`, Telegram's own `LOW` class) starts with the live background paused; the user's choice on «Играет/Пауза» wins.
+- **`EmptyState`**: pass `icon` when a whole screen or tab is empty (title, what will be here, next action). Without `icon` it stays one quiet line.
+- **`Toast`**: at most three at once, leaves the way it came.
+- **`.era-pill-tabs`**: equal tabs with one sliding white pill; set `--tab-count`.
+- **Long content:** feed titles over 48 characters step down and clamp at 4 lines; `p` and `.era-wrap-anywhere` break endless words, buttons never do.
+- **Numbers and dates:** `formatNumber` (`utils/number.ts`) and `formatFeedDateLine`, never a raw ISO date.
+- `UserLayout` clears the bottom nav; inside it `--era-page-bottom-safe` is a plain 1.25rem.
+
+## Event objects and motion (2027-01)
+
+- The event page opens with a big date and the title (`EventHero`); a flyer, when uploaded, stands above it.
+- Афиша, Home and the «Место за вами» sheet show a metallic 3D object chosen by the event title (`components/EventObject.tsx`, pre-rendered WebP in `assets/event3d`, about 10 KB each). Other feed cards stay without one. The owner rejected planets and thick «slab» cards: keep surfaces flat, volume belongs to objects.
+- Idle loops run only under `:root[data-motion="on"]` (set by `MotionPreference`), so «Пауза», a hidden app and weak Android stop them. Every new animation also needs the reduced-motion rule at the end of `motion.css`.
+- Anything seen on every visit uses `--era-motion-card` (260 ms) with delays up to 30 ms per item; only the launch orbit, newly earned points and a booked place may run longer.
+- Entrances: `.era-stagger` for lists, the orbit fly-out once per launch, `CountUp` for points that grew since the last visit, `Celebration` only for a booked place.
+
 ## Brand direction
 
 ЭРА's own words: energy, movement, growth, a youth environment,

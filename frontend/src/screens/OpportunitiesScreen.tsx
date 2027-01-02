@@ -331,7 +331,7 @@ function OffersList({ initialItemId }: { initialItemId?: number | null }) {
                 borderRadius: "var(--era-radius-control)",
                 border: active ? "1px solid var(--era-violet)" : "1px solid var(--era-border)",
                 background: active ? "var(--era-tint-violet)" : "var(--era-surface)",
-                color: active ? "var(--era-violet)" : "var(--era-text)",
+                color: active ? "var(--era-cyan)" : "var(--era-text)",
                 fontWeight: 800,
                 fontSize: "0.84rem",
               }}
@@ -430,7 +430,7 @@ function FilterGroup<T extends string>({ title, options, value, onChange }: {
         {options.map((option) => {
           const active = option.value === value;
           return (
-            <button key={option.label} type="button" onClick={() => onChange(option.value)} style={{ padding: "0.48rem 0.7rem", borderRadius: "var(--era-radius-pill)", border: active ? "1px solid var(--era-violet)" : "1px solid var(--era-border)", background: active ? "var(--era-tint-violet)" : "var(--era-surface-2)", color: active ? "var(--era-violet)" : "var(--era-text)", fontWeight: 700, fontSize: "0.8rem" }}>
+            <button key={option.label} type="button" onClick={() => onChange(option.value)} style={{ padding: "0.48rem 0.7rem", borderRadius: "var(--era-radius-pill)", border: active ? "1px solid var(--era-violet)" : "1px solid var(--era-border)", background: active ? "var(--era-tint-violet)" : "var(--era-surface-2)", color: active ? "var(--era-cyan)" : "var(--era-text)", fontWeight: 700, fontSize: "0.8rem" }}>
               {option.label}
             </button>
           );
@@ -491,7 +491,7 @@ function OpportunityCard({ offer, expanded, pending, onToggle, onApply, onSave }
                   <p style={{ margin: "0.25rem 0 0", color: "var(--era-text-muted)", fontSize: "0.8rem" }}>{offer.missing_requirements.join(" · ")}</p>
                 </div>
               )}
-              {offer.reasons.length > 0 && <p style={{ margin: 0, color: "var(--era-violet)", fontSize: "0.8rem" }}>{offer.reasons.join(" · ")}</p>}
+              {offer.reasons.length > 0 && <p style={{ margin: 0, color: "var(--era-cyan)", fontSize: "0.8rem" }}>{offer.reasons.join(" · ")}</p>}
               <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                 {!applied && (
                   <button type="button" className="era-btn-primary" disabled={pending || !offer.eligible} onClick={onApply}>
@@ -515,16 +515,19 @@ interface OpportunitiesScreenProps {
 }
 
 export function OpportunitiesScreen({ initialSection = "offers", initialItemId, onBack }: OpportunitiesScreenProps = {}) {
+  const surveys = initialSection === "surveys";
   const me = useAsync(fetchMe, []);
   const showOffers = me.status === "ready" && Boolean(me.data.features.opportunities);
   return (
     <div className="era-page" style={{ padding: "1.25rem 1.25rem var(--era-page-bottom-safe)", display: "flex", flexDirection: "column", gap: "1rem" }}>
-      {onBack && <button type="button" onClick={onBack}>← Назад</button>}
+      {onBack && <button type="button" onClick={onBack} style={{ alignSelf: "flex-start" }}>← Назад</button>}
       <div>
-        <MonoLabel tone="violet">Рост в ЭРА</MonoLabel>
-        <h1 style={{ fontFamily: "var(--era-font-display)", fontSize: "1.75rem", fontWeight: 800, margin: "0.35rem 0 0" }}>Возможности</h1>
+        <MonoLabel tone="violet">{surveys ? "Сообщество" : "Рост в ЭРА"}</MonoLabel>
+        <h1 style={{ fontFamily: "var(--era-font-display)", fontSize: "clamp(1.25rem, 7vw, 1.75rem)", fontWeight: 800, margin: "0.35rem 0 0" }}>{surveys ? "Опросы" : "Возможности"}</h1>
         <p style={{ margin: "0.4rem 0 0", color: "var(--era-text-muted)", lineHeight: 1.45 }}>
-          Ранги и рейтинг по баллам — главный ориентир. Открытые предложения появляются только когда к ним реально есть доступ.
+          {surveys
+            ? "Твой голос в решениях сообщества."
+            : "Ранги и рейтинг по баллам — главный ориентир. Открытые предложения появляются только когда к ним реально есть доступ."}
         </p>
       </div>
       {initialSection === "offers" && (

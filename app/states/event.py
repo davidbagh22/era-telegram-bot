@@ -9,7 +9,6 @@ class EventStates(StatesGroup):
     event_time = State()
     location = State()
     department = State()
-    direction = State()
     format = State()
     participant_limit = State()
     points = State()

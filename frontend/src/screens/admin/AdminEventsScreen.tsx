@@ -104,8 +104,8 @@ export function AdminEventsScreen({
         />
         {activitiesMode === null && (
           <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-            <ActionCell title="Проверить результаты" description="Что участники уже отправили после мероприятий" leading="✓" onClick={() => setActivitiesMode("review")} />
-            <ActionCell title="Создать активности" description="Выбрать мероприятие и добавить задания участникам" leading="＋" onClick={() => setActivitiesMode("manage")} />
+            <ActionCell title="Проверить результаты" description="Что участники уже отправили после мероприятий" onClick={() => setActivitiesMode("review")} />
+            <ActionCell title="Создать активности" description="Выбрать мероприятие и добавить задания участникам" onClick={() => setActivitiesMode("manage")} />
           </div>
         )}
         {activitiesMode === "review" && (
@@ -144,16 +144,15 @@ export function AdminEventsScreen({
         <AdminBackButton label="К событиям" onClick={backToList} />
         <AdminSectionHeader title="Ещё по событиям" description="Согласование, итоги и редкие инструменты." />
         <AdminGroup title="Согласование и итоги">
-          <ActionCell title="На согласовании" description="Проверить предложения мероприятий от команды" leading="✓" onClick={() => setSection("moderation")} />
-          <ActionCell title="Активности после события" description="Задания, материалы и результаты участников" leading="✦" onClick={() => { setActivitiesMode(null); setSection("activities"); }} />
+          <ActionCell title="На согласовании" description="Проверить предложения мероприятий от команды" onClick={() => setSection("moderation")} />
+          <ActionCell title="Активности после события" description="Задания, материалы и результаты участников" onClick={() => { setActivitiesMode(null); setSection("activities"); }} />
           {onOpenAttendanceProofs && (
-            <ActionCell title="Фото-подтверждения участия" description="Общая очередь селфи по всем мероприятиям" leading="▣" onClick={() => onOpenAttendanceProofs()} />
+            <ActionCell title="Фото-подтверждения участия" description="Общая очередь селфи по всем мероприятиям" onClick={() => onOpenAttendanceProofs()} />
           )}
           {onOpenPortfolio && (
             <ActionCell
               title="Письма и портфолио"
               description="Проверка достижений и официальных рекомендательных писем — не выдача PDF за мероприятие"
-              leading="★"
               onClick={onOpenPortfolio}
             />
           )}

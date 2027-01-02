@@ -88,14 +88,14 @@ export function RanksPanel() {
                   style={{
                     flex: 1,
                     fontWeight: current ? 800 : 600,
-                    color: current ? "var(--era-violet)" : reached ? "var(--era-text)" : "var(--era-text-muted)",
+                    color: current ? "var(--era-text)" : reached ? "var(--era-text)" : "var(--era-text-muted)",
                     fontSize: "0.9rem",
                   }}
                 >
                   {item.label}
                 </span>
                 {current && (
-                  <span style={{ fontSize: "0.72rem", fontWeight: 800, color: "var(--era-violet)" }}>сейчас</span>
+                  <span style={{ fontSize: "0.72rem", fontWeight: 800, color: "var(--era-cyan)" }}>сейчас</span>
                 )}
               </div>
             );
@@ -123,7 +123,7 @@ export function RanksPanel() {
             {board.data.me && (
               <Card style={{ background: "var(--era-selected)", border: "1px solid var(--era-border-strong)", padding: "0.8rem" }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem", alignItems: "baseline" }}>
-                  <strong style={{ color: "var(--era-violet)" }}>
+                  <strong style={{ color: "var(--era-cyan)" }}>
                     #{board.data.me.rank} · Вы
                   </strong>
                   <strong style={{ fontVariantNumeric: "tabular-nums" }}>{formatPoints(board.data.me.points)}</strong>

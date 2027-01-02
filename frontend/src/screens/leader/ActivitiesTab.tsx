@@ -66,14 +66,14 @@ export function ActivitiesTab() {
                 disabled={busyId === submission.id}
                 onClick={() => handleDecide(submission.id, "approve")}
               >
-                ✅ Принять
+                Принять
               </button>
               <button
                 type="button"
                 disabled={busyId === submission.id}
                 onClick={() => handleDecide(submission.id, "reject")}
               >
-                ❌ Отклонить
+                Отклонить
               </button>
             </div>
           </Card>

@@ -4,6 +4,7 @@ import { installProductAnalytics } from "./analytics/productAnalytics";
 import { App } from "./app/App";
 import { ToastProvider } from "./components/Toast";
 import { MotionPreferenceProvider } from "./motion/MotionPreference";
+import { installPressTilt } from "./motion/pressTilt";
 import { AppShell } from "./layouts/AppShell";
 import { applyTelegramTheme, initTelegramBackNavigation } from "./telegram/webApp";
 import { initAccent } from "./theme/accentStore";
@@ -19,6 +20,7 @@ initAccent();
 installKeyboardAwareness();
 initTelegramBackNavigation();
 installProductAnalytics();
+installPressTilt();
 
 const container = document.getElementById("root");
 if (!container) {

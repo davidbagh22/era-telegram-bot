@@ -1,69 +1,21 @@
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
+from app.utils.constants import CURRENT_DEPARTMENTS
 
-DEPARTMENT_OPTIONS = {
-    "internal": "Внутренние связи",
-    "external": "Внешние связи",
-    "both": "Оба департамента",
-    "unsure": "Пока не знаю",
-}
 
-DIRECTION_OPTIONS = {
-    "leadership": "Лидерство",
-    "culture": "Культура",
-    "interactive": "Интерактив",
-    "international": "Международное направление",
-    "media": "Медиа",
-    "social": "Социальные инициативы",
+INTEREST_OPTIONS = {
+    **CURRENT_DEPARTMENTS,
     "participate": "Пока хочу просто участвовать",
 }
 
 
-def department_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=label, callback_data=f"reg:dept:{key}")]
-            for key, label in DEPARTMENT_OPTIONS.items()
-        ]
-    )
-
-
-def directions_keyboard(
-    scope: str, selected: set[str] | None = None
-) -> InlineKeyboardMarkup:
+def interests_keyboard(selected: set[str] | None = None) -> InlineKeyboardMarkup:
     selected = selected or set()
-    if scope == "internal":
-        keys = ["leadership", "culture", "interactive"]
-    elif scope == "external":
-        keys = ["international", "media", "social"]
-    elif scope == "both":
-        keys = [
-            "leadership",
-            "culture",
-            "interactive",
-            "international",
-            "media",
-            "social",
-        ]
-    else:
-        keys = [
-            "leadership",
-            "media",
-            "culture",
-            "interactive",
-            "social",
-            "international",
-        ]
-
-    keys.append("participate")
-
     builder = InlineKeyboardBuilder()
-    for key in keys:
+    for key, label in INTEREST_OPTIONS.items():
         mark = "✓ " if key in selected else ""
-        builder.button(
-            text=mark + DIRECTION_OPTIONS[key], callback_data=f"reg:dir:{key}"
-        )
+        builder.button(text=mark + label, callback_data=f"reg:dir:{key}")
     builder.adjust(1)
     builder.row(InlineKeyboardButton(text="Продолжить", callback_data="reg:dir:done"))
     return builder.as_markup()
@@ -87,7 +39,7 @@ def desired_path_keyboard() -> InlineKeyboardMarkup:
     values = (
         "Участник — знакомиться и участвовать",
         "Активист — брать задачи и помогать",
-        "Лидер — вести направление и команду",
+        "Лидер — вести команду и проекты",
         "Руководитель — отвечать за департамент",
         "Совет — участвовать в развитии ЭРА",
     )

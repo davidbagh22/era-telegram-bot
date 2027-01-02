@@ -135,17 +135,10 @@ class SystemWideAuditTests(unittest.TestCase):
         self.assertFalse(missing, "Critical callbacks without handlers: " + ", ".join(missing))
 
     def test_registration_paths_include_participation_only_option(self) -> None:
-        from app.keyboards.registration import directions_keyboard
+        from app.keyboards.registration import interests_keyboard
 
-        for scope in ("internal", "external", "both", "unsure"):
-            markup = directions_keyboard(scope)
-            callbacks = {
-                button.callback_data
-                for row in markup.inline_keyboard
-                for button in row
-                if button.callback_data
-            }
-            self.assertIn("reg:dir:participate", callbacks, f"Missing participation-only option for {scope}")
+        callbacks = {button.callback_data for row in interests_keyboard().inline_keyboard for button in row}
+        self.assertIn("reg:dir:participate", callbacks)
 
     def test_registration_notification_uses_database_admins(self) -> None:
         text = read(APP / "services" / "notification_service.py")

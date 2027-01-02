@@ -1,6 +1,7 @@
 from aiogram import F, Router
 from app.handlers.leader import (
     open_tasks,
+    space_buttons,
     event_quick_composer,
     events_block6,
     event_activities_block7,
@@ -12,6 +13,7 @@ router = Router(name="leader_root")
 router.message.filter(F.chat.type == "private")
 router.callback_query.filter(F.message.chat.type == "private")
 router.include_router(open_tasks.router)
+router.include_router(space_buttons.router)
 router.include_router(task_deadline_buttons.router)
 router.include_router(event_quick_composer.router)
 router.include_router(events_block6.router)

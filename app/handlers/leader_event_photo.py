@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
-from app.database.models import Department, Direction, Event, User
+from app.database.models import Department, Event, User
 from app.keyboards.participant import open_app_button
 from app.services.audit_service import audit
 from app.services.event_card import send_event_card, send_event_card_to_chat
@@ -139,9 +139,8 @@ async def event_confirm(
     await call.answer()
     data = await state.get_data()
     department = await session.scalar(select(Department).where(Department.name == data["event_department"]))
-    direction = await session.scalar(select(Direction).where(Direction.name == data["event_direction"]))
-    if not department or not direction:
-        await call.message.answer("Не удалось найти департамент или направление. Начните создание мероприятия заново.")
+    if not department:
+        await call.message.answer("Не удалось найти департамент. Начните создание мероприятия заново.")
         await state.clear()
         return
     event = Event(
@@ -151,7 +150,6 @@ async def event_confirm(
         event_time=data["event_time"],
         location=data["event_location"],
         department_id=department.id,
-        direction_id=direction.id,
         format=data["event_format"],
         responsible_id=user.id,
         participant_limit=data.get("event_limit"),

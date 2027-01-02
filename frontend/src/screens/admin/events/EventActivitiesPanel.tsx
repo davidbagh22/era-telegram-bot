@@ -110,7 +110,7 @@ export function EventActivitiesPanel({ eventId, onBack, backLabel = "← Мер�
 
       {state.status === "ready" && state.data.length > 0 && (
         <button type="button" className="era-btn-primary" disabled={sending} onClick={handleSend}>
-          📤 Отправить участникам
+          Отправить участникам
         </button>
       )}
 

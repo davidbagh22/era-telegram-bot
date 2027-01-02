@@ -5,8 +5,8 @@ interface StatusBadgeProps {
 
 const TONE_COLORS: Record<NonNullable<StatusBadgeProps["tone"]>, string> = {
   neutral: "var(--era-text-muted)",
-  violet: "var(--era-violet)",
-  red: "var(--era-red)",
+  violet: "var(--era-cyan)",
+  red: "var(--era-cyan)",
   gold: "var(--era-gold, #f4c15d)",
   success: "var(--era-success, #55c89a)",
 };

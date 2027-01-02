@@ -92,11 +92,13 @@ def test_admin_hub_has_quick_actions_and_more():
         "📨 Рассылка", "📊 Статистика",
         "🎉 Мероприятия", "✅ Задачи",
         "📥 Заявки · 4", "⋯ Ещё",
+        "🧭 Руководители и задания",
     ]
     assert buttons[0].callback_data == "admin:campaign:new"
     assert buttons[1].callback_data == "admin:management:open"
     assert buttons[2].web_app and "adminSection=events" in buttons[2].web_app.url
-    assert [b.callback_data for b in buttons[3:]] == ["admin:tasks", "admin:applications", "admin:hub:more"]
+    assert [b.callback_data for b in buttons[3:]] == [
+        "admin:tasks", "admin:applications", "admin:hub:more", "wc:home"]
     assert [b.text for b in _inline(admin_hub_keyboard(URL))][4] == "📥 Заявки"
     assert [b.text for b in _inline(admin_hub_keyboard(URL, pending=0))][4] == "📥 Заявки"
 

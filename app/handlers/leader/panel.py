@@ -17,7 +17,6 @@ from app.config import Settings
 from app.database.models import (
     Broadcast,
     Department,
-    Direction,
     Event,
     Proposal,
     Report,
@@ -33,6 +32,7 @@ from app.states.event import EventStates
 from app.states.task import BroadcastStates, ProposalStates, ReportStates, TaskStates
 from app.utils import texts
 from app.utils.constants import (
+    CURRENT_DEPARTMENTS,
     EVENT_STATUS_LABELS,
     EventStatus,
     PRIVILEGED_ROLES,
@@ -92,13 +92,7 @@ async def leader_department(call: CallbackQuery, user: User | None) -> None:
         "\n".join(f"• {item.department.name}" for item in user.departments)
         or "• Не закреплён"
     )
-    directions = (
-        "\n".join(f"• {item.direction.name}" for item in user.directions)
-        or "• Не закреплён"
-    )
-    await call.message.answer(
-        f"Ваши департаменты\n{departments}\n\nВаши направления\n{directions}"
-    )
+    await call.message.answer(f"Ваши департаменты\n{departments}")
 
 
 @router.callback_query(F.data == "leader:participants")
@@ -244,8 +238,7 @@ async def event_location(message: Message, state: FSMContext) -> None:
         "Выберите департамент.",
         reply_markup=options_keyboard(
             [
-                ("Внутренние связи", "event:dept:internal"),
-                ("Внешние связи", "event:dept:external"),
+                (name, f"event:dept:{key}") for key, name in CURRENT_DEPARTMENTS.items()
             ]
         ),
     )
@@ -254,42 +247,10 @@ async def event_location(message: Message, state: FSMContext) -> None:
 @router.callback_query(EventStates.department, F.data.startswith("event:dept:"))
 async def event_department(call: CallbackQuery, state: FSMContext) -> None:
     await call.answer()
-    key = call.data.rsplit(":", 1)[-1]
-    department = "Внутренние связи" if key == "internal" else "Внешние связи"
-    await state.update_data(event_department=department, event_department_key=key)
-    await state.set_state(EventStates.direction)
-    options = (
-        (("Лидерство", "lead"), ("Культура", "culture"), ("Интерактив", "interactive"))
-        if key == "internal"
-        else (
-            ("Международное направление", "international"),
-            ("Медиа", "media"),
-            ("Социальные инициативы", "social"),
-        )
-    )
-    await call.message.answer(
-        "Выберите направление.",
-        reply_markup=options_keyboard(
-            [(label, f"event:dir:{value}") for label, value in options]
-        ),
-    )
-
-
-@router.callback_query(EventStates.direction, F.data.startswith("event:dir:"))
-async def event_direction(call: CallbackQuery, state: FSMContext) -> None:
-    await call.answer()
-    key = call.data.rsplit(":", 1)[-1]
-    value = {
-        "lead": "Лидерство",
-        "culture": "Культура",
-        "interactive": "Интерактив",
-        "international": "Международное направление",
-        "media": "Медиа",
-        "social": "Социальные инициативы",
-    }.get(key)
-    if not value:
+    department = CURRENT_DEPARTMENTS.get(call.data.rsplit(":", 1)[-1])
+    if department is None:
         return
-    await state.update_data(event_direction=value)
+    await state.update_data(event_department=department)
     await state.set_state(EventStates.format)
     await call.message.answer("Укажите формат мероприятия.")
 
@@ -342,9 +303,6 @@ async def event_points(
     department = await session.scalar(
         select(Department).where(Department.name == data["event_department"])
     )
-    direction = await session.scalar(
-        select(Direction).where(Direction.name == data["event_direction"])
-    )
     event = Event(
         title=data["event_title"],
         description=data["event_description"],
@@ -352,7 +310,6 @@ async def event_points(
         event_time=data["event_time"],
         location=data["event_location"],
         department_id=department.id,
-        direction_id=direction.id,
         format=data["event_format"],
         responsible_id=user.id,
         participant_limit=data["event_limit"],
@@ -730,7 +687,7 @@ async def leader_broadcast_start(
     await state.clear()
     await state.set_state(BroadcastStates.text)
     await call.message.answer(
-        "Напишите текст рассылки для Вашего департамента или направления."
+        "Напишите текст рассылки для Вашего департамента."
     )
 
 

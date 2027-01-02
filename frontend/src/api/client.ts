@@ -406,7 +406,22 @@ export const goalsApi = {
 const SPACE = "/api/v1/leader-space";
 export const spaceApi = {
   board: () => authorizedGet<import("../types/leaderSpace").Space>(SPACE),
-  create: (body: object) => authorizedPost<{ id: number }>(SPACE + "/tasks", body),
+  give: (body: object) => authorizedPost<{ ids: number[] }>(SPACE + "/give", body),
+  talk: (id: number) => authorizedGet<{ items: import("../types/leaderSpace").SpaceNote[] }>(SPACE + "/tasks/" + id),
+  /** An answer together with a photo or a document. */
+  file: async (id: number, action: string, text: string, file: File) => {
+    if (!sessionToken) throw new ApiError(401, "missing_token");
+    const body = new FormData();
+    body.append("action", action);
+    body.append("text", text);
+    body.append("upload", file);
+    const response = await fetch(`${API_BASE_URL}${SPACE}/tasks/${id}/file`, {
+      method: "POST", headers: { Authorization: `Bearer ${sessionToken}` }, body,
+    });
+    if (!response.ok) throw new ApiError(response.status, await parseErrorDetail(response));
+  },
+  picture: (id: number, key: string) => fetchProjectCoverObjectUrl(`${SPACE}/tasks/${id}/file/${key}`),
+  toChat: (id: number, key: string) => authorizedPost(`${SPACE}/tasks/${id}/file/${key}`, {}),
   act: (id: number, body: object) => authorizedPost(SPACE + "/tasks/" + id, body),
   save: (body: object, id?: number) => authorizedSend<{ id: number }>(id ? "PUT" : "POST", SPACE + "/projects" + (id ? "/" + id : ""), body),
   launch: (id: number) => authorizedPost<{ event_id: number | null }>(SPACE + "/projects/" + id + "/launch", {}),

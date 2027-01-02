@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import "../panels.css";
 import { claimTask, describeActionError, fetchTasks } from "../../api/client";
 import { fetchTaskDetail } from "../../api/taskDetails";
 import { BottomSheet } from "../../components/BottomSheet";
@@ -8,6 +9,7 @@ import { EmptyState } from "../../components/EmptyState";
 import { SkeletonList } from "../../components/Skeleton";
 import { StatusBadge } from "../../components/StatusBadge";
 import { useAsync } from "../../hooks/useAsync";
+import { pluralRu } from "../../utils/plural";
 import type { TaskItem, TaskScope } from "../../types/activity";
 import { TaskSquadPanel } from "./TaskSquadPanel";
 
@@ -40,15 +42,6 @@ const STATUS_LABELS: Record<string, string> = {
   overdue: "Просрочена",
   cancelled: "Отменена",
 };
-
-function pluralRu(count: number, one: string, few: string, many: string): string {
-  const n = Math.abs(count) % 100;
-  if (n >= 11 && n <= 19) return many;
-  const last = n % 10;
-  if (last === 1) return one;
-  if (last >= 2 && last <= 4) return few;
-  return many;
-}
 
 function scopeSummaryLabel(scope: TaskScope, count: number): string {
   if (scope === "mine") {
@@ -180,11 +173,10 @@ function TaskDetail({ task, onClaim, pending, error }: { task: TaskItem; onClaim
   const hasContext = Boolean(task.group_kind && task.group_kind !== "general" && task.group_title);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: ".75rem", paddingBottom: "1rem" }}>
-      <button type="button" onClick={() => { window.location.hash = "#/tasks"; }} style={{ alignSelf: "flex-start" }}>← К заданиям</button>
       <EditorialHero eyebrow="Задание ЭРА" title={task.title} glow="hot">
         <div style={{ display: "flex", gap: ".45rem", flexWrap: "wrap" }}>
           <StatusBadge label={STATUS_LABELS[task.status] ?? "Статус обновлён"} tone={statusTone(task.status)} />
-          <span style={{ padding: ".3rem .55rem", borderRadius: 999, background: "var(--era-tint-gold)", color: "var(--era-gold-ink)", fontSize: ".78rem", fontWeight: 850 }}>+{task.points} баллов</span>
+          {task.points > 0 && <span style={{ padding: ".3rem .55rem", borderRadius: 999, background: "var(--era-tint-gold)", color: "var(--era-gold-ink)", fontSize: ".78rem", fontWeight: 850 }}>+{task.points} баллов</span>}
           {task.claim_mode && (
             <span style={{ padding: ".3rem .55rem", borderRadius: 999, background: "var(--era-tint-violet)", color: "var(--era-violet)", fontSize: ".78rem", fontWeight: 850 }}>
               {CLAIM_MODE_LABELS[task.claim_mode] ?? task.claim_mode}
@@ -193,30 +185,17 @@ function TaskDetail({ task, onClaim, pending, error }: { task: TaskItem; onClaim
           )}
         </div>
       </EditorialHero>
-      {hasContext && (
-        <Card style={{ padding: ".85rem" }}>
-          <span style={{ color: "var(--era-text-muted)", fontSize: ".76rem" }}>
-            {task.group_kind === "event" ? "СОБЫТИЕ" : task.group_kind === "project" ? "ПРОЕКТ" : "МЕДИА"}
-          </span>
-          <strong style={{ display: "block", marginTop: 3, overflowWrap: "anywhere" }}>
-            {task.group_title}{task.group_date ? ` · ${task.group_date}` : ""}
-          </strong>
-        </Card>
-      )}
       <Card>
-        <strong>Что нужно сделать</strong>
-        <p style={{ margin: ".45rem 0 0", whiteSpace: "pre-wrap", lineHeight: 1.55, color: "var(--era-text-muted)" }}>{task.description}</p>
+        <dl className="era-task-sheet">
+          {/* The bot fills an empty description with the title: one text is enough. */}
+          {task.description.trim() && task.description.trim() !== task.title.trim() && <div>
+            <dt>Что нужно сделать</dt><dd style={{ whiteSpace: "pre-wrap", fontWeight: 500 }}>{task.description}</dd></div>}
+          <div><dt>Срок</dt><dd>{formatTaskDeadline(task.deadline, true)}</dd></div>
+          {hasContext && <div><dt>{task.group_kind === "event" ? "Событие" : task.group_kind === "project" ? "Проект" : "Медиа"}</dt>
+            <dd>{task.group_title}{task.group_date ? ` · ${task.group_date}` : ""}</dd></div>}
+          {task.deliverable && <div><dt>Результат</dt><dd>{task.deliverable}</dd></div>}
+        </dl>
       </Card>
-      <Card style={{ padding: ".85rem" }}>
-        <span style={{ color: "var(--era-text-muted)", fontSize: ".76rem" }}>СРОК</span>
-        <strong style={{ display: "block", marginTop: 3 }}>{formatTaskDeadline(task.deadline, true)}</strong>
-      </Card>
-      {task.deliverable && (
-        <Card style={{ padding: ".85rem" }}>
-          <span style={{ color: "var(--era-text-muted)", fontSize: ".76rem" }}>РЕЗУЛЬТАТ</span>
-          <strong style={{ display: "block", marginTop: 3 }}>{task.deliverable}</strong>
-        </Card>
-      )}
       {error && <p role="alert" style={{ margin: 0, color: "var(--era-error)" }}>{error}</p>}
       {!task.is_joined_or_assigned && ["new", "published"].includes(task.status) && (
         <button type="button" className="era-btn-primary" disabled={pending} onClick={onClaim}>
@@ -229,7 +208,7 @@ function TaskDetail({ task, onClaim, pending, error }: { task: TaskItem; onClaim
                 : "Присоединиться к команде"}
         </button>
       )}
-      {task.can_submit && task.submit_deep_link && <a href={task.submit_deep_link} target="_blank" rel="noreferrer" className="era-btn-primary" style={{ textAlign: "center", textDecoration: "none" }}>Отправить результат в боте</a>}
+      {task.can_submit && task.submit_deep_link && <a href={task.submit_deep_link} target="_blank" rel="noreferrer" className="era-btn-primary" style={{ display: "flex", alignItems: "center", justifyContent: "center", textDecoration: "none" }}>Отправить результат в боте</a>}
       {task.claim_mode && task.claim_mode !== "SOLO" && <TaskSquadPanel task={task} />}
     </div>
   );
@@ -266,12 +245,15 @@ export function TasksTab({ initialItemId }: TasksTabProps = {}) {
     }
   }, []);
 
+  // A leader answers the same task in the leadership space, with the conversation and files.
+  const inSpace = detail.status === "ready" && !!detail.data?.in_space && window.location.hash.startsWith("#/tasks/");
+  useEffect(() => { if (inSpace) window.location.replace(`#/space/${initialItemId}`); }, [inSpace, initialItemId]);
+
   if (initialItemId) {
-    if (detail.status === "loading") return <SkeletonList count={3} />;
+    if (detail.status === "loading" || inSpace) return <SkeletonList count={3} />;
     if (detail.status === "error" || !detail.data) {
       return (
         <div style={{ display: "flex", flexDirection: "column", gap: ".75rem" }}>
-          <button type="button" onClick={() => { window.location.hash = "#/tasks"; }} style={{ alignSelf: "flex-start" }}>← К заданиям</button>
           <EmptyState text="Этот объект больше недоступен. Задание удалено, закрыто для вас или ссылка неверна." />
         </div>
       );

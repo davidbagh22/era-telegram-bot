@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { ProjectsSection } from "./projects/ProjectsSection";
 import { CalendarTab } from "./activity/CalendarTab";
 import { EventsTab } from "./activity/EventsTab";
@@ -48,44 +48,17 @@ export function ActivityScreen({ initialSection, initialItemId, initialProjectId
         </p>
       </header>
 
-      <div
-        role="tablist"
-        aria-label="Разделы участия"
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-          gap: ".35rem",
-          padding: ".3rem",
-          borderRadius: "var(--era-radius-pill)",
-          background: "var(--era-surface-2)",
-          border: "1px solid var(--era-border)",
-        }}
-      >
-        {TABS.map((tab) => {
-          const active = tab.value === section;
-          return (
-            <button
-              key={tab.value}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              onClick={() => setSection(tab.value)}
-              style={{
-                minHeight: 44,
-                padding: ".5rem .25rem",
-                border: 0,
-                borderRadius: "var(--era-radius-pill)",
-                background: active ? "var(--era-selected)" : "transparent",
-                color: active ? "var(--era-violet)" : "var(--era-text-secondary)",
-                fontSize: ".75rem",
-                fontWeight: active ? 800 : 650,
-                boxShadow: "none",
-              }}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
+      <div role="tablist" aria-label="Разделы участия" className="era-pill-tabs" style={{ "--tab-count": TABS.length } as CSSProperties}>
+        <span
+          className="era-pill-tabs__indicator"
+          aria-hidden="true"
+          style={{ transform: `translateX(${TABS.findIndex((tab) => tab.value === section) * 100}%)` }}
+        />
+        {TABS.map((tab) => (
+          <button key={tab.value} type="button" role="tab" aria-selected={tab.value === section} onClick={() => setSection(tab.value)}>
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       <div role="tabpanel">

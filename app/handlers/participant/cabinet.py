@@ -87,9 +87,8 @@ def _birth_date_and_age(user: User) -> tuple[str, str]:
     return "не указана", str(user.age) if user.age else "не указан"
 
 
-def _directions_text(user: User) -> str:
-    directions = ", ".join(item.direction.name for item in user.directions)
-    return directions or "не выбраны"
+def _departments_text(user: User) -> str:
+    return ", ".join(item.department.name for item in user.departments) or "не выбраны"
 
 
 def _cabinet_text(user: User, stats: dict[str, int], place: int | str) -> str:
@@ -117,7 +116,7 @@ def _my_data_text(user: User, stats: dict[str, int]) -> str:
         f"Эл. почта: {user.email or 'не указана'}\n"
         f"Статус: {status}\n"
         f"Баланс: {stats['points']} баллов\n"
-        f"Направления: {_directions_text(user)}"
+        f"Департаменты: {_departments_text(user)}"
     )
 
 
@@ -438,12 +437,8 @@ async def my_departments(call: CallbackQuery, user: User | None) -> None:
         "\n".join(f"• {item.department.name}" for item in user.departments)
         or "• Не выбраны"
     )
-    directions = (
-        "\n".join(f"• {item.direction.name}" for item in user.directions)
-        or "• Не выбраны"
-    )
     await call.message.answer(
-        f"🧩 Направления\n\nДепартаменты\n{departments}\n\nНаправления\n{directions}",
+        f"🧩 Департаменты\n\n{departments}",
         reply_markup=back_keyboard("cabinet:profile"),
     )
 

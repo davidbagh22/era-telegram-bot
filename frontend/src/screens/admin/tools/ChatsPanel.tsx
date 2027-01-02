@@ -79,7 +79,7 @@ export function ChatsPanel() {
         </p>
       </Card>
 
-      <button type="button" disabled={checking} onClick={handleHealthCheck}>{checking ? "Проверяем…" : "🔍 Проверить чаты"}</button>
+      <button type="button" disabled={checking} onClick={handleHealthCheck}>{checking ? "Проверяем…" : "Проверить чаты"}</button>
       {checkError && <p style={{ color: "var(--era-error)", fontSize: "0.8125rem", margin: 0 }}>{checkError}</p>}
       {state.data.length === 0 && <EmptyState text="Чаты пока не настроены." />}
       {state.data.map((chat) => {
@@ -110,11 +110,11 @@ export function ChatsPanel() {
             )}
             {chat.chat_key === "general" && chat.is_bound && (
               <div style={{ marginTop: "0.7rem", paddingTop: "0.65rem", borderTop: "1px solid var(--era-border)" }}>
-                <strong style={{ fontSize: "var(--era-text-sm)" }}>📌 Вопросы и ответы общего чата</strong>
+                <strong style={{ fontSize: "var(--era-text-sm)" }}>Вопросы и ответы общего чата</strong>
                 <p style={{ margin: "0.25rem 0 0.55rem", color: "var(--era-text-muted)", fontSize: "var(--era-text-sm)" }}>
                   Бот автоматически поддерживает одну карточку вопросов и ответов закреплённой. Ответы по быстрым кнопкам приходят человеку в личные сообщения.
                 </p>
-                <button type="button" disabled={publishingFaq} onClick={handlePublishFaq}>{publishingFaq ? "Обновляем…" : "📌 Обновить и закрепить карточку"}</button>
+                <button type="button" disabled={publishingFaq} onClick={handlePublishFaq}>{publishingFaq ? "Обновляем…" : "Обновить и закрепить карточку"}</button>
                 {faqResult && <p style={{ margin: "0.375rem 0 0", fontSize: "0.8125rem", color: "var(--era-text-muted)" }}>{faqResult}</p>}
                 {faqError && <p style={{ margin: "0.375rem 0 0", fontSize: "0.8125rem", color: "var(--era-error)" }}>{faqError}</p>}
               </div>

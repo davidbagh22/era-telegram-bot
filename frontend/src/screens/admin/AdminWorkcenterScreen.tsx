@@ -54,7 +54,7 @@ export function AdminWorkcenterScreen(){
    {person&&<Card><h3>Подтвердите изменение</h3><p>{person.name}: {roles[person.role]} → {person.role==='leader'?'Активист':'Лидер'}</p><p>Баллы и результаты сохранятся. Руководящие должности и разрешения этим действием не меняются.</p><button disabled={busy} onClick={()=>run(async()=>{await workWrite(`team/${person.id}/leader`,{enabled:person.role!=='leader',expected_role:person.role});setPerson(null);setNotice('Статус обновлён.');})}>Подтвердить</button><button disabled={busy} onClick={()=>setPerson(null)}>Отмена</button></Card>}
   </>}
   {tab==='tasks'&&<>
-   <button onClick={()=>{setShowForm(v=>!v);setTaskPreview(false);}}>➕ Новая задача</button>
+   <button onClick={()=>{setShowForm(v=>!v);setTaskPreview(false);}}>Новая задача</button>
    {showForm&&<Card><h2>Поручение команде</h2><p>Что сделать, кому и к какому сроку. Результат появится в этой же карточке.</p>
     <label>Что сделать<input style={inputStyle} value={title} maxLength={255} onChange={e=>{setTitle(e.target.value);setTaskPreview(false);}}/></label>
     <label>Кому поручить<select style={inputStyle} value={assignee} onChange={e=>{setAssignee(e.target.value);setTaskPreview(false);}}><option value="">Любой из команды — возьмёт сам</option>{people.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>

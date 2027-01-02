@@ -6,6 +6,7 @@ import { Avatar } from "../components/Avatar";
 import { BottomSheet } from "../components/BottomSheet";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
+import { EventIcon } from "../components/icons";
 import { MonoLabel } from "../components/MonoLabel";
 import { Skeleton, SkeletonCard } from "../components/Skeleton";
 import { StatusBanner } from "../components/StatusBanner";
@@ -14,6 +15,8 @@ import { useAsync } from "../hooks/useAsync";
 import { useEntranceClass } from "../motion/useEntrance";
 import { CareerPortfolioScreen } from "./CareerPortfolioScreen";
 import { ReferralScreen } from "./ReferralScreen";
+import { CountUp } from "../components/CountUp";
+import { pluralRu } from "../utils/plural";
 import type { PortfolioEntry } from "../types/profile";
 import { EditorBlocks } from "../components/EditorBlocks";
 
@@ -162,24 +165,25 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
           <Avatar firstName={data.first_name} lastName={data.last_name} size="lg" />
           <div data-testid="profile-identity" style={{ minWidth: 0 }}>
             <MonoLabel tone="violet">Профиль</MonoLabel>
-            <h1 style={{ margin: "0.25rem 0 0", fontFamily: "var(--era-font-display)", fontSize: "1.75rem", overflowWrap: "anywhere" }}>{data.full_name || data.first_name}</h1>
+            <h1 style={{ margin: "0.25rem 0 0", fontFamily: "var(--era-font-display)", fontSize: "clamp(1.25rem, 6.6vw, 1.75rem)", overflowWrap: "break-word", hyphens: "auto" }}>{data.full_name || data.first_name}</h1>
             {data.city && <p data-testid="profile-location" style={{ margin: "0.25rem 0 0", color: "var(--era-text-secondary)" }}>{data.city}</p>}
           </div>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.6rem", marginTop: "1rem" }}>
-          <div><strong style={{ display: "block", fontSize: "1.3rem" }}>{data.stats.points ?? 0}</strong><span style={{ color: "var(--era-text-muted)", fontSize: "0.75rem" }}>баллов</span></div>
-          <div><strong style={{ display: "block", fontSize: "1.3rem" }}>{totalResults}</strong><span style={{ color: "var(--era-text-muted)", fontSize: "0.75rem" }}>записей в обзоре</span></div>
+          <div><strong style={{ display: "block", fontSize: "1.3rem" }}><CountUp value={data.stats.points ?? 0} seenKey="era.points.seen" /></strong><span style={{ color: "var(--era-text-muted)", fontSize: "0.75rem" }}>баллов</span></div>
+          <div><strong style={{ display: "block", fontSize: "1.3rem" }}>{totalResults}</strong><span style={{ color: "var(--era-text-muted)", fontSize: "0.75rem" }}>{pluralRu(totalResults, "запись", "записи", "записей")} в обзоре</span></div>
         </div>
       </Card>
 
-      <AppearanceSettings />
       <section>
         <h2 style={{ margin: "0 0 0.7rem", fontSize: "var(--era-text-xl)" }}>Мой вклад и опыт</h2>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: "0.6rem" }}>
           {DASHBOARD_CELLS.map((cell) => (
-            <button key={cell.key} type="button" onClick={() => setActiveCell(cell.key)} style={{ minHeight: 72, minWidth: 0, textAlign: "left", overflowWrap: "anywhere", padding: "0.85rem", borderRadius: "var(--era-radius-md)", background: "var(--era-surface)", border: "1px solid var(--era-border)" }}>
-              <strong style={{ display: "block" }}>{cell.label}</strong>
-              <span style={{ display: "block", marginTop: "0.22rem", color: "var(--era-text-muted)", fontSize: "0.78rem" }}>{resultEntries[cell.key].length} записей</span>
+            <button key={cell.key} type="button" onClick={() => setActiveCell(cell.key)} style={{ minHeight: 72, minWidth: 0, textAlign: "left", overflowWrap: "break-word", hyphens: "auto", padding: "0.8rem", borderRadius: "var(--era-radius-md)", background: "var(--era-surface)", border: "1px solid var(--era-border)" }}>
+              <strong style={{ display: "block", fontSize: "clamp(0.875rem, 4.1vw, 1rem)" }}>{cell.label}</strong>
+              <span style={{ display: "block", marginTop: "0.22rem", color: "var(--era-text-muted)", fontSize: "0.78rem" }}>{resultEntries[cell.key].length === 0
+                ? "Пока нет"
+                : `${resultEntries[cell.key].length} ${pluralRu(resultEntries[cell.key].length, "запись", "записи", "записей")}`}</span>
             </button>
           ))}
         </div>
@@ -208,7 +212,15 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
 
       <section>
         <h2 style={{ margin: "0 0 0.7rem", fontSize: "var(--era-text-xl)" }}>Мои регистрации</h2>
-        {registrations.length === 0 ? <EmptyState text="Активных регистраций пока нет." /> : (
+        {registrations.length === 0 ? (
+          <EmptyState
+            icon={<EventIcon />}
+            title="Активных регистраций нет"
+            text="Выбери событие в афише, и запись появится здесь."
+            actionLabel="Открыть афишу"
+            onAction={() => { window.location.hash = "#/events"; }}
+          />
+        ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
             {registrations.slice(0, 6).map((entry, index) => (
               <Card key={`reg-${entry.title}-${entry.date_label}-${index}`} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
@@ -222,18 +234,17 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
 
       <section style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
         <h2 style={{ margin: "0 0 0.15rem", fontSize: "var(--era-text-xl)" }}>Ещё</h2>
-        <ActionCell title="Моё портфолио" description="Резюме, сертификаты и подтверждённые результаты" meta="Открыть" onClick={() => setShowPortfolio(true)} />
+        <ActionCell title="Моё портфолио" description="Резюме, сертификаты и подтверждённые результаты" onClick={() => setShowPortfolio(true)} />
         {/* The «Открытия» tab was removed (2026-12); its kept entries live here. */}
-        <ActionCell title="Рейтинг" description="Результаты участников сообщества" meta="Открыть" onClick={() => { window.location.hash = "#/leaderboard"; }} />
-        <ActionCell title="Баллы и сертификат" description="Баланс и сертификат «Участник ЭРА» за 1000 баллов" meta="Открыть" onClick={() => { window.location.hash = "#/opportunities"; }} />
-        {me.status === "ready" && me.data.features.surveys && <ActionCell title="Опросы" description="Твой голос в решениях сообщества" meta="Открыть" onClick={() => { window.location.hash = "#/surveys"; }} />}
-        {vectorEnabled && onOpenDevelopment && <ActionCell title="Мой вектор" description="Личные цели, состояние и история развития" meta="Открыть" onClick={onOpenDevelopment} />}
-        {referralsEnabled && <ActionCell title="Пригласить в ЭРА" description="Персональная ссылка и история приглашений" meta="Открыть" onClick={() => setShowReferral(true)} />}
+        <ActionCell title="Рейтинг" description="Результаты участников сообщества" onClick={() => { window.location.hash = "#/leaderboard"; }} />
+        <ActionCell title="Баллы и сертификат" description="Баланс и сертификат «Участник ЭРА» за 1 000 баллов" onClick={() => { window.location.hash = "#/opportunities"; }} />
+        {me.status === "ready" && me.data.features.surveys && <ActionCell title="Опросы" description="Твой голос в решениях сообщества" onClick={() => { window.location.hash = "#/surveys"; }} />}
+        {vectorEnabled && onOpenDevelopment && <ActionCell title="Мой вектор" description="Личные цели, состояние и история развития" onClick={onOpenDevelopment} />}
+        {referralsEnabled && <ActionCell title="Пригласить в ЭРА" description="Персональная ссылка и история приглашений" onClick={() => setShowReferral(true)} />}
         {me.status === "ready" && (
           <ActionCell
             title="Предложить в руководство"
             description="Отправь кандидатуру админам — они назначат пакет функций"
-            meta="Открыть"
             onClick={() => setNominateOpen(true)}
           />
         )}
@@ -241,11 +252,12 @@ export function ProfileScreen({ isAdmin, isLeader, onEnterWorkspace, onOpenDevel
           <ActionCell
             title={isAdmin ? "Управление ЭРА" : "Панель"}
             description={isAdmin ? "Рабочие инструменты и управление" : "Рабочая панель зоны: команда, задачи, пульс"}
-            meta="Открыть"
             onClick={onEnterWorkspace}
           />
         )}
       </section>
+
+      <AppearanceSettings />
 
       <section>
         <h2 style={{ margin: "0 0 0.7rem", fontSize: "var(--era-text-xl)" }}>Данные и конфиденциальность</h2>

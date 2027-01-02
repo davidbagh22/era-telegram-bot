@@ -10,7 +10,8 @@ interface MonoLabelProps {
 
 const TONE_COLOR: Record<MonoLabelTone, string> = {
   default: "var(--era-text-secondary)",
-  violet: "var(--era-violet)",
+  // Accent *text* token: the raw fill colour is below 4.5:1 on indigo.
+  violet: "var(--era-cyan)",
   orange: "var(--era-orange)",
   onDark: "rgba(247,245,255,0.68)",
 };

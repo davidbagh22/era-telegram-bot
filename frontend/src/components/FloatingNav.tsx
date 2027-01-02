@@ -22,7 +22,10 @@ interface FloatingNavProps {
 
 /** Primary participant destinations («Открытия» folded into «Я», 2026-12). */
 export function FloatingNav({ active, onChange }: FloatingNavProps) {
+  const activeIndex = TABS.findIndex((tab) => tab.key === active);
   return (
+    <>
+    <div className="era-nav-scroll-edge" data-era-hide-on-keyboard aria-hidden="true" />
     <nav
       aria-label="Основная навигация"
       className="era-bottom-nav"
@@ -50,6 +53,13 @@ export function FloatingNav({ active, onChange }: FloatingNavProps) {
         zIndex: 32,
       }}
     >
+      {activeIndex >= 0 && (
+        <span
+          className="era-nav-indicator"
+          aria-hidden="true"
+          style={{ width: `calc((100% - 0.6rem) / ${TABS.length})`, transform: `translateX(${activeIndex * 100}%)` }}
+        />
+      )}
       {TABS.map(({ key, label, Icon }) => {
         const isActive = key === active;
         return (
@@ -70,7 +80,8 @@ export function FloatingNav({ active, onChange }: FloatingNavProps) {
               gap: "0.15rem",
               minHeight: 52,
               minWidth: 0,
-              background: isActive ? "#ffffff" : "transparent",
+              position: "relative",
+              background: "transparent",
               border: "none",
               boxShadow: "none",
               color: isActive ? "var(--era-primary)" : "var(--era-nav-muted, var(--era-text-muted))",
@@ -78,7 +89,7 @@ export function FloatingNav({ active, onChange }: FloatingNavProps) {
               fontWeight: isActive ? 800 : 650,
               padding: "0.38rem 0.05rem",
               borderRadius: "1.1rem",
-              transition: "color var(--era-motion-fast), background var(--era-motion-fast)",
+              transition: "color var(--era-motion-fast), transform var(--era-motion-tap)",
             }}
           >
             <span aria-hidden="true" style={{ display: "grid", placeItems: "center", width: 32, height: 26 }}>
@@ -91,5 +102,6 @@ export function FloatingNav({ active, onChange }: FloatingNavProps) {
         );
       })}
     </nav>
+    </>
   );
 }

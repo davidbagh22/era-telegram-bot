@@ -24,6 +24,7 @@ from app.database.recruitment_2027 import (
 from app.services.goals_2027 import eligible
 from app.services.goals_2027_plan import POSITIONS, YEREVAN
 from app.services.leadership_permission_service import is_assignment_active
+from app.utils.constants import CURRENT_DEPARTMENTS
 
 PROJECTS_PRACTICE = ("У участника есть идея проекта, но пока нет команды и бюджета. До запуска — 30 дней.\n\n"
                      "Как ты поможешь ему начать? Расскажи, где вы найдёте людей, что сможете сделать без бюджета "
@@ -55,8 +56,7 @@ TITLES = {
     "secretary": "Ответственный секретарь Совета «ЭРА»",
 }
 # Menu: three departments with a head and a deputy, then single positions.
-DEPARTMENTS = (("projects", "Проектная деятельность"), ("external", "Внешние связи"),
-               ("community", "Развитие сообщества"))
+DEPARTMENTS = tuple(CURRENT_DEPARTMENTS.items())
 SINGLES = (("press", "Пресс-служба"), ("people", "Кадровое развитие"), ("secretary", "Совет «ЭРА»"))
 DEPUTY_OF = {f"{key}_dep": key for key, _ in DEPARTMENTS}
 SECTION = {**{k: label for k, label in DEPARTMENTS}, **{f"{k}_dep": label for k, label in DEPARTMENTS},
@@ -513,14 +513,23 @@ def outcome(result) -> str:
     return "uncertain"
 
 
-def markup(payload: dict | None, bot_name: str):
-    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-    rows = (payload or {}).get("buttons") or []
-    if not rows:
-        return None
-    return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(**{
-        k: (v.replace("{bot}", bot_name) if k == "url" else v) for k, v in item.items()}) for item in row]
-        for row in rows])
+def markup(payload: dict | None, bot_name: str, app_url: str = ""):
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
+    from app.utils.deep_links import miniapp_path_url
+
+    def button(item: dict) -> InlineKeyboardButton | None:
+        item = {k: (v.replace("{bot}", bot_name) if k == "url" else v) for k, v in item.items()}
+        path = item.pop("app", None)
+        if path is None:
+            return InlineKeyboardButton(**item)
+        # Telegram refuses the whole message if a web app address is not https.
+        if not (app_url or "").startswith("https://"):
+            return None
+        return InlineKeyboardButton(**item, web_app=WebAppInfo(url=miniapp_path_url(app_url, path)))
+
+    rows = [[b for b in map(button, row) if b] for row in (payload or {}).get("buttons") or []]
+    rows = [row for row in rows if row]
+    return InlineKeyboardMarkup(inline_keyboard=rows) if rows else None
 
 
 async def chair_recipient(session: AsyncSession, settings: Settings) -> User | None:
@@ -622,10 +631,12 @@ async def deliver_due(session_factory, bot, settings: Settings, limit: int = 25,
     for row in rows:
         try:
             payload = row.payload or {}
+            file = payload.get("file") or {}
             result = await safe_send_once(bot, settings, row.chat_id, row.text, delivery_key=row.delivery_key,
                                           notification_type="recruitment_2027", max_attempts=1,
                                           parse_mode=payload.get("parse_mode"),
-                                          reply_markup=markup(payload, bot_name))
+                                          **({file["type"]: file["id"]} if file else {}),
+                                          reply_markup=markup(payload, bot_name, settings.effective_miniapp_url))
             state, error = outcome(result), result.error_code
             message_id = getattr(result, "message_id", None)
         except Exception as exc:  # noqa: BLE001 - an unknown outcome must not be replayed

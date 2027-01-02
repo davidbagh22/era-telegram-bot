@@ -15,7 +15,7 @@ const inputStyle = {
   color: "var(--era-text)",
 } as const;
 
-// Mini App equivalent of the bot's "👋 Автоматические приветствия" flow
+// Mini App equivalent of the bot's "Автоматические приветствия" flow
 // (app/handlers/admin/panel.py) — see app/services/admin_greetings_service.py.
 // Covers exactly the bot's scope: toggle on/off + edit text (with {name}
 // placeholder support) for the 4 attached chats. Title stays fixed/seeded —

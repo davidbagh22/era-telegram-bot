@@ -6,24 +6,24 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
-from app.database.models import Department, Direction, User, UserDepartment, UserDirection
+from app.database.models import Department, User, UserDepartment
 from app.services.audit_service import audit
 from app.utils import texts
-from app.utils.constants import ApplicationStatus
+from app.utils.constants import ApplicationStatus, CURRENT_DEPARTMENTS
 
 router = Router(name="participant_directions_block7")
 
-DEPARTMENT_KEYS = {
-    "internal": "Внутренние связи",
-    "external": "Внешние связи",
-}
+FORMER_INTERNAL = "Внутренние связи"
+
+
+def in_former_internal(user: User | None) -> bool:
+    """The old internal chat stays open to those who already belong to it."""
+    return bool(user) and any(item.department.name == FORMER_INTERNAL for item in user.departments)
 
 
 def _chat_url(settings: Settings, key: str, department: Department | None = None) -> str | None:
     if department and department.chat_url:
         return department.chat_url
-    if key == "internal":
-        return settings.internal_department_chat_url
     if key == "external":
         return settings.external_department_chat_url
     return None
@@ -41,17 +41,13 @@ async def _guard(call: CallbackQuery, user: User | None) -> bool:
 
 
 def _selected_text(user: User) -> str:
-    departments = ", ".join(item.department.name for item in user.departments) or "пока не выбран"
-    directions = ", ".join(item.direction.name for item in user.directions) or "пока не выбрано"
-    return f"Ваш департамент: {departments}\nВаше направление: {directions}"
+    return "Ваш департамент: " + (", ".join(item.department.name for item in user.departments) or "пока не выбран")
 
 
-def _directions_menu_keyboard(settings: Settings) -> InlineKeyboardMarkup:
-    rows = [
-        [InlineKeyboardButton(text="🌿 Внутренние связи", callback_data="department:view:internal")],
-        [InlineKeyboardButton(text="🌍 Внешние связи", callback_data="department:view:external")],
-    ]
-    if settings.internal_department_chat_url:
+def _menu_keyboard(user: User, settings: Settings) -> InlineKeyboardMarkup:
+    rows = [[InlineKeyboardButton(text=name, callback_data=f"department:view:{key}")]
+            for key, name in CURRENT_DEPARTMENTS.items()]
+    if settings.internal_department_chat_url and in_former_internal(user):
         rows.append([InlineKeyboardButton(text="💬 Чат внутренних связей", url=settings.internal_department_chat_url)])
     if settings.external_department_chat_url:
         rows.append([InlineKeyboardButton(text="💬 Чат внешних связей", url=settings.external_department_chat_url)])
@@ -59,50 +55,24 @@ def _directions_menu_keyboard(settings: Settings) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
-def _department_keyboard(key: str, department: Department | None, directions: list[Direction], settings: Settings) -> InlineKeyboardMarkup:
-    rows = [
-        [InlineKeyboardButton(text=f"✅ Выбрать: {direction.name}", callback_data=f"department:select_direction:{direction.id}")]
-        for direction in directions
-    ]
-    chat_url = _chat_url(settings, key, department)
-    if chat_url:
-        rows.append([InlineKeyboardButton(text="💬 Перейти в чат департамента", url=chat_url)])
-    rows.extend(
-        [
-            [InlineKeyboardButton(text="📌 Все департаменты", callback_data="cabinet:departments")],
-            [InlineKeyboardButton(text="← Мои данные", callback_data="cabinet:profile")],
-        ]
+async def _show_menu(call: CallbackQuery, user: User, settings: Settings, note: str = "") -> None:
+    await call.message.answer(
+        f"{note}🏛 Департаменты\n\n"
+        f"{_selected_text(user)}\n\n"
+        "Выберите, что Вам ближе. Можно быть в нескольких департаментах",
+        reply_markup=_menu_keyboard(user, settings),
     )
-    return InlineKeyboardMarkup(inline_keyboard=rows)
-
-
-async def _get_department(session: AsyncSession, key: str) -> Department | None:
-    name = DEPARTMENT_KEYS.get(key)
-    if not name:
-        return None
-    department = await session.scalar(select(Department).where(Department.name == name))
-    if department:
-        return department
-    return await session.scalar(select(Department).where(Department.name.ilike(f"%{name.split()[0]}%")))
 
 
 @router.callback_query(F.data.in_({"cabinet:departments", "departments:menu"}))
-async def directions_menu(
-    call: CallbackQuery,
-    user: User | None,
-    settings: Settings,
-) -> None:
-    if not await _guard(call, user):
-        return
-    await call.message.answer(
-        "🧩 Департаменты и направления\n\n"
-        f"{_selected_text(user)}\n\n"
-        "Выберите, куда Вам ближе сейчас. Можно изменить выбор позже — просто выберите другое направление",
-        reply_markup=_directions_menu_keyboard(settings),
-    )
+async def departments_menu(call: CallbackQuery, user: User | None, settings: Settings) -> None:
+    if await _guard(call, user):
+        await _show_menu(call, user, settings)
 
 
-@router.callback_query(F.data.startswith("department:view:"))
+@router.callback_query(F.data.startswith("department:view:")
+                       | F.data.startswith("department:choose:")
+                       | F.data.startswith("department:select_direction:"))
 async def department_view(
     call: CallbackQuery,
     user: User | None,
@@ -111,106 +81,48 @@ async def department_view(
 ) -> None:
     if not await _guard(call, user):
         return
-    key = call.data.rsplit(":", 1)[-1]
-    department = await _get_department(session, key)
+    _, action, key = call.data.split(":", 2)
+    name = CURRENT_DEPARTMENTS.get(key)
+    if name is None:
+        # Buttons in messages sent before the structure changed.
+        await _show_menu(call, user, settings, "Структура ЭРА обновилась.\n\n")
+        return
+    department = await session.scalar(select(Department).where(Department.name == name))
     if not department:
         await call.message.answer("Департамент пока не найден в базе. Сообщите администратору ЭРА")
         return
-    directions = (
-        await session.scalars(
-            select(Direction).where(Direction.department_id == department.id).order_by(Direction.name)
+    joined = await session.scalar(select(UserDepartment.id).where(
+        UserDepartment.user_id == user.id, UserDepartment.department_id == department.id)) is not None
+    if action == "choose" and not joined:
+        session.add(UserDepartment(user_id=user.id, department_id=department.id, status="interested"))
+        await session.flush()
+        await audit(
+            session,
+            actor_id=user.id,
+            action="user.department_selected",
+            entity_type="department",
+            entity_id=department.id,
+            new_value={"department_id": department.id},
         )
-    ).all()
-    if not directions:
-        await call.message.answer("У этого департамента пока нет направлений. Администратор сможет добавить их в структуре")
-        return
-    direction_lines = "\n".join(
-        f"• {direction.name}" + (f" — {direction.description}" if direction.description else "")
-        for direction in directions
-    )
-    await call.message.answer(
-        f"{department.name}\n\n"
-        f"{department.description or 'Здесь собраны направления, где можно включиться в работу ЭРА'}\n\n"
-        f"Направления:\n{direction_lines}\n\n"
-        "Нажмите на направление, чтобы сохранить его в своём профиле",
-        reply_markup=_department_keyboard(key, department, directions, settings),
-    )
-
-
-@router.callback_query(F.data.regexp(r"^department:select_direction:\d+$"))
-async def select_direction(
-    call: CallbackQuery,
-    user: User | None,
-    settings: Settings,
-    session: AsyncSession,
-) -> None:
-    if not await _guard(call, user):
-        return
-    direction = await session.get(Direction, int(call.data.rsplit(":", 1)[-1]))
-    if not direction:
-        await call.message.answer("Направление не найдено")
-        return
-    department = await session.get(Department, direction.department_id)
-    department_link = await session.scalar(
-        select(UserDepartment).where(
-            UserDepartment.user_id == user.id,
-            UserDepartment.department_id == direction.department_id,
-        )
-    )
-    if department_link:
-        department_link.status = "interested"
-    else:
-        session.add(
-            UserDepartment(
-                user_id=user.id,
-                department_id=direction.department_id,
-                status="interested",
-            )
-        )
-    direction_link = await session.scalar(
-        select(UserDirection).where(
-            UserDirection.user_id == user.id,
-            UserDirection.direction_id == direction.id,
-        )
-    )
-    if direction_link:
-        direction_link.status = "interested"
-    else:
-        session.add(
-            UserDirection(
-                user_id=user.id,
-                direction_id=direction.id,
-                status="interested",
-            )
-        )
-    await session.flush()
-    await audit(
-        session,
-        actor_id=user.id,
-        action="user.direction_selected",
-        entity_type="direction",
-        entity_id=direction.id,
-        new_value={"department_id": direction.department_id, "direction_id": direction.id},
-    )
-    key = "internal" if department and "внут" in department.name.lower() else "external"
-    chat_url = _chat_url(settings, key, department)
+        joined = True
     rows = []
+    if not joined:
+        rows.append([InlineKeyboardButton(text="✅ Выбрать этот департамент",
+                                          callback_data=f"department:choose:{key}")])
+    chat_url = _chat_url(settings, key, department)
     if chat_url:
         rows.append([InlineKeyboardButton(text="💬 Перейти в чат департамента", url=chat_url)])
-    rows.extend(
-        [
-            [InlineKeyboardButton(text="🧩 Выбрать ещё направление", callback_data="cabinet:departments")],
-            [InlineKeyboardButton(text="← Мои данные", callback_data="cabinet:profile")],
-        ]
-    )
-    await call.message.answer(
-        f"Готово ✅\n\n"
-        f"Вы выбрали направление: {direction.name}\n"
-        f"Департамент: {department.name if department else 'не указан'}\n\n"
-        "Выбор уже сохранён в профиле. Если захотите поменять или добавить ещё одно направление — вернитесь в этот раздел",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
-    )
+    rows.extend([
+        [InlineKeyboardButton(text="📌 Все департаменты", callback_data="cabinet:departments")],
+        [InlineKeyboardButton(text="← Мои данные", callback_data="cabinet:profile")],
+    ])
+    if action == "choose":
+        text = f"Готово ✅\n\nВы в департаменте «{name}». Выбор сохранён в профиле"
+    else:
+        text = f"{name}\n\n{department.description or 'Здесь можно включиться в работу ЭРА'}"
+        if joined:
+            text += "\n\nВы уже выбрали этот департамент"
+    await call.message.answer(text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 
-# department:chats has one canonical owner in departments.py. This newer
-# direction-selection module already renders chat URLs contextually and does
-# not need a second exact handler for the same callback.
+
+# department:chats has one canonical owner in departments.py.
