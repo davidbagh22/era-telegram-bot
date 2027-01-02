@@ -428,6 +428,16 @@ export const spaceApi = {
   close: (id: number, text: string) => authorizedPost(SPACE + "/projects/" + id + "/close", { text }),
 };
 
+const PARTNERS = SPACE + "/partners";
+export const partnersApi = {
+  board: () => authorizedGet<import("../types/leaderSpace").PartnerBoard>(PARTNERS),
+  save: (body: object, id?: number) => authorizedSend<{ id: number }>(id ? "PUT" : "POST", PARTNERS + (id ? "/" + id : ""), body),
+  remove: (id: number) => authorizedSend("DELETE", PARTNERS + "/" + id),
+  saveContact: (partner: number, body: object, id?: number) =>
+    authorizedSend<{ id: number }>(id ? "PUT" : "POST", PARTNERS + "/" + partner + "/contacts" + (id ? "/" + id : ""), body),
+  removeContact: (partner: number, id: number) => authorizedSend("DELETE", PARTNERS + "/" + partner + "/contacts/" + id),
+};
+
 export function fetchHome(): Promise<HomeSnapshot> {
   return authorizedGet<HomeSnapshot>("/api/v1/home");
 }

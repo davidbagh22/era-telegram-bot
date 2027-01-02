@@ -227,6 +227,16 @@ export function openTelegramShare(url: string, text: string): boolean {
   }
 }
 
+/** A chat or a site outside the Mini App, which stays open behind it. */
+export function openOutside(url: string): void {
+  const webApp = getTelegramWebApp();
+  const open = url.startsWith("https://t.me/") ? webApp?.openTelegramLink : webApp?.openLink;
+  try {
+    if (webApp?.initData && open) { open.call(webApp, url); return; }
+  } catch { /* unsupported client */ }
+  window.open(url, "_blank", "noopener");
+}
+
 let swipeLocks = 0;
 let restoreSwipes = false;
 

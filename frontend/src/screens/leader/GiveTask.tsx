@@ -20,10 +20,12 @@ const EMPTY = { title: "", text: "", deadline: "", custom: false, request: false
 /** Kept while the app is open, so a look at another section does not lose the text. */
 let draft = EMPTY;
 
-type Props = { space: Space; open: boolean; to: number[]; onClose: () => void; refresh: () => void };
+/** Words prepared by another screen. An unfinished draft is replaced: the person has just asked for this task. */
+export type Preset = { title: string; text: string };
+type Props = { space: Space; open: boolean; to: number[]; preset?: Preset; onClose: () => void; refresh: () => void };
 
 /** The only form for giving work: who, what, by when. The server finds the department and the route. */
-export function GiveTask({ space, open, to, onClose, refresh }: Props) {
+export function GiveTask({ space, open, to, preset, onClose, refresh }: Props) {
   const [form, setForm] = useState(draft);
   const [people, setPeople] = useState<number[]>([]);
   const [units, setUnits] = useState<string[]>([]);
@@ -39,6 +41,7 @@ export function GiveTask({ space, open, to, onClose, refresh }: Props) {
     if (last.current !== to && to.length) { setPeople(to); setUnits([]); setMember(null); }
     last.current = to;
   }, [open, to]);
+  useEffect(() => { if (open && preset) setForm({ ...EMPTY, ...preset }); }, [open, preset]);
 
   const head = space.can.personal;
   const leaders = space.leaders.filter(p => p.can_give).sort((a, b) => Number(a.me) - Number(b.me));

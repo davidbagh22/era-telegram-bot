@@ -23,6 +23,22 @@ class Partner(TimestampMixin, Base):
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
 
+class PartnerContact(TimestampMixin, Base):
+    """A person at a partner organisation. Shown only inside the leadership space."""
+
+    __tablename__ = "partner_contacts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    partner_id: Mapped[int] = mapped_column(ForeignKey("partners.id"), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    position: Mapped[str | None] = mapped_column(String(160))
+    phone: Mapped[str | None] = mapped_column(String(32))
+    telegram: Mapped[str | None] = mapped_column(String(32))
+    email: Mapped[str | None] = mapped_column(String(160))
+    note: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+
+
 class PartnerInitiative(TimestampMixin, Base):
     """The single Opportunity catalog object used by the platform.
 

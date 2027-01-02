@@ -1,0 +1,16 @@
+.era-partner-head { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.5rem }
+.h1era .era-partner-head input { width:100%; font-size:1rem }
+.h1era .era-partner-row>span:first-child { flex:1; min-width:0 }
+.era-partner-row small { overflow-wrap:anywhere }
+.h1era.era-partner { gap:1rem; padding-top:.3rem }
+.era-partner-contact { display:grid; gap:.7rem; min-width:0; padding:.9rem; border:1px solid var(--era-border); border-radius:var(--era-radius-card); background:var(--era-surface-2) }
+.h1era .era-partner-contact>div:first-child b { display:block; padding:0; color:var(--era-text); overflow-wrap:anywhere }
+.era-partner-ways { display:flex; flex-wrap:wrap; gap:.45rem }
+.h1era.era-partner .era-partner-ways>:is(a,button) { flex:1 1 7.5rem; display:flex; align-items:center; justify-content:center; min-height:46px; padding:.5rem .8rem; border:1px solid #fff; border-radius:var(--era-radius-pill); background:#fff; color:var(--era-bg); font-weight:650; text-decoration:none }
+.era-partner-details { margin:0; white-space:pre-line; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text }
+.era-partner-more { display:flex; flex-wrap:wrap; gap:.45rem }
+.h1era.era-partner .era-partner-more button { flex:1 1 auto; background:transparent }
+.h1era.era-partner button.era-partner-link { justify-self:start; max-width:100%; padding-inline:0; border:0; background:none; box-shadow:none; color:rgb(var(--era-accent-text-rgb)); text-align:left; overflow-wrap:anywhere }
+.era-partner-form { display:grid; gap:.9rem }
+.era-partner-form fieldset { display:grid; gap:.9rem; min-width:0; margin:0; padding:.9rem 0 0; border:0; border-top:1px solid var(--era-border) }
+.era-partner-form legend { float:left; width:100%; padding:0; font-weight:650 }
