@@ -1,0 +1,13 @@
+/* Secondary tools stay one tap away instead of filling the screen. */
+.era-more { min-width:0 }
+.era-more>summary { display:flex; align-items:center; justify-content:space-between; min-height:52px; padding:0 .2rem; color:var(--era-text-secondary); font-weight:650; cursor:pointer; list-style:none }
+.era-more>summary::-webkit-details-marker { display:none }
+.era-more>summary::after { content:""; width:.5rem; height:.5rem; margin-right:.35rem; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg); transition:transform 200ms cubic-bezier(.22,1,.36,1) }
+.era-more[open]>summary::after { transform:rotate(225deg) }
+.era-more>:not(summary) { margin-bottom:.6rem }
+
+/* One task: one card with the same margins for every fact. */
+.era-task-sheet { display:grid; gap:1rem; margin:0 }
+.era-task-sheet dt { color:var(--era-text-muted); font-size:var(--era-text-sm) }
+.era-task-sheet dd { margin:.2rem 0 0; font-weight:650; line-height:1.5; overflow-wrap:anywhere }
+@media (prefers-reduced-motion:reduce) { .era-more>summary::after { transition:none } }

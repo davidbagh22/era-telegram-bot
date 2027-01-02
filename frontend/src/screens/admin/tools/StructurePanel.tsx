@@ -27,7 +27,7 @@ function Editor({ item, onSaved }: { item: DepartmentStructureItem; onSaved: () 
   </details>;
 }
 
-// Mini App equivalent of the bot's "🏛 Редактор структуры" flow
+// Mini App equivalent of the bot's "Редактор структуры" flow
 // (app/handlers/admin/management_ready.py) — see app/services/admin_structure_service.py.
 export function StructurePanel() {
   const [refreshKey, setRefreshKey] = useState(0);

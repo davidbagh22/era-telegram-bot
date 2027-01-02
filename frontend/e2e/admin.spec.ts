@@ -490,7 +490,7 @@ test("leaders workcenter creates a task and confirms a separate leader status", 
   for (const name of ["Команда", "Задачи", "Рассылки", "Пульс"]) {
     await expect(page.getByRole("tab", { name, exact: true })).toBeVisible();
   }
-  await page.getByRole("button", { name: "➕ Новая задача", exact: true }).click();
+  await page.getByRole("button", { name: "Новая задача", exact: true }).click();
   const title = `E2E поручение ${Date.now()}`;
   await page.getByLabel("Что сделать", { exact: true }).fill(title);
   await expect(page.getByLabel("Зачем и какой результат нужен")).not.toBeVisible();

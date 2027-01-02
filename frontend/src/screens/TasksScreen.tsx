@@ -19,12 +19,13 @@ export function TasksScreen({ initialItemId = null, onBack }: TasksScreenProps) 
   return (
     <div className="era-page" style={{ padding: "1.25rem 1.25rem var(--era-page-bottom-safe)", display: "flex", flexDirection: "column", gap: "1rem", minWidth: 0 }}>
       <EditorBlocks screen="tasks" />
-      <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+      {initialItemId ? <button type="button" onClick={() => { window.location.hash = "#/tasks"; }} style={{ alignSelf: "flex-start" }}>← К заданиям</button>
+      : <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
         {onBack && (
           <button type="button" onClick={onBack} aria-label="Назад" style={{ minWidth: 44, minHeight: 44, padding: "0.55rem 0.7rem" }}>←</button>
         )}
         <h1 style={{ fontFamily: "var(--era-font-display)", fontSize: "1.375rem", margin: 0 }}>Задания</h1>
-      </div>
+      </div>}
       <TasksTab initialItemId={initialItemId} />
     </div>
   );

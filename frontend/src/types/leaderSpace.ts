@@ -24,7 +24,8 @@ export interface SpaceTask {
   actions: SpaceAction[];
 }
 
-export interface SpaceNote { at: string; kind: SpaceAction; text: string; who: string | null; me: boolean }
+export interface SpaceNote { at: string; kind: SpaceAction; text: string; who: string | null; me: boolean;
+  file: { key: string; name: string; image: boolean } | null }
 
 export interface SpacePart { unit: string; what: string; deadline: string }
 

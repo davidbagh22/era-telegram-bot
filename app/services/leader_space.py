@@ -6,6 +6,7 @@ hands, ``route`` moves the open work. Personal tasks belong to a position and ne
 """
 from __future__ import annotations
 
+import secrets
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
@@ -96,12 +97,16 @@ def due_text(value: datetime | None) -> str:
 
 
 LOG_LIMIT = 40
+CAPTION = 1000
+# A photo or a document may come with these; the file itself stays in Telegram, the task keeps its id.
+WITH_FILE = ("comment", "done", "return")
 PING_PAUSE = timedelta(hours=3)
 
 
-def note(task: Task, uid: int, kind: str, text: str, now: datetime) -> None:
+def note(task: Task, uid: int, kind: str, text: str, now: datetime, file: dict | None = None) -> None:
     """The conversation inside the task: results, returns, dates and plain messages in one line."""
-    entry = {"by": uid, "at": utc(now).isoformat(), "kind": kind, **({"text": text} if text else {})}
+    entry = {"by": uid, "at": utc(now).isoformat(), "kind": kind, **({"text": text} if text else {}),
+             **({"file": {**file, "key": secrets.token_hex(6)}} if file else {})}
     mark(task, log=[*scope(task).get("log", []), entry][-LOG_LIMIT:])
 
 
@@ -145,7 +150,8 @@ def buttons(user: User, task: Task | None, quick: str | None) -> dict:
 
 
 async def tell(session: AsyncSession, uid: int | None, key: str, text: str, actor_id: int | None = None,
-               task: Task | None = None, quick: str | None = None, payload: dict | None = None) -> None:
+               task: Task | None = None, quick: str | None = None, payload: dict | None = None,
+               file: dict | None = None) -> None:
     """One private message through the once-only outbox. Nobody is told about their own action."""
     if not uid or uid == actor_id:
         return
@@ -155,7 +161,15 @@ async def tell(session: AsyncSession, uid: int | None, key: str, text: str, acto
     if user is None or user.is_blocked or user.is_archived or await session.scalar(
             select(RecruitmentDelivery.id).where(RecruitmentDelivery.delivery_key == key)):
         return
-    queue_message(session, key, user, "space", text, payload=payload or buttons(user, task, quick))
+    payload = payload or buttons(user, task, quick)
+    if file:
+        attached = {"file": {"type": file["type"], "id": file["id"]}}
+        if len(text) > CAPTION:
+            # Telegram allows 1024 characters under an attachment: a long text goes first, the file follows.
+            queue_message(session, key, user, "space", text, payload=payload)
+            key, text, payload = f"{key}:file", "Файл к сообщению выше", {}
+        payload = {**payload, **attached}
+    queue_message(session, key, user, "space", text, payload=payload)
 
 
 def set_reminder(task: Task, people: dict[int, list[str]]) -> None:
@@ -352,6 +366,19 @@ def rights(uid: int, people: dict[int, list[str]]) -> list[str]:
     return result
 
 
+def on_board(task: Task, now: datetime) -> bool:
+    """Is the task in the leadership space now: open, or closed not long ago. The same rule as in ``board``."""
+    return task.status in OPEN or (task.status in (TaskStatus.COMPLETED, TaskStatus.CANCELLED)
+                                   and utc(task.updated_at) >= utc(now) - HISTORY)
+
+
+def adds_to_result(task: Task, uid: int, now: datetime) -> bool:
+    """The other photos of an album whose first photo has just closed the task."""
+    last = next((e for e in reversed(scope(task).get("log", [])) if e["kind"] == "done"), None)
+    return bool(task.status == TaskStatus.COMPLETED and last and last["by"] == uid
+                and utc(now) - datetime.fromisoformat(last["at"]) < timedelta(minutes=5))
+
+
 def actions(task: Task, uid: int, people: dict[int, list[str]]) -> list[str]:
     """What this person may do now. The same list drives the buttons and the server check."""
     data, status = scope(task), task.status
@@ -392,7 +419,7 @@ TALK = ("comment", "remind", "daily")
 
 
 async def talk(session: AsyncSession, task: Task, action: str, actor: User, people: dict[int, list[str]],
-               now: datetime, text: str) -> None:
+               now: datetime, text: str, file: dict | None = None) -> None:
     """Messages and reminders change nothing in the work itself, so buttons already sent stay valid."""
     data, me = scope(task), name_of(actor)
     team = data.get("team", [])
@@ -412,34 +439,37 @@ async def talk(session: AsyncSession, task: Task, action: str, actor: User, peop
         targets = {task.assignee_id, *team}
         message = f"{me} напоминает о задании\n\n{task.title}\nСрок: {due_text(task.deadline)}"
     else:
-        if not text:
+        if not text and not file:
             raise SpaceError("Напишите сообщение.")
         # Whoever wrote here before gets the answer too, if the task is still theirs to see.
         targets = {task.assignee_id, task.creator_id, *team, *(
             e["by"] for e in data.get("log", []) if e["kind"] == "comment")}
         targets = {uid for uid in targets if uid and visible(task, uid, people)}
-        message = f"{me} · {task.title}\n\n{text}"
+        message = f"{me} · {task.title}\n\n{text}".strip()
     mark(task, talk=count)
-    note(task, actor.id, action, text, now)
+    note(task, actor.id, action, text, now, file)
     for uid in targets:
-        await tell(session, uid, f"{action}:{task.id}:{count}", message, actor.id, task)
+        await tell(session, uid, f"{action}:{task.id}:{count}", message, actor.id, task, file=file)
     await audit(session, actor_id=actor.id, action=f"leader_space.{action}", entity_type="task", entity_id=task.id)
     await session.flush()
 
 
 async def act(session: AsyncSession, task_id: int, action: str, actor: User, people: dict[int, list[str]],
               now: datetime, *, text: str = "", deadline: datetime | None = None,
-              person_id: int | None = None) -> Task:
+              person_id: int | None = None, file: dict | None = None, album: bool = False) -> Task:
     task = await session.scalar(select(Task).where(Task.id == task_id, UNIT.is_not(None)).with_for_update()
                                 .execution_options(populate_existing=True))
     if task is None or not visible(task, actor.id, people):
         raise SpaceError("Задача не найдена.")
-    if action not in actions(task, actor.id, people):
+    if action not in actions(task, actor.id, people) and not (
+            album and action == "comment" and adds_to_result(task, actor.id, now)):
         raise SpaceDenied("Сейчас это действие недоступно. Обновите экран.")
+    if file and action not in WITH_FILE:
+        raise SpaceError("К этому действию файл не прикладывается.")
     team = scope(task).get("team", [])
     text, me, data = text.strip(), name_of(actor), scope(task)
     if action in TALK:
-        await talk(session, task, action, actor, people, now, text)
+        await talk(session, task, action, actor, people, now, text, file)
         return task
     # Every step has its own message, so a repeated return or a second date request is not swallowed.
     step = int(data.get("step", 0)) + 1
@@ -448,9 +478,9 @@ async def act(session: AsyncSession, task_id: int, action: str, actor: User, peo
     old = task.status
 
     async def say(uid: int | None, name: str, message: str, actor_id: int | None = None, quick: str | None = None) -> None:
-        await tell(session, uid, name, message, actor_id, task, quick)
+        await tell(session, uid, name, message, actor_id, task, quick, file=file)
 
-    if action in ("decline", "return", "done", "ask_move") and not text:
+    if action in ("decline", "return", "done", "ask_move") and not text and not file:
         raise SpaceError("Напишите, что сделано." if action == "done" else "Напишите пару слов почему.")
     if action in ("move", "ask_move") and (deadline is None or utc(deadline) <= utc(now)):
         raise SpaceError("Укажите новый срок в будущем.")
@@ -462,7 +492,8 @@ async def act(session: AsyncSession, task_id: int, action: str, actor: User, peo
         mark(task, answer=text)
         await say(task.creator_id, key, f"{me} не может взять запрос: {task.title}\n\n{text}", actor.id)
     elif action == "done":
-        mark(task, answer=text, move=None)
+        mark(task, answer=text or "Результат в файле", move=None)
+        text = text or "результат в файле"
         if data.get("kind") == "request" or "chair" in people.get(actor.id, []):
             task.status = TaskStatus.COMPLETED
             await say(task.creator_id, key, f"Готово: {task.title}\n{me}: {text}", actor.id)
@@ -538,7 +569,7 @@ async def act(session: AsyncSession, task_id: int, action: str, actor: User, peo
     moved = action in ("ask_move", "move", "move_yes")
     asked = deadline if action == "ask_move" else task.deadline
     who = name_of(await session.get(User, person_id)) if person_id and action in ("assign", "team_add", "team_remove") else None
-    note(task, actor.id, action, "\n".join(filter(None, [f"До {due_text(asked)}" if moved else who, text])), now)
+    note(task, actor.id, action, "\n".join(filter(None, [f"До {due_text(asked)}" if moved else who, text])), now, file)
     await audit(session, actor_id=actor.id, action=f"leader_space.{action}", entity_type="task", entity_id=task.id,
                 old_value={"status": str(old)}, new_value={"status": str(task.status)})
     await session.flush()
@@ -584,17 +615,46 @@ def visible(task: Task, uid: int, people: dict[int, list[str]]) -> bool:
     return uid in people or uid == task.assignee_id or uid in scope(task).get("team", [])
 
 
+def shown(file: dict | None) -> dict | None:
+    """Telegram ids stay on the server: the screen gets a key that works only inside this task."""
+    return {"key": file["key"], "name": file["name"], "image": file["type"] == "photo"} if file else None
+
+
+async def find_file(session: AsyncSession, task_id: int, key: str, actor: User, people: dict[int, list[str]]) -> dict:
+    task = await session.scalar(select(Task).where(Task.id == task_id, UNIT.is_not(None)))
+    if task is not None and visible(task, actor.id, people):
+        found = next((e["file"] for e in scope(task).get("log", []) if e.get("file") and e["file"]["key"] == key), None)
+        if found:
+            return found
+        if key[:1] == "s" and key[1:].isdecimal():
+            row = await session.scalar(select(TaskSubmission).where(
+                TaskSubmission.id == int(key[1:]), TaskSubmission.task_id == task.id))
+            if row and row.file_id:
+                return {"type": "document", "id": row.file_id, "name": "Файл"}
+    raise SpaceError("Файл не найден.")
+
+
+async def check(session: AsyncSession, task_id: int, action: str, actor: User, people: dict[int, list[str]]) -> Task:
+    """May this person do it now? Asked before a file is accepted, ``act`` decides again under a lock."""
+    task = await session.scalar(select(Task).where(Task.id == task_id, UNIT.is_not(None)))
+    if task is None or not visible(task, actor.id, people):
+        raise SpaceError("Задача не найдена.")
+    if action not in WITH_FILE or action not in actions(task, actor.id, people):
+        raise SpaceDenied("Сейчас это действие недоступно. Обновите экран.")
+    return task
+
+
 async def conversation(session: AsyncSession, task_id: int, actor: User, people: dict[int, list[str]]) -> dict:
     """What was said and sent inside one task, oldest first. Results sent through «Задания» are included."""
     task = await session.scalar(select(Task).where(Task.id == task_id, UNIT.is_not(None)))
     if task is None or not visible(task, actor.id, people):
         raise SpaceError("Задача не найдена.")
-    items = [dict(e) for e in scope(task).get("log", [])]
+    items = [{**e, "file": shown(e.get("file"))} for e in scope(task).get("log", [])]
     for row in await session.scalars(select(TaskSubmission).where(TaskSubmission.task_id == task.id)):
         items.append({"by": row.user_id, "at": utc(row.created_at).isoformat(), "kind": "done",
-                      "text": "\n".join(filter(None, [row.text, "Файл приложен в «Заданиях»" if row.file_id else None]))})
+                      "text": row.text or "", "file": {"key": f"s{row.id}", "name": "Файл", "image": False} if row.file_id else None})
     names = {u.id: name_of(u) for u in await session.scalars(select(User).where(User.id.in_({e["by"] for e in items})))}
-    return {"items": [{"at": e["at"], "kind": e["kind"], "text": e.get("text", ""), "who": names.get(e["by"]),
+    return {"items": [{"at": e["at"], "kind": e["kind"], "text": e.get("text", ""), "file": e["file"], "who": names.get(e["by"]),
                        "me": e["by"] == actor.id} for e in sorted(items, key=lambda e: e["at"])]}
 
 

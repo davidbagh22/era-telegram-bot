@@ -2,22 +2,23 @@ import { type ReactNode, useState } from "react";
 import { ActionCell } from "../../components/ActionCell";
 import { AdminGroup, AdminSectionHeader } from "../../components/AdminSection";
 import { Card } from "../../components/Card";
+import "../panels.css";
 import type { AdminToolKey } from "./AdminAllToolsScreen";
 
-type HubItem = { key: AdminToolKey; title: string; description: string; leading: string };
+type HubItem = { key: AdminToolKey; title: string; description: string };
 
 // Owner decision 2026-12: managing the team, departments and tasks is its own
 // window, separate from «Люди» (participants and applications).
 const WORK: HubItem[] = [
-  { key: "tasks", title: "Задачи", description: "Поручения лидерам, задания участникам и проверка", leading: "★" },
-  { key: "leaders-chat", title: "Лидеры и Пульс", description: "Чат лидеров и Пульс недели", leading: "♦" },
-  { key: "team-goals", title: "Цели месяца", description: "Что команда должна довести до результата", leading: "◎" },
+  { key: "tasks", title: "Задачи", description: "Поручения лидерам, задания участникам и проверка" },
+  { key: "leaders-chat", title: "Лидеры и Пульс", description: "Чат лидеров и Пульс недели" },
+  { key: "team-goals", title: "Цели месяца", description: "Что команда должна довести до результата" },
 ];
 
 const STRUCTURE: HubItem[] = [
-  { key: "offices", title: "Должности", description: "Роли, набор, заявки и назначения", leading: "▤" },
-  { key: "team-structure", title: "Департаменты", description: "Структура и должности", leading: "⌘" },
-  { key: "appoint-leader", title: "Права", description: "Человек → роль → что может делать", leading: "⚑" },
+  { key: "offices", title: "Должности", description: "Роли, набор, заявки и назначения" },
+  { key: "team-structure", title: "Департаменты", description: "Структура и должности" },
+  { key: "appoint-leader", title: "Права", description: "Человек → роль → что может делать" },
 ];
 
 export function AdminTeamHub({
@@ -30,11 +31,11 @@ export function AdminTeamHub({
   onCreateLeaderTask: () => void;
   onCreateParticipantTask: () => void;
   /** The leadership space. It shows the ordinary header itself to people without a 2027 appointment. */
-  space?: (fallback: ReactNode) => ReactNode;
+  space?: (fallback: ReactNode, more: ReactNode) => ReactNode;
 }) {
   const [chooserOpen, setChooserOpen] = useState(false);
   const cell = (item: HubItem) => (
-    <ActionCell key={item.key} title={item.title} description={item.description} leading={item.leading} onClick={() => onOpen(item.key)} />
+    <ActionCell key={item.key} title={item.title} description={item.description} onClick={() => onOpen(item.key)} />
   );
 
   const classic = (
@@ -56,7 +57,6 @@ export function AdminTeamHub({
           <ActionCell
             title="Поручение лидеру"
             description="Задача руководителю/лидеру зоны: ответственный, чат лидеров, приёмка"
-            leading="★"
             onClick={() => {
               setChooserOpen(false);
               onCreateLeaderTask();
@@ -65,7 +65,6 @@ export function AdminTeamHub({
           <ActionCell
             title="Задание участнику"
             description="Открытое задание участникам ЭРА: набор в чаты, заявки «Беру», баллы"
-            leading="＋"
             onClick={() => {
               setChooserOpen(false);
               onCreateParticipantTask();
@@ -76,11 +75,15 @@ export function AdminTeamHub({
     </>
   );
 
+  const flat = <>
+    {classic}
+    <AdminGroup title="Работа">{WORK.map(cell)}</AdminGroup>
+    <AdminGroup title="Структура">{STRUCTURE.map(cell)}</AdminGroup>
+  </>;
+
   return (
     <div className="era-admin-hub">
-      {space ? space(classic) : classic}
-      <AdminGroup title="Работа">{WORK.map(cell)}</AdminGroup>
-      <AdminGroup title="Структура">{STRUCTURE.map(cell)}</AdminGroup>
+      {space ? space(flat, <details className="era-more"><summary>Настройки команды</summary>{[...WORK, ...STRUCTURE].map(cell)}</details>) : flat}
     </div>
   );
 }

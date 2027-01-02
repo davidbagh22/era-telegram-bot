@@ -29,8 +29,8 @@ async function open(page: Page, route: string) {
   });
   await page.route("**/api/v1/leader-space", (r) => r.fulfill({ json: space }));
   await page.route("**/api/v1/leader-space/tasks/*", (r) => r.request().method() === "GET" ? r.fulfill({ json: { items: [
-    { at: "2030-01-10T08:00:00Z", kind: "comment", text: "Какой формат нужен?", who: "Тигран Петросян", me: false },
-    { at: "2030-01-11T08:00:00Z", kind: "done", text: "Готово, ссылка внутри", who: "Тигран Петросян", me: false }] } }) : r.fallback());
+    { at: "2030-01-10T08:00:00Z", kind: "comment", text: "Какой формат нужен?", who: "Тигран Петросян", me: false, file: null },
+    { at: "2030-01-11T08:00:00Z", kind: "done", text: "Готово, ссылка внутри", who: "Тигран Петросян", me: false, file: { key: "ab", name: "макет.pdf", image: false } }] } }) : r.fallback());
   await page.goto(`/app/?devTelegramId=900003#/${route}`);
 }
 
@@ -48,6 +48,7 @@ test("chair gives one task to two leaders from one form", async ({ page }) => {
   await sheet.getByRole("button", { name: "Отправить · 2" }).click();
   await expect(page.getByText("Отправлено: Тигран Петросян, Мария Саргсян")).toBeVisible();
   await expect(sheet).toHaveCount(0);
+  await page.getByText("Настройки команды").click();
   await page.getByRole("button", { name: /Департаменты/ }).click();
   await page.getByRole("button", { name: /К команде/ }).click();
   await expect(page.getByRole("button", { name: "＋ Дать задание" })).toBeVisible();
@@ -63,6 +64,7 @@ test("a bot link opens the exact task, a leader has an own window", async ({ pag
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("Ждут вашего решения · 1")).toBeVisible();
+  await page.locator(".era-desk").getByRole("button", { name: "Люди", exact: true }).click();
   await page.getByRole("button", { name: /Тигран Петросян.*на проверке/ }).click();
   await expect(page.getByRole("heading", { name: "На проверке · 1" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
@@ -78,10 +80,9 @@ test("feed is sorted by urgency, the answer and the reminder live in the task", 
     sent.push(r.request().postDataJSON());
     return r.fulfill({ json: { id: 8, status: "new" } });
   });
-  await page.getByRole("button", { name: "Лента", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Просрочено · 1" })).toBeVisible();
   await page.getByRole("button", { name: /^Просрочено 1/ }).click();
-  await expect(page.getByRole("heading", { name: "Ждут проверки · 1" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Ждут вашего решения · 1" })).toBeVisible(); // a decision is never filtered out
   await page.getByRole("button", { name: /Отчёт за декабрь/ }).click();
   const sheet = page.getByRole("dialog", { name: "Отчёт за декабрь" });
   await sheet.getByRole("button", { name: "Напомнить сейчас" }).click();
@@ -92,4 +93,36 @@ test("feed is sorted by urgency, the answer and the reminder live in the task", 
   await expect(sheet.getByLabel("Вопрос или ответ")).toHaveValue("");
   expect(sent).toEqual([{ action: "remind" }, { action: "comment", text: "Когда будет готово?" }]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test("an answer carries a file, a received file goes to the chat", async ({ page }) => {
+  const calls: string[] = [];
+  await open(page, "space/8");
+  await page.route("**/api/v1/leader-space/tasks/8/file**", (r) => {
+    calls.push(new URL(r.request().url()).pathname.split("leader-space")[1]!);
+    return r.fulfill({ json: { id: 8, status: "new", ok: true } });
+  });
+  const sheet = page.getByRole("dialog", { name: "Отчёт за декабрь" });
+  await sheet.getByRole("button", { name: /макет.pdf/ }).click();
+  await expect(sheet.getByText("✓ Уже в чате бота")).toBeVisible();
+  await sheet.getByLabel("Приложить фото или файл").setInputFiles({ name: "итог.txt", mimeType: "text/plain", buffer: Buffer.from("x") });
+  await expect(sheet.getByText("итог.txt")).toBeVisible();
+  await sheet.getByRole("button", { name: "Отправить" }).click();
+  await expect(sheet.getByText("итог.txt")).toHaveCount(0);
+  expect(calls).toEqual(["/tasks/8/file/ab", "/tasks/8/file"]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test("a leader starts from the panel on the first screen and answers there", async ({ page }) => {
+  await open(page, "home");
+  const panel = page.locator(".era-home-desk");
+  await expect(panel.getByRole("heading", { name: "Панель руководителя" })).toBeVisible();
+  await expect(page.getByText("ЭРА в цифрах")).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: /Ждут вас: 1, просрочено: 1, в работе: 2/ })).toBeVisible();
+  await panel.getByRole("button", { name: /Афиша вечера/ }).click();
+  await expect(page.getByRole("dialog", { name: "Афиша вечера" }).getByRole("button", { name: "Принять результат" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await panel.getByRole("button", { name: "Все задания и люди" }).click();
+  await expect(page.getByRole("button", { name: "＋ Дать задание" })).toBeVisible();
 });

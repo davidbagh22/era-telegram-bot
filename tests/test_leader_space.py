@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from aiogram.dispatcher.event.bases import UNHANDLED
+from aiogram.dispatcher.event.bases import UNHANDLED, SkipHandler
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
@@ -13,9 +13,10 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.api.deps import get_current_user, get_session, get_settings
+from app.api.deps import get_bot, get_current_user, get_session, get_settings
 from app.api.v1.goals_2027 import clock
 from app.api.v1.leader_space import router
+from app.api.v1.tasks import read_task
 from app.config import Settings
 from app.database import Base
 from app.database.goals_2027_models import LeadershipSeat
@@ -38,6 +39,15 @@ from app.states.task import SpaceReplyStates
 CHAIR, DEPUTY, PROJECTS, PRESS, MEMBER, OTHER = 1, 2, 3, 4, 5, 6
 
 
+def letter(**parts):
+    """A private message with only the parts that Telegram would fill in."""
+    return SimpleNamespace(**{"text": None, "caption": None, "photo": None, "document": None, "animation": None,
+                              "media_group_id": None, **parts}, answer=AsyncMock())
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 20
+
+
 class SpaceTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.engine = create_async_engine("sqlite+aiosqlite:///:memory:")
@@ -57,7 +67,7 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
             self.db.add(LeadershipSeat(position=seat, appointment_id=uid * 10, chair_id=CHAIR))
         await self.db.commit()
         self.uid = CHAIR
-        app = FastAPI()
+        self.app = app = FastAPI()
         app.include_router(router)
         app.dependency_overrides[clock] = lambda: self.now
         app.dependency_overrides[get_settings] = lambda: self.cfg
@@ -477,7 +487,7 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
         await start_reply(call, user, self.db, self.cfg, state)
         if call.answer.await_args.kwargs.get("show_alert"):
             return None
-        message = SimpleNamespace(text=text, answer=AsyncMock())
+        message = letter(text=text)
         await send_reply(message, user, self.db, self.cfg, state)
         return message.answer.await_args.args[0]
 
@@ -496,10 +506,120 @@ class SpaceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await state.get_state())
         self.assertIn("отправлено", await self.answer(PRESS, f"space:say:{tid}", "Вопрос"))
         self.assertIsNone(await self.answer(MEMBER, f"space:say:{tid}", "Чужое"))
-        self.assertIn("только текст", await self.answer(PRESS, f"space:done:{tid}", None))
+        self.assertIn("Могу принять", await self.answer(PRESS, f"space:done:{tid}", None))
         self.assertIn("на проверку", await self.answer(PRESS, f"space:done:{tid}", "Ссылка"))
         self.assertIsNone(await self.answer(PRESS, f"space:done:{tid}", "Ещё раз"))
         self.assertEqual((await self.db.get(Task, tid)).status, "review")
         # A member outside the leadership answers the task that was given to them.
         own = (await self.give(CHAIR, people=[MEMBER], unit="press"))[0]
         self.assertIn("на проверку", await self.answer(MEMBER, f"space:done:{own}", "Готово"))
+
+    async def test_album_from_the_chat_is_one_result(self):
+        for row in await self.db.scalars(select(UserOffice)):
+            row.starts_at = datetime.now(YEREVAN).date()
+        await self.db.commit()
+        tid = (await self.give(CHAIR, people=[PRESS]))[0]
+        state = FSMContext(MemoryStorage(), StorageKey(bot_id=1, chat_id=PRESS, user_id=PRESS))
+        user = await self.db.get(User, PRESS)
+        await state.set_state(SpaceReplyStates.text)
+        await state.set_data({"task_id": tid, "action": "done"})
+        shots = [letter(photo=[SimpleNamespace(file_id=f"p{i}")], media_group_id="g", caption="Афиша" if i == 1 else None)
+                 for i in (1, 2, 3)]
+        await send_reply(shots[0], user, self.db, self.cfg, state)
+        await send_reply(shots[1], user, self.db, self.cfg, state)
+        # The third one was read before the first was saved, so it still asks to hand in the result.
+        await state.set_data({"task_id": tid, "action": "done"})
+        await send_reply(shots[2], user, self.db, self.cfg, state)
+        self.assertEqual([m.answer.await_count for m in shots], [1, 0, 0])
+        task = await self.db.get(Task, tid, populate_existing=True)
+        self.assertEqual(task.status, "review")
+        self.assertEqual([(e["kind"], e["file"]["id"]) for e in task.audience_filter_json["log"]],
+                         [("done", "p1"), ("comment", "p2"), ("comment", "p3")])
+        sent = list(await self.db.scalars(select(RecruitmentDelivery).where(RecruitmentDelivery.user_id == CHAIR)
+                                          .order_by(RecruitmentDelivery.id)))
+        self.assertEqual([r.payload["file"] for r in sent], [{"type": "photo", "id": f"p{i}"} for i in (1, 2, 3)])
+        # The next ordinary message is not part of the album.
+        with self.assertRaises(SkipHandler):
+            await send_reply(letter(text="Другое"), user, self.db, self.cfg, state)
+        self.assertIsNone(await state.get_state())
+
+    async def test_album_is_kept_when_the_first_photo_closes_the_task_and_refused_as_a_whole(self):
+        for row in await self.db.scalars(select(UserOffice)):
+            row.starts_at = datetime.now(YEREVAN).date()
+        await self.db.commit()
+        tid = (await self.give(PRESS, people=[CHAIR]))[0]
+        state = FSMContext(MemoryStorage(), StorageKey(bot_id=1, chat_id=CHAIR, user_id=CHAIR))
+        user = await self.db.get(User, CHAIR)
+        await state.set_state(SpaceReplyStates.text)
+        await state.set_data({"task_id": tid, "action": "done"})
+        bad = [letter(video=object(), media_group_id="bad", caption="Вот"), letter(photo=[SimpleNamespace(file_id="x")], media_group_id="bad")]
+        for item in bad:
+            await send_reply(item, user, self.db, self.cfg, state)
+        self.assertEqual([m.answer.await_count for m in bad], [1, 0])
+        self.assertEqual((await self.db.get(Task, tid, populate_existing=True)).status, "new")
+        for i in (1, 2, 3):
+            await send_reply(letter(photo=[SimpleNamespace(file_id=f"p{i}")], media_group_id="ok"), user, self.db, self.cfg, state)
+        task = await self.db.get(Task, tid, populate_existing=True)
+        self.assertEqual(task.status, "completed")
+        self.assertEqual([e["file"]["id"] for e in task.audience_filter_json["log"]], ["p1", "p2", "p3"])
+        # Nobody can write into the closed task later.
+        self.assertEqual(space.actions(task, CHAIR, {CHAIR: ["chair"]}), [])
+
+    async def test_file_from_the_mini_app_stays_inside_the_task(self):
+        bot = SimpleNamespace(
+            send_photo=AsyncMock(return_value=SimpleNamespace(photo=[SimpleNamespace(file_id="tg-photo")])),
+            send_document=AsyncMock(return_value=SimpleNamespace(document=SimpleNamespace(file_id="tg-doc"))))
+
+        async def download(file_id, destination):
+            destination.write(PNG)
+        bot.download = download
+        self.app.dependency_overrides[get_bot] = lambda: bot
+        tid = (await self.give(CHAIR, people=[PRESS], personal=True))[0]
+
+        async def upload(uid, action, content, name, text=""):
+            self.uid = uid
+            return await self.api.post(f"/tasks/{tid}/file", data={"action": action, "text": text},
+                                       files={"upload": (name, content, "application/octet-stream")})
+        self.assertEqual((await upload(PROJECTS, "comment", PNG, "a.png")).status_code, 409)
+        self.assertEqual((await upload(CHAIR, "done", PNG, "a.png")).status_code, 403)
+        self.assertEqual((await upload(PRESS, "comment", b"", "a.png")).status_code, 409)
+        bot.send_photo.assert_not_awaited()  # nothing is sent before the rights are checked
+        self.assertEqual((await upload(PRESS, "comment", PNG, "../макет.png", "Макет")).status_code, 200)
+        self.assertEqual((await upload(PRESS, "done", b"%PDF", "отчёт.pdf")).status_code, 200)
+        body = await self.api.get(f"/tasks/{tid}")
+        self.assertNotIn("tg-", body.text)
+        photo, doc = (i["file"] for i in body.json()["items"])
+        self.assertEqual((photo["name"], photo["image"], doc["name"], doc["image"]), ("макет.png", True, "отчёт.pdf", False))
+        self.assertEqual((await self.api.get(f"/tasks/{tid}/file/{photo['key']}")).headers["content-type"], "image/png")
+        self.assertEqual((await self.api.get(f"/tasks/{tid}/file/{doc['key']}")).status_code, 404)
+        self.assertEqual((await self.api.post(f"/tasks/{tid}/file/{doc['key']}")).status_code, 200)
+        self.assertEqual(bot.send_document.await_args.args, (900 + PRESS, "tg-doc"))
+        self.uid = PROJECTS
+        self.assertEqual((await self.api.get(f"/tasks/{tid}/file/{photo['key']}")).status_code, 409)
+        self.assertEqual((await self.api.post(f"/tasks/{tid}/file/{doc['key']}")).status_code, 409)
+
+    async def test_long_text_with_a_file_fits_the_caption(self):
+        tid = (await self.give(CHAIR, people=[PRESS]))[0]
+        people = await roster(self.db, self.cfg, self.now.date())
+        await space.act(self.db, tid, "done", await self.db.get(User, PRESS), people, self.now, text="я" * 1900,
+                        file={"type": "document", "id": "d", "name": "a"})
+        full, attached = await self.db.scalars(select(RecruitmentDelivery).where(
+            RecruitmentDelivery.user_id == CHAIR).order_by(RecruitmentDelivery.id))
+        self.assertIn("я" * 1900, full.text)
+        self.assertNotIn("file", full.payload)
+        self.assertEqual(attached.payload, {"file": {"type": "document", "id": "d"}})
+        self.assertEqual(len((await self.db.get(Task, tid)).audience_filter_json["answer"]), 1900)
+
+    async def test_only_a_leader_is_taken_from_tasks_to_the_space(self):
+        for row in await self.db.scalars(select(UserOffice)):
+            row.starts_at = datetime.now(YEREVAN).date()
+        (await self.db.get(User, PRESS)).role = "leader"
+        await self.db.commit()
+        for uid, unit, expected in ((PRESS, None, True), (MEMBER, "press", False)):
+            tid = (await self.give(CHAIR, people=[uid], unit=unit))[0]
+            out = await read_task(tid, await self.db.get(User, uid), self.db, self.cfg)
+            self.assertEqual(out.in_space, expected)
+            task = await self.db.get(Task, tid)
+            task.status, task.updated_at = "completed", datetime.now(YEREVAN) - timedelta(days=20)
+            await self.db.flush()
+            self.assertFalse((await read_task(tid, await self.db.get(User, uid), self.db, self.cfg)).in_space)

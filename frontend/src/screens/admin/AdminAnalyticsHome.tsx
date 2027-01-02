@@ -83,13 +83,11 @@ export function AdminAnalyticsHome({
         <ActionCell
           title="Редактировать Мини-апп"
           description="Экраны участника, тексты, кнопки, порядок и видимость блоков"
-          leading="✎"
           onClick={onOpenMiniAppEditor}
         />
         <ActionCell
           title="Все инструменты"
           description="Поиск по всем функциям управления"
-          leading="⌕"
           onClick={onOpenAllTools}
         />
       </AdminGroup>

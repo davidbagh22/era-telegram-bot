@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { fetchDailyQuote, fetchEvents } from "../api/client";
 import { CommunityFigures } from "./CommunityFigures";
 import { Avatar } from "../components/Avatar";
@@ -18,6 +18,9 @@ import type { MiniAppUserSummary } from "../types/auth";
 import { formatFeedDateLine, formatProjectFeedDate } from "../utils/feedDate";
 import { displayProjectTitle } from "./projects/displayTitle";
 import { EditorBlocks } from "../components/EditorBlocks";
+
+// Only leaders download the panel.
+const LeaderHome = lazy(() => import("./leader/LeaderHome").then((m) => ({ default: m.LeaderHome })));
 
 interface HomeScreenProps {
   user: MiniAppUserSummary;
@@ -68,6 +71,7 @@ export function HomeScreen({
 }: HomeScreenProps) {
   void _onOpenCommunity;
   void _onOpenProjects;
+  const leads = user.is_admin || user.is_leader;
   const home = useHome();
   const { liveBackground, motionAllowed, reducedMotion, setLiveBackground, toggleLiveBackground } = useMotionPreference();
   const toast = useToast();
@@ -282,7 +286,8 @@ export function HomeScreen({
           </button>
         </div>
       </header>
-      {user.features?.goals_2027 && <CommunityFigures key={user.id} onTask={onOpenTask} />}
+      {leads ? <Suspense fallback={<SkeletonCard />}><LeaderHome key={user.id} goalsEnabled={user.features?.goals_2027} admin={user.is_admin} onTask={onOpenTask} /></Suspense>
+        : user.features?.goals_2027 && <CommunityFigures key={user.id} onTask={onOpenTask} />}
 
       <section aria-label="Твоя орбита" style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
         <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: "0.5rem 0.75rem" }}>
@@ -502,6 +507,8 @@ export function HomeScreen({
           </p>
         </Card>
       )}
+      {/* Owner decision 01.2027: the chair and deputy start from their panel, the figures stay in «Управление». */}
+      {leads && !user.is_admin && user.features?.goals_2027 && <CommunityFigures key={user.id} onTask={onOpenTask} />}
     </div>
   );
 }

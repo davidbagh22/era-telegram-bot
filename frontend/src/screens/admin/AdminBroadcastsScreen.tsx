@@ -11,11 +11,11 @@ import { BroadcastPanel } from "./tools/BroadcastPanel";
 
 export type BroadcastsTool = "comms-chats" | "comms-greetings" | "comms-channel" | "comms-autocontent" | "surveys";
 
-const CHANNEL_TOOLS: { key: BroadcastsTool; title: string; description: string; leading: string }[] = [
-  { key: "comms-chats", title: "Чаты", description: "Привязка, доступ, вопросы и ответы, состояние системы", leading: "#" },
-  { key: "comms-greetings", title: "Приветствия", description: "Как ЭРА встречает новых участников в рабочих чатах", leading: "✦" },
-  { key: "comms-channel", title: "Канал ЭРА", description: "Согласование точного текста дневной публикации", leading: "▣" },
-  { key: "comms-autocontent", title: "Автоконтент", description: "09:00, 18:00, вызовы недели, темы месяца и праздники", leading: "◉" },
+const CHANNEL_TOOLS: { key: BroadcastsTool; title: string; description: string }[] = [
+  { key: "comms-chats", title: "Чаты", description: "Привязка, доступ, вопросы и ответы, состояние системы" },
+  { key: "comms-greetings", title: "Приветствия", description: "Как ЭРА встречает новых участников в рабочих чатах" },
+  { key: "comms-channel", title: "Канал ЭРА", description: "Согласование точного текста дневной публикации" },
+  { key: "comms-autocontent", title: "Автоконтент", description: "09:00, 18:00, вызовы недели, темы месяца и праздники" },
 ];
 
 export function AdminBroadcastsScreen({
@@ -80,11 +80,11 @@ export function AdminBroadcastsScreen({
           <>
             <AdminGroup title="Чаты и канал">
               {CHANNEL_TOOLS.map((tool) => (
-                <ActionCell key={tool.key} title={tool.title} description={tool.description} leading={tool.leading} onClick={() => onOpenTool(tool.key)} />
+                <ActionCell key={tool.key} title={tool.title} description={tool.description} onClick={() => onOpenTool(tool.key)} />
               ))}
             </AdminGroup>
             <AdminGroup title="Обратная связь">
-              <ActionCell title="Опросы" description="Создать опрос, отправить участникам и посмотреть ответы" leading="?" onClick={() => onOpenTool("surveys")} />
+              <ActionCell title="Опросы" description="Создать опрос, отправить участникам и посмотреть ответы" onClick={() => onOpenTool("surveys")} />
             </AdminGroup>
           </>
         )}

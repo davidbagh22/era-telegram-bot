@@ -63,10 +63,10 @@ export function AdminTasksScreen({
             </button>
           </div>
         </Card>
-        <ActionCell title="Поручение лидеру" description="Поручения в чат лидеров: команда «Беру», один ответственный, напоминания и приёмка" leading="★" onClick={() => setSection("leaders")} />
-        <ActionCell title="Задание участнику" description="Открыть задачу участникам, назначить аудиторию, срок и баллы" leading="＋" onClick={() => setSection("create")} />
-        <ActionCell title="Проверить результаты" description="Принять работу, отправить на доработку или отклонить" leading="✓" onClick={() => setSection("review")} />
-        <ActionCell title="Задачи сообщества" description="Запустить 26 авторских заданий как реальные задачи" leading="◎" onClick={() => setSection("missions")} />
+        <ActionCell title="Поручение лидеру" description="Поручения в чат лидеров: команда «Беру», один ответственный, напоминания и приёмка" onClick={() => setSection("leaders")} />
+        <ActionCell title="Задание участнику" description="Открыть задачу участникам, назначить аудиторию, срок и баллы" onClick={() => setSection("create")} />
+        <ActionCell title="Проверить результаты" description="Принять работу, отправить на доработку или отклонить" onClick={() => setSection("review")} />
+        <ActionCell title="Задачи сообщества" description="Запустить 26 авторских заданий как реальные задачи" onClick={() => setSection("missions")} />
       </div>
     );
   }

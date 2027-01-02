@@ -28,7 +28,7 @@ const EMPTY_FORM = {
   notes: "",
 };
 
-// Mini App equivalent of the bot's "🤝 База организаций" flow
+// Mini App equivalent of the bot's "База организаций" flow
 // (app/handlers/admin/management_ready.py) — see app/services/admin_contacts_service.py.
 // Second-contact fields exist on the model but aren't exposed here, matching
 // the bot's own pipe-delimited form which always let admins skip them.
