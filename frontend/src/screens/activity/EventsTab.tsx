@@ -1,3 +1,4 @@
+import { plainTitle } from "../../utils/plainTitle";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   cancelEventRegistration,
@@ -379,7 +380,7 @@ function EventHero({ event, badge }: { event: EventItem; badge: ReactNode }) {
           <span>{part({ weekday: "long" })} · {event.event_time}{event.end_time ? `–${event.end_time}` : ""}</span>
         </span>
       </div>
-      <h2 className="era-event-hero__title" data-long={event.title.length > 48 ? "true" : undefined}>{event.title}</h2>
+      <h2 className="era-event-hero__title" data-long={event.title.length > 48 ? "true" : undefined}>{plainTitle(event.title)}</h2>
       {badge}
     </section>
   );
@@ -1105,7 +1106,7 @@ export function EventsTab({ initialItemId, initialScope, canEdit }: EventsTabPro
           {state.data.map((event) => (
             <TypographyFeedCard
               key={event.id}
-              title={event.title}
+              title={plainTitle(event.title)}
               date={event.event_date}
               dateLine={formatFeedDateLine({
                 date: event.event_date,

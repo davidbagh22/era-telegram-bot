@@ -1,3 +1,5 @@
+import { flameStage } from "../utils/flameStage";
+import { plainTitle } from "../utils/plainTitle";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { fetchDailyQuote, fetchEvents } from "../api/client";
 import { CommunityFigures } from "./CommunityFigures";
@@ -282,7 +284,7 @@ export function HomeScreen({
               boxShadow: "none",
             }}
           >
-            <Avatar firstName={user.first_name} lastName={user.last_name} />
+            <Avatar firstName={user.first_name} lastName={user.last_name} stage={flameStage(user)} />
           </button>
         </div>
       </header>
@@ -458,7 +460,7 @@ export function HomeScreen({
         {nearestCards.map((event) => (
           <TypographyFeedCard
             key={event.id}
-            title={event.title}
+            title={plainTitle(event.title)}
             date={event.event_date}
             dateLine={formatFeedDateLine({ date: event.event_date, time: event.event_time, endTime: event.end_time })}
             onClick={onOpenEvent ? () => onOpenEvent(event.id) : onOpenEvents}

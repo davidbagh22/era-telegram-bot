@@ -112,3 +112,51 @@ test("the Я screen stays one short menu; rare things live in settings", async (
   await page.getByTestId("profile-points").click();
   await expect(page.getByRole("heading", { name: "«Участник ЭРА»" })).toBeVisible();
 });
+
+test("only upcoming registrations stay on Я, without emoji; the mascot answers a tap", async ({ page }) => {
+  // Event dates are Yerevan dates (UTC+4, no DST), wherever the phone is.
+  const label = (days: number) => new Date(Date.now() + days * 86_400_000 + 4 * 3_600_000).toISOString().slice(0, 10).split("-").reverse().join(".");
+  const entry = (title: string, days: number) => ({ title, description: "", status: "Зарегистрирован", date_label: label(days), category: "", url: null });
+  await page.route("**/api/v1/profile", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), registrations: [entry("🎺 Вечер джаза", 9), entry("🎬 Встреча сегодня", 0), entry("Прошедшая встреча", -3)] } });
+  });
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto(`/app/?devTelegramId=${PARTICIPANT_TELEGRAM_ID}#/profile`);
+  const list = page.locator("section").filter({ has: page.getByRole("heading", { name: "Ты идёшь" }) });
+  await expect(list.locator("strong")).toHaveText(["Встреча сегодня", "Вечер джаза"]);
+  await expect(page.getByText("Прошедшая встреча")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Огонёк ЭРА" }).click();
+  await expect(page.getByText(/Я Огонёк/)).toBeVisible();
+  await page.getByRole("button", { name: "Огонёк ЭРА" }).click();
+  await expect(page.getByText(/Твоя роль: Участник. Поэтому моё пламя красное/)).toBeVisible();
+  for (const tile of await page.locator(".era-menu-tile").all()) {
+    expect(await tile.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+});
+
+test("the flame grows and changes colour with a new role, and says so once", async ({ page }) => {
+  let role = "participant";
+  await page.route("**/api/v1/me", async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), role } });
+  });
+  const open = () => page.goto(`/app/?devTelegramId=${PARTICIPANT_TELEGRAM_ID}&r=${Math.random()}#/profile`);
+  const flame = page.getByRole("button", { name: "Огонёк ЭРА" }).locator(".era-mascot");
+  await open();
+  await expect(flame).toHaveAttribute("data-stage", "0");
+  const small = (await flame.boundingBox())!.width;
+  await expect(page.getByText(/Новая роль/)).toHaveCount(0);
+
+  role = "activist";
+  await open();
+  await expect(flame).toHaveAttribute("data-stage", "1");
+  await expect(page.getByText("Новая роль: Активист! Я вырос и сменил цвет.")).toBeVisible();
+  expect((await flame.boundingBox())!.width).toBeGreaterThan(small);
+
+  await open();
+  await expect(flame).toHaveAttribute("data-stage", "1");
+  await expect(page.getByText(/Новая роль/)).toHaveCount(0);
+});

@@ -1,13 +1,16 @@
+import { Mascot } from "./Mascot";
 import { useMotionPreference } from "../motion/MotionPreference";
 
 interface TestOrbitProps {
   tests: { code: string; done: boolean }[];
   /** The test that was finished just now: its planet flies onto the orbit. */
   landed?: string | null;
+  /** Role step of the mascot. */
+  stage?: number;
 }
 
 /** One planet per core test. Finished tests light up; the orbit turns slowly. */
-export function TestOrbit({ tests, landed = null }: TestOrbitProps) {
+export function TestOrbit({ tests, landed = null, stage = 0 }: TestOrbitProps) {
   const { motionAllowed, liveBackground } = useMotionPreference();
   const done = tests.filter((item) => item.done).length;
   return (
@@ -19,7 +22,7 @@ export function TestOrbit({ tests, landed = null }: TestOrbitProps) {
           </span>
         ))}
       </div>
-      <strong className="era-test-orbit__core">{done}<small>/{tests.length}</small></strong>
+      {landed ? <Mascot round size={58} stage={stage} joy={1} /> : <strong className="era-test-orbit__core">{done}<small>/{tests.length}</small></strong>}
     </div>
   );
 }

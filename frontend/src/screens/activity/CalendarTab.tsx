@@ -1,3 +1,4 @@
+import { plainTitle } from "../../utils/plainTitle";
 import { fetchCalendar } from "../../api/client";
 import { Card } from "../../components/Card";
 import { EmptyState } from "../../components/EmptyState";
@@ -32,7 +33,7 @@ export function CalendarTab() {
       {state.data.map((item) => (
         <Card key={`${item.kind}-${item.id}`}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: "0.75rem" }}>
-            <strong style={{ minWidth: 0, overflowWrap: "break-word", hyphens: "auto" }}>{item.title}</strong>
+            <strong style={{ minWidth: 0, overflowWrap: "break-word", hyphens: "auto" }}>{plainTitle(item.title)}</strong>
             <span style={{ color: "var(--era-text-muted)", fontSize: "0.75rem", flexShrink: 0, lineHeight: 2 }}>
               {item.kind === "event" ? "Мероприятие" : "Задача"}
             </span>
