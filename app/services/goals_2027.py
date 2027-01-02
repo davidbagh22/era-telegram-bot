@@ -271,14 +271,6 @@ def goal_rows(facts: dict) -> list[dict]:
              "unit": "%" if k in ("timely", "returning") else ""} for k, (label, low, high) in GOALS.items()]
 
 
-async def summary(session: AsyncSession, roles: list[str], now: datetime) -> dict:
-    """Common goals above the task feed, and what the leader's own position answers for."""
-    facts = await base_metrics(session, now, public=False)
-    return {"progress": team_progress(facts), "until": END, "goals": goal_rows(facts),
-            "mine": [{"key": k, "title": POSITIONS[k][0].split(" — ")[0], "goals": POSITIONS[k][1]}
-                     for k in roles if k in POSITIONS]}
-
-
 async def dashboard(session: AsyncSession, uid: int, roles: list[str], now: datetime) -> dict:
     facts = await base_metrics(session, now, public=False)
     review = await session.get(LeadershipAssessment, (uid, START))

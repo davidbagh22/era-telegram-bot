@@ -8,8 +8,8 @@ import type { Space, SpaceLeader, SpaceProject, SpaceTask } from "../../types/le
 import { selectionHaptic } from "../../telegram/webApp";
 import { pluralRu } from "../../utils/plural";
 import { GiveTask } from "./GiveTask";
-import { SharedGoals } from "./SharedGoals";
 import { TaskRow, TaskSheet, waits } from "./TaskSheet";
+import { YearGoals } from "./YearGoals";
 import { field, picker, useStep, when } from "./spaceShared";
 import "../goals2027.css";
 import "./leaderSpace.css";
@@ -247,7 +247,7 @@ export function LeaderSpace({ onTask, start = null, onStarted, onAppoint, fallba
 
         <SegmentedTabs<Tab> active={tab} onChange={setTab} options={[
           { value: "tasks", label: "Задания" }, { value: "people", label: "Люди" }, { value: "projects", label: "Проекты" }]} />
-        <div hidden={tab !== "tasks"}><SharedGoals /></div>
+        <div hidden={tab !== "tasks"}><YearGoals /></div>
         <div key={tab} className="era-desk-tab">
           {tab === "tasks" && <Tasks space={data} cards={cards} />}
           {tab === "people" && <>

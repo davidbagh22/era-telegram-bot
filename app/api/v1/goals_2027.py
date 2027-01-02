@@ -72,11 +72,6 @@ async def community(session: Session, actor: Actor, now: Now, settings: Config) 
             "totals": await goals.base_metrics(session, now, public=True) if leader else None}
 
 
-@router.get("/summary")
-async def summary(session: Session, actor: Actor, people: Roster, now: Now) -> dict:
-    return await goals.summary(session, people[actor.id], now)
-
-
 @router.get("/dashboard")
 async def dashboard(session: Session, actor: Actor, people: Roster, now: Now, settings: Config) -> dict:
     data = await goals.dashboard(session, actor.id, people[actor.id], now)

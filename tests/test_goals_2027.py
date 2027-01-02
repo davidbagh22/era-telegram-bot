@@ -253,14 +253,6 @@ class GoalsTests(unittest.IsolatedAsyncioTestCase):
                             for uid, _, text in messages if uid == 703))
         self.assertFalse(any("эффективность" in text for _, _, text in messages))
 
-    async def test_common_goals_and_own_part_for_the_feed(self):
-        data = (await self.api.get("summary")).json()
-        self.assertEqual(len(data["goals"]), 10)
-        self.assertEqual([m["key"] for m in data["mine"]], ["press"])
-        self.assertTrue(data["mine"][0]["goals"])
-        self.actor = self.users[5]
-        self.assertEqual((await self.api.get("summary")).status_code, 403)
-
     async def test_digest_survives_a_restart_and_goes_once(self):
         monday = datetime(2027, 2, 8, 10, tzinfo=YEREVAN)
         early = {key for _, key, _ in await reminders.due(self.db, self.cfg, monday)}

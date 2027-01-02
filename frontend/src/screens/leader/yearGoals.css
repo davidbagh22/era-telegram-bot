@@ -1,0 +1,84 @@
+/* The year on one card. White is the fact, red is the handle and the action, the thin mark is the plan. */
+.h1era .era-year { display:grid; gap:1.1rem; min-width:0; padding:1.1rem; border:1px solid var(--era-border); border-radius:24px; background:var(--era-surface) }
+.h1era .era-year-wait { min-height:24rem; animation:era-desk-fade 400ms ease backwards }
+.h1era .era-year h3 { margin-bottom:.5rem; font-size:1rem }
+.era-year :is(strong,b) { font-variant-numeric:tabular-nums }
+.h1era .era-year strong { font-family:var(--era-font-display); font-weight:700; line-height:1; letter-spacing:-.04em }
+.h1era .era-year strong small,.h1era .era-year-now strong small { display:inline; margin-left:.4rem; font-family:var(--era-font-body,inherit); font-size:.85rem; font-weight:500; letter-spacing:0 }
+
+.h1era .era-year-index>button { display:grid; gap:.85rem; width:100%; padding:0; border:0; border-radius:16px; background:none; box-shadow:none; text-align:left; transition:transform var(--era-motion-tap) }
+.era-year-head { display:flex; align-items:flex-start; justify-content:space-between; gap:.8rem }
+.era-year-head b { display:block; font-size:1rem }
+.h1era .era-year-head strong { flex:none; font-size:2.6rem }
+.era-year em { margin-left:.5rem; color:var(--era-text); font-style:normal; font-weight:650 }
+.era-year em[data-down] { color:var(--era-error) }
+.era-year-more { color:var(--era-text-secondary); font-size:.79rem; font-weight:600 }
+
+/* The layer as wide as the track is moved, so only transform is animated. */
+.era-year-slider { position:relative; display:block; height:28px; margin-inline:14px; --spring:cubic-bezier(.22,1,.36,1) }
+.era-year-slider::before { content:""; position:absolute; inset:9px -14px; border-radius:10px; background:var(--era-surface-3) }
+.era-year-slider i { position:absolute; inset:9px -14px; overflow:hidden; border-radius:10px }
+.era-year-slider i::before { content:""; position:absolute; inset:0; border-radius:10px; background:linear-gradient(90deg,#4a45b8,#fff); transform-origin:0 50%; transform:scaleX(var(--at)); transition:transform 900ms var(--spring) }
+.era-year-slider u { position:absolute; inset:0; transform:translateX(calc(var(--at)*100%)); transition:transform 900ms var(--spring) }
+.era-year-slider u::before { content:""; position:absolute; top:0; left:-14px; width:28px; height:28px; border:3px solid #fff; border-radius:50%; background:var(--era-primary); box-shadow:0 3px 10px rgb(0 0 0 / .35); box-sizing:border-box }
+
+.era-year-parts { display:grid; grid-template-rows:0fr; transition:grid-template-rows 320ms cubic-bezier(.22,1,.36,1) }
+.era-year-parts[data-open] { grid-template-rows:1fr }
+.era-year-parts>div { display:grid; gap:1rem; min-height:0; overflow:hidden; visibility:hidden; opacity:0; transition:opacity 200ms ease,visibility 200ms }
+.era-year-parts[data-open]>div { padding-top:1rem; visibility:visible; opacity:1 }
+.era-year-part { display:grid; gap:.35rem }
+.era-year-part>span { display:flex; justify-content:space-between; gap:.6rem }
+
+.era-year-bar { position:relative; height:8px; overflow:hidden; border-radius:8px; background:var(--era-surface-3) }
+.era-year-bar i { position:absolute; inset:0; border-radius:8px; background:#fff; transform-origin:0 50%; transform:scaleX(var(--at)); transition:transform 700ms cubic-bezier(.22,1,.36,1) }
+.era-year-bar u { position:absolute; inset:0; transform:translateX(calc(var(--at)*100%)) }
+.era-year-bar u::before { content:""; position:absolute; inset:0 auto 0 0; width:2px; background:var(--era-primary) }
+
+.era-year-main { display:grid; gap:.7rem; padding-top:1.1rem; border-top:1px solid var(--era-border) }
+.h1era .era-year-big { display:grid; gap:.6rem; width:100%; padding:.95rem; border-radius:18px; box-shadow:none; text-align:left; transition:transform var(--era-motion-tap) }
+.era-year-big>span { font-size:1rem }
+.era-year-do { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.6rem }
+.era-year-do i { padding:.55rem 1rem; border-radius:var(--era-radius-pill); background:#fff; color:var(--era-bg); font-size:.88rem; font-style:normal }
+.h1era.era-desk .era-year-do small { display:block; margin:.35rem 0 0 }
+.h1era .era-year-big strong { font-size:2.2rem }
+.era-year-big .era-year-bar { height:12px; border-radius:12px }
+
+.era-year-list { display:grid }
+.h1era .era-year .era-year-list .era-year-row { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.45rem .8rem; width:100%; padding:.75rem 0; border:0; border-radius:0; background:none; box-shadow:none; text-align:left; transition:opacity 100ms ease-out }
+.h1era .era-year .era-year-list .era-year-row+.era-year-row { border-top:1px solid var(--era-border) }
+.h1era .era-year .era-year-list .era-year-row:active { transform:none; opacity:.6 }
+.era-year-row b { display:block; line-height:1.25 }
+.era-year-row small { font-weight:400 }
+.era-year-row>span:nth-child(2) { text-align:right }
+.era-year-row .era-year-bar { grid-column:1/-1; height:6px }
+.h1era .era-year-empty { display:flex; align-items:center; justify-content:space-between; gap:.8rem; width:100%; margin-top:.5rem; text-align:left }
+.h1era .era-year details { margin:0; border-top:1px solid var(--era-border) }
+.h1era .era-year details>button { width:100% }
+.era-year a { display:inline-flex; align-items:center; min-height:44px; color:var(--era-text); font-weight:600 }
+
+.h1era.era-year-sheet { gap:1.2rem; padding-top:.3rem }
+.era-year-now { display:grid; gap:.6rem }
+.h1era .era-year-now strong { font-family:var(--era-font-display); font-size:2.2rem; line-height:1 }
+.era-year-now .era-year-bar { height:12px; border-radius:12px }
+.h1era .era-year-sheet .era-year-amount,.h1era form .era-year-amount.era-year-amount { min-height:64px; border-radius:18px; font-family:var(--era-font-display); font-size:1.8rem; font-weight:700; text-align:center }
+.era-year-steps { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.5rem }
+.h1era .era-year-steps button { border-radius:var(--era-radius-pill); background:var(--era-surface-2); transition:transform var(--era-motion-tap) }
+.h1era.era-year-sheet .era-btn-primary { min-height:50px; border:1px solid transparent; border-radius:var(--era-radius-pill); background:var(--era-primary); color:var(--era-on-primary); font-size:1rem }
+.h1era.era-year-sheet .era-btn-primary:disabled { opacity:1; background:var(--era-surface-3); color:var(--era-text-secondary) }
+.era-year-chart { margin:0 }
+.era-year-chart svg { display:block; width:100%; overflow:visible }
+.era-year-chart path { fill:none; stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round }
+.era-year-chart [data-plan] { stroke:var(--era-text-secondary); stroke-width:1.5; stroke-dasharray:2 5 }
+.era-year-chart [data-fact] { stroke:#fff }
+.era-year-chart circle { fill:var(--era-primary); stroke:#fff; stroke-width:2 }
+.era-year-chart figcaption { display:flex; justify-content:space-between; gap:.5rem; margin-top:.4rem; color:var(--era-text-secondary); font-size:.72rem }
+.h1era .era-year-log { display:grid; padding:0; list-style:none }
+.era-year-log li { display:flex; align-items:center; gap:.8rem; min-width:0; padding:.6rem 0 }
+.era-year-log li+li { border-top:1px solid var(--era-border) }
+.era-year-log li>b { flex:none; min-width:2.6rem; color:var(--era-text) }
+.era-year-log li>span { flex:1; min-width:0; color:var(--era-text) }
+
+@media (prefers-reduced-motion:reduce) {
+  .era-year-slider :is(i::before,u),.era-year-bar i,.era-year-parts { transition:none }
+  .era-year-slider i::before { transition:none }
+}
