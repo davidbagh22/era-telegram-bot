@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { FloatingNav, type TabKey } from "../components/FloatingNav";
 import { OnboardingGate } from "../components/OnboardingGate";
-import { ParticipationModeControl } from "../components/ParticipationModeControl";
 import { OrbitContextBoundary, type OrbitContext } from "./AppShell";
 
 interface UserLayoutProps {
@@ -32,7 +31,6 @@ export function UserLayout({ children, activeTab, onTabChange }: UserLayoutProps
           }}
         >
           <div style={{ flex: 1, minWidth: 0 }}>{children}</div>
-          <ParticipationModeControl />
           <FloatingNav active={activeTab} onChange={onTabChange} />
         </div>
       </OnboardingGate>

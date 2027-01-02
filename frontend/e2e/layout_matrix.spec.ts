@@ -136,13 +136,19 @@ for (const width of WIDTHS) {
       await check(page, `opportunities ${width}/${scale}`);
 
       await page.evaluate(() => { window.location.hash = "#/profile"; });
-      await expect(page.getByRole("heading", { name: "Оформление" })).toBeVisible();
+      await expect(page.getByRole("button", { name: /Настройки/ })).toBeVisible();
       await check(page, `profile ${width}/${scale}`);
+
+      await page.getByRole("button", { name: /Моя история/ }).click();
+      await check(page, `profile history ${width}/${scale}`);
+      await page.getByRole("button", { name: "← Назад" }).click();
+      await page.getByRole("button", { name: /Настройки/ }).click();
 
       await page.getByRole("button", { name: "Изменить" }).click();
       await expect(page.getByLabel("Код цвета")).toBeVisible();
       await check(page, `profile appearance ${width}/${scale}`);
 
+      await page.getByRole("button", { name: "← Назад" }).click();
       await page.getByRole("button", { name: /Моё портфолио/ }).click();
       await expect(page.getByRole("button", { name: /Назад|←/ }).first()).toBeVisible();
       await check(page, `portfolio ${width}/${scale}`);
