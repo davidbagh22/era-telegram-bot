@@ -67,3 +67,26 @@ test("event page leads with a big date and the title, without an emblem", async 
   await expect(hero).toContainText("18:00");
   await expect(page.locator(".era-event-object")).toHaveCount(0);
 });
+
+test("profile points roll up only after they have grown", async ({ page }) => {
+  await installTelegramStub(page);
+  await page.addInitScript(() => {
+    const seen: string[] = ((window as unknown as { __points: string[] }).__points = []);
+    new MutationObserver(() => {
+      const text = document.querySelector("strong > span[aria-hidden] + .era-sr-only")?.previousElementSibling?.textContent;
+      if (text && seen[seen.length - 1] !== text) seen.push(text);
+    }).observe(document, { childList: true, subtree: true, characterData: true });
+  });
+  const values = async () => {
+    await expect(page.getByText("баллов", { exact: true })).toBeVisible();
+    await page.waitForTimeout(900);
+    return page.evaluate(() => (window as unknown as { __points: string[] }).__points);
+  };
+  await page.goto("/app/?devTelegramId=900001#/profile");
+  expect(await values()).toHaveLength(1);
+  await page.evaluate(() => localStorage.setItem("era.points.seen", String(Number(localStorage.getItem("era.points.seen")) - 40)));
+  await page.reload();
+  expect((await values()).length).toBeGreaterThan(2);
+  await page.reload();
+  expect(await values()).toHaveLength(1);
+});
